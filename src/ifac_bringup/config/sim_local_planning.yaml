@@ -1,0 +1,6 @@
+# 시뮬 전용: local_planning.yaml 위에 덮어쓰는 값. 실차 launch는 이 파일을 읽지 않는다.
+local_planner_node:
+  ros__parameters:
+    # 시뮬 실측 추종·위치 오차(0.1~0.2 m)를 덮는 값. 운영 YAML의 0.08에서는
+    # 장애물 여유가 1~7 cm뿐이거나 접촉했다 (2026-12-27).
+    safety_margin_m: 0.15

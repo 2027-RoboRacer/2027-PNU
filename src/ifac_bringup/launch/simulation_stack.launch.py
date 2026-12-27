@@ -39,6 +39,9 @@ def generate_launch_description():
             "use_sim_time": use_sim_time,
             "odom_topic": LaunchConfiguration("localization_odom_topic"),
             "base_frame": LaunchConfiguration("localization_base_frame"),
+            # 기본 대응 거리(약 1 m)는 맵에 없는 장애물까지 벽에 맞춰 헤딩이 최대 29도 틀어진다.
+            "use_adaptive_threshold": "false",
+            "fixed_threshold": LaunchConfiguration("localization_match_distance"),
         },
     )
     global_planning = package_launch(
@@ -54,6 +57,11 @@ def generate_launch_description():
         "local_planning.launch.py",
         {
             "simulator": "true",
+            "override_params_file": os.path.join(
+                get_package_share_directory("ifac_bringup"),
+                "config",
+                "sim_local_planning.yaml",
+            ),
             "use_sim_time": use_sim_time,
             "start_obstacle_detector": LaunchConfiguration("start_obstacle_detector"),
         },
@@ -62,6 +70,7 @@ def generate_launch_description():
     control = package_launch(
         "f1tenth_control",
         "control_sim.launch.py",
+        {"max_speed": LaunchConfiguration("max_speed")},
         condition=IfCondition(LaunchConfiguration("start_control")),
     )
     opponent = package_launch(
@@ -95,6 +104,16 @@ def generate_launch_description():
             "raceline_dir",
             default_value=default_raceline_dir,
             description="Absolute directory containing raceline map bundles",
+        ),
+        DeclareLaunchArgument(
+            "localization_match_distance",
+            default_value="0.5",
+            description="Scan-to-map match distance [m]; keeps unmapped obstacles out of ICP",
+        ),
+        DeclareLaunchArgument(
+            "max_speed",
+            default_value="1.5",
+            description="Control speed cap [m/s]; faster runs cut the hairpin or stop in it",
         ),
         DeclareLaunchArgument("start_obstacle_detector", default_value="true"),
         DeclareLaunchArgument("start_control", default_value="true"),

@@ -352,6 +352,7 @@ ros2 launch local_planning local_planning.launch.py simulator:=true
 | 인자 | 기본값 | 설명 |
 |---|---|---|
 | `params_file` | `config/local_planning.yaml` | 플래너 파라미터 파일 |
+| `override_params_file` | `params_file`과 동일 | 일부 키만 덮어쓰는 YAML. 안 넘기면 덮어쓰지 않는다 |
 | `simulator` | `false` | `true`면 obstacle_detector가 ego odom을 `/ego_racecar/odom`에서 받음. 시뮬에서는 반드시 명시 |
 | `use_sim_time` | `false` | 시뮬레이션 시간 |
 | `start_obstacle_detector` | `true` | `false`면 플래너만 띄움(`local_planner_only.launch.py`와 동일). 검출기를 따로 띄울 때 사용 |

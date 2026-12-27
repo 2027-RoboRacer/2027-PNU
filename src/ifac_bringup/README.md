@@ -21,5 +21,21 @@ ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map
 `/ego_racecar/odom`, `ego_racecar/base_link`가 자동으로 적용된다. 제어 없이 토픽만
 확인하려면 `start_control:=false`를 사용한다.
 
+## 시뮬 전용 값
+
+실차 launch에는 적용되지 않는다.
+
+| 값 | 기본 | 바꾸는 곳 | 이유 |
+|---|---|---|---|
+| `max_speed` | `1.5` m/s | launch 인자 | 3 m/s 근처에서는 헤어핀을 계획보다 안쪽으로 돌아 장애물에 닿고, 2 m/s에서는 헤어핀 장애물 앞에 멈춘 채 못 빠져나올 때가 있다 |
+| `localization_match_distance` | `0.5` m | launch 인자 | 맵에 없는 장애물이 정합에 섞여 위치가 1 m 이상 틀어지는 것을 막는다 |
+| `safety_margin_m` | `0.15` m | `config/sim_local_planning.yaml` | 0.08에서는 장애물 여유가 1~7 cm뿐이거나 접촉한다 |
+
+`start_control:=false`로 띄우고 제어를 따로 실행할 때는 속도 상한을 직접 넘긴다.
+
+```bash
+ros2 launch f1tenth_control control_sim.launch.py max_speed:=1.5
+```
+
 이 패키지는 토픽을 직접 구독하거나 발행하지 않는다. 실제 메시지 타입과 파라미터는 포함된 각
 패키지의 문서를 따른다.
