@@ -93,8 +93,9 @@ def generate_launch_description():
     map_name = LaunchConfiguration("map_name")
     use_sim_time = LaunchConfiguration("use_sim_time")
     workspace_root = Path(get_package_prefix("ifac_bringup")).parent.parent
+    # 실차가 기본으로 읽는 resources/raceline과 나눠, 빠른 시뮬 라인이 실차에 쓰이지 않게 한다.
     default_raceline_dir = os.environ.get(
-        "IFAC_RACELINE_DIR", str(workspace_root / "resources" / "raceline")
+        "IFAC_RACELINE_DIR", str(workspace_root / "resources" / "raceline" / "sim_fast")
     )
 
     localization = package_launch(
@@ -150,7 +151,10 @@ def generate_launch_description():
     control = package_launch(
         "f1tenth_control",
         "control_sim.launch.py",
-        {"max_speed": LaunchConfiguration("max_speed")},
+        {
+            "max_speed": LaunchConfiguration("max_speed"),
+            "min_speed": LaunchConfiguration("min_speed"),
+        },
         condition=IfCondition(LaunchConfiguration("start_control")),
     )
     opponent = package_launch(
@@ -192,8 +196,13 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             "max_speed",
-            default_value="1.5",
-            description="Control speed cap [m/s]; faster runs cut the hairpin or stop in it",
+            default_value="9.0",
+            description="Control speed cap [m/s]; use 1.5 for the widest obstacle clearance",
+        ),
+        DeclareLaunchArgument(
+            "min_speed",
+            default_value="2.0",
+            description="Floor of the curvature slowdown [m/s]; 3 or more nearly stops at the hairpin",
         ),
         DeclareLaunchArgument(
             "planner",

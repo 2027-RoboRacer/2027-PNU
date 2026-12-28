@@ -54,7 +54,7 @@ struct Params
   double weight_previous{2.0};
   double replan_from_ego_m{0.20};
   double stop_buffer_m{1.0};
-  double max_lateral_accel_mps2{4.0};
+  double max_lateral_accel_mps2{4.8};
   double decel_mps2{2.0};
   double obstacle_speed_mps{2.0};
 };

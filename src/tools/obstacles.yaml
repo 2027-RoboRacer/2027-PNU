@@ -11,19 +11,15 @@ gui:
   max_window_height: 900
   delete_radius_px: 30
 obstacles:
-- s: 39.527
-  d: 0.135
-  size: 0.4
+- s: 11.239
+  d: -0.269
+  size: 0.5
   label: gui_1
-- s: 32.946
-  d: 0.265
-  size: 0.4
+- s: 22.542
+  d: 0.346
+  size: 0.5
   label: gui_2
-- s: 25.128
-  d: 0.073
-  size: 0.4
+- s: 39.68
+  d: 0.264
+  size: 0.5
   label: gui_3
-- s: 16.867
-  d: -0.293
-  size: 0.4
-  label: gui_4

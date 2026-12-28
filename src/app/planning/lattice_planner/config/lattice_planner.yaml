@@ -30,7 +30,7 @@ lattice_planner_node:
 
     # 속도
     stop_buffer_m: 1.0           # 막혔을 때 다시 빠져나올 수 있게 남기는 거리
-    max_lateral_accel_mps2: 4.0
+    max_lateral_accel_mps2: 4.8
     decel_mps2: 2.0
     obstacle_speed_mps: 2.0      # 장애물 옆을 지날 때 상한
 

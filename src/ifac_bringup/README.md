@@ -6,7 +6,7 @@
 
 1. 별도 워크스페이스에서 `f1tenth_gym_ros`를 실행한다.
 2. 이 워크스페이스를 빌드하고 source한다.
-3. 맵과 `resources/raceline/<map_name>/global_waypoints.json`이 준비됐는지 확인한다.
+3. 맵과 `resources/raceline/sim_fast/<map_name>/global_waypoints.json`이 준비됐는지 확인한다.
 4. 아래 명령으로 위치추정 → 차를 출발선에 배치 → 글로벌 → 인지·로컬 플래너 → 제어를 시작한다.
 
 ```bash
@@ -33,14 +33,17 @@ gym 브리지가 없으면 여기서 기다린다. 같은 `ROS_DOMAIN_ID`에서 
 
 | 값 | 기본 | 바꾸는 곳 | 이유 |
 |---|---|---|---|
-| `max_speed` | `1.5` m/s | launch 인자 | 3 m/s 근처에서는 헤어핀을 계획보다 안쪽으로 돌아 장애물에 닿고, 2 m/s에서는 헤어핀 장애물 앞에 멈춘 채 못 빠져나올 때가 있다 |
+| `raceline_dir` | `resources/raceline/sim_fast` | launch 인자 | 목표 속도 최대 8.7 m/s인 시뮬 전용 라인. 실차는 `resources/raceline`을 읽으므로 섞이지 않는다 |
+| `max_speed` | `9.0` m/s | launch 인자 | 40초 주행 2회에서 접촉은 없었으나 헤어핀 장애물과의 간격이 4~13 cm이고, 6번 중 1번은 그 앞에서 거의 멈췄다. 여유가 필요하면 `1.5`(14 cm) |
+| `min_speed` | `2.0` m/s | launch 인자 | 코너 감속의 하한. 3 이상이면 헤어핀 장애물 앞에서 거의 멈추거나 갇힌다 |
 | `localization_match_distance` | `0.5` m | launch 인자 | 맵에 없는 장애물이 정합에 섞여 위치가 1 m 이상 틀어지는 것을 막는다 |
 | `safety_margin_m` (`planner:=p3`) | `0.15` m | `config/sim_local_planning.yaml` | 0.08에서는 장애물 여유가 1~7 cm뿐이거나 접촉한다 |
 
-`start_control:=false`로 띄우고 제어를 따로 실행할 때는 속도 상한을 직접 넘긴다.
+`start_control:=false`로 띄우고 제어를 따로 실행할 때는 속도를 직접 넘긴다. `planner:=p3`는 이 속도로
+시험하지 않았으므로 `max_speed:=1.5`를 함께 준다.
 
 ```bash
-ros2 launch f1tenth_control control_sim.launch.py max_speed:=1.5
+ros2 launch f1tenth_control control_sim.launch.py max_speed:=9.0 min_speed:=2.0
 ```
 
 launch 시작 시 `/drive`, `/initialpose`를 한 번 발행하는 것 외에는 토픽을 직접 다루지 않는다. 실제 메시지 타입과 파라미터는 포함된 각
