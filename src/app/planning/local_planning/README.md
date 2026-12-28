@@ -356,6 +356,7 @@ ros2 launch local_planning local_planning.launch.py simulator:=true
 | `simulator` | `false` | `true`면 obstacle_detector가 ego odom을 `/ego_racecar/odom`에서 받음. 시뮬에서는 반드시 명시 |
 | `use_sim_time` | `false` | 시뮬레이션 시간 |
 | `start_obstacle_detector` | `true` | `false`면 플래너만 띄움(`local_planner_only.launch.py`와 동일). 검출기를 따로 띄울 때 사용 |
+| `start_local_planner` | `true` | `false`면 검출기와 기준 맵만 띄움. `lattice_planner`처럼 다른 플래너를 쓸 때 사용 |
 | `reference_map` | `kinematic_localization/maps/map_kissmap_render.yaml` | 검출기 벽 필터 참조 맵 |
 
 실행 확인:

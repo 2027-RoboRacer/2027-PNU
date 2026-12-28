@@ -102,6 +102,11 @@ def generate_launch_description():
             '/confirmed_static_obs (the planner input)'
         ),
     )
+    start_planner_arg = DeclareLaunchArgument(
+        'start_local_planner',
+        default_value='true',
+        description='false: start only the detector and reference map (another planner is used)',
+    )
     planning_map_topic_arg = DeclareLaunchArgument(
         'planning_map_topic',
         default_value='/local_planning/reference_map',
@@ -217,6 +222,7 @@ def generate_launch_description():
 
     local_planner = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(local_planner_only_launch),
+        condition=IfCondition(LaunchConfiguration('start_local_planner')),
         launch_arguments={
             'params_file': LaunchConfiguration('params_file'),
             'override_params_file': LaunchConfiguration('override_params_file'),
@@ -242,6 +248,7 @@ def generate_launch_description():
         simulator_arg,
         use_sim_time_arg,
         start_detector_arg,
+        start_planner_arg,
         planning_map_topic_arg,
         reference_map_arg,
         timing_diagnostics_enable_arg,

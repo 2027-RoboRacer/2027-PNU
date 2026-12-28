@@ -1,14 +1,26 @@
 """Launch the IFAC autonomy stack after the external gym bridge is running."""
 
+import fcntl
+import json
+import math
 import os
 from pathlib import Path
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, TimerAction
-from launch.conditions import IfCondition
+from launch.actions import (
+    DeclareLaunchArgument,
+    ExecuteProcess,
+    GroupAction,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+    RegisterEventHandler,
+    TimerAction,
+)
+from launch.conditions import IfCondition, LaunchConfigurationEquals
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 
 
 def package_launch(package, filename, arguments=None, condition=None):
@@ -21,6 +33,60 @@ def package_launch(package, filename, arguments=None, condition=None):
         scoped=True,
         condition=condition,
     )
+
+
+def lock_single_instance(context):
+    """Refuse a second stack: two controllers and localizers on one car drive it off the track."""
+    domain = os.environ.get("ROS_DOMAIN_ID") or "0"
+    lock_file = open(f"/tmp/ifac_simulation_stack_{os.getuid()}_{domain}.lock", "w")
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise RuntimeError(
+            "simulation_stack이 이미 다른 터미널에서 실행 중입니다. 그쪽을 Ctrl+C로 끄고 다시 실행하세요."
+        ) from None
+    context.extend_globals({"simulation_stack_lock": lock_file})  # 종료할 때까지 잠금 유지
+
+
+def start_from_raceline(context, stack):
+    """Put the gym car on the raceline start, then start the stack.
+
+    The gym spawns the car at (0, 0) while localization auto-initializes at the raceline start
+    and accepts that wrong pose, so the car must be moved before anything drives.
+    """
+    bundle = (
+        Path(LaunchConfiguration("raceline_dir").perform(context))
+        / LaunchConfiguration("map_name").perform(context)
+        / "global_waypoints.json"
+    )
+    start = json.loads(bundle.read_text())["global_traj_wpnts_iqp"]["wpnts"][0]
+    message = {
+        "header": {"frame_id": "map"},
+        "pose": {"pose": {
+            "position": {"x": start["x_m"], "y": start["y_m"]},
+            "orientation": {
+                "z": math.sin(start["psi_rad"] / 2.0),
+                "w": math.cos(start["psi_rad"] / 2.0),
+            },
+        }},
+    }
+    # 구독자 2개(gym 브리지, 위치추정)가 모두 붙은 뒤에만 발행하고 끝난다.
+    place_car = ExecuteProcess(
+        cmd=["ros2", "topic", "pub", "-t", "2", "-w", "2", "/initialpose",
+             "geometry_msgs/msg/PoseWithCovarianceStamped", json.dumps(message)],
+        output="screen",
+    )
+    # gym은 마지막 /drive 명령을 계속 유지하므로, 재시작 때 굴러가지 않게 먼저 0으로 덮는다.
+    stop_car = ExecuteProcess(
+        cmd=["ros2", "topic", "pub", "-t", "2", "-w", "1", "/drive",
+             "ackermann_msgs/msg/AckermannDriveStamped", "{}"],
+        output="screen",
+    )
+    return [
+        RegisterEventHandler(OnProcessExit(target_action=stop_car, on_exit=[place_car])),
+        RegisterEventHandler(OnProcessExit(target_action=place_car, on_exit=stack)),
+        stop_car,
+    ]
 
 
 def generate_launch_description():
@@ -63,10 +129,24 @@ def generate_launch_description():
                 "sim_local_planning.yaml",
             ),
             "use_sim_time": use_sim_time,
+            "start_local_planner": PythonExpression(
+                ["'true' if '", LaunchConfiguration("planner"), "' == 'p3' else 'false'"]
+            ),
             "start_obstacle_detector": LaunchConfiguration("start_obstacle_detector"),
         },
     )
-    state_machine = package_launch("state_machine", "state_machine.launch.py")
+    # lattice 플래너는 /local_waypoints와 /state를 직접 발행하므로 state_machine과 함께 켜지 않는다.
+    state_machine = package_launch(
+        "state_machine",
+        "state_machine.launch.py",
+        condition=LaunchConfigurationEquals("planner", "p3"),
+    )
+    lattice_planner = package_launch(
+        "lattice_planner",
+        "lattice_planner.launch.py",
+        {"use_sim_time": use_sim_time},
+        condition=LaunchConfigurationEquals("planner", "lattice"),
+    )
     control = package_launch(
         "f1tenth_control",
         "control_sim.launch.py",
@@ -115,13 +195,22 @@ def generate_launch_description():
             default_value="1.5",
             description="Control speed cap [m/s]; faster runs cut the hairpin or stop in it",
         ),
+        DeclareLaunchArgument(
+            "planner",
+            default_value="lattice",
+            choices=["lattice", "p3"],
+            description="lattice: lattice_planner; p3: local_planning + state_machine",
+        ),
         DeclareLaunchArgument("start_obstacle_detector", default_value="true"),
         DeclareLaunchArgument("start_control", default_value="true"),
         DeclareLaunchArgument("with_opponent", default_value="false"),
+        OpaqueFunction(function=lock_single_instance),
         localization,
-        TimerAction(period=2.0, actions=[global_planning]),
-        TimerAction(period=4.0, actions=[local_planning]),
-        TimerAction(period=6.0, actions=[state_machine]),
-        TimerAction(period=8.0, actions=[control]),
-        TimerAction(period=10.0, actions=[opponent]),
+        OpaqueFunction(function=start_from_raceline, args=[[
+            global_planning,
+            TimerAction(period=2.0, actions=[local_planning]),
+            TimerAction(period=4.0, actions=[state_machine, lattice_planner]),
+            TimerAction(period=6.0, actions=[control]),
+            TimerAction(period=8.0, actions=[opponent]),
+        ]]),
     ])

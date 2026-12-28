@@ -1,0 +1,42 @@
+lattice_planner_node:
+  ros__parameters:
+    rate_hz: 20.0
+    odom_timeout_sec: 0.5        # 위치가 이보다 오래 끊기면 정지
+    obstacle_timeout_sec: 1.0    # 검출 결과가 이보다 오래 끊기면 정지
+
+    # 탐색 격자
+    station_step_m: 0.5
+    lateral_step_m: 0.025
+    max_offset_m: 1.0            # 전역 경로에서 벗어날 수 있는 최대 거리
+    max_slope: 0.5
+    horizon_m: 12.0
+
+    # 차체와 여유. 틈이 좁으면 여유만 단계적으로 줄이고 차체 크기는 줄이지 않는다.
+    half_width_m: 0.155
+    half_length_m: 0.29
+    obstacle_margin_m: 0.15
+    wall_margin_m: 0.10
+    longitudinal_margin_m: 0.10
+    max_curvature_radpm: 1.25    # 조향 한계 1.317보다 작아야 한다
+    comfort_clearance_m: 0.30    # 자리가 있으면 이만큼 떨어져서 지나간다
+
+    # 비용 가중치
+    weight_offset: 1.0           # 전역 경로로 돌아가려는 정도
+    weight_slope: 2.0
+    weight_curvature: 2.0        # 클수록 완만하게 비킨다
+    weight_clearance: 30.0
+    weight_previous: 2.0         # 클수록 좌우 선택을 덜 바꾼다
+    replan_from_ego_m: 0.20      # 계획에서 이만큼 벗어나면 실제 위치에서 다시 계획
+
+    # 속도
+    stop_buffer_m: 1.0           # 막혔을 때 다시 빠져나올 수 있게 남기는 거리
+    max_lateral_accel_mps2: 4.0
+    decel_mps2: 2.0
+    obstacle_speed_mps: 2.0      # 장애물 옆을 지날 때 상한
+
+    global_waypoints_topic: "/global_waypoints"
+    frenet_odom_topic: "/car_state/frenet/odom"
+    obstacles_topic: "/confirmed_static_obs"
+    local_waypoints_topic: "/local_waypoints"
+    local_path_topic: "/local_waypoints/path"
+    state_topic: "/state"
