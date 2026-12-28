@@ -702,20 +702,20 @@ TrackerParams shippedParams()
     p.frenet_dynamic_chi2_threshold = 6.63;
     p.dynamic_vote_window = 5;
     p.dynamic_vote_required = 3;
-    p.static_vote_window = 15;
-    p.static_vote_required = 10;
+    p.static_vote_window = 12;
+    p.static_vote_required = 6;
     p.position_history_size = 15;
-    p.static_min_observations = 10;
+    p.static_min_observations = 6;
     p.static_max_position_rms = 0.10;
-    p.static_min_observation_sec = 0.25;
+    p.static_min_observation_sec = 0.35;
     p.dynamic_to_static_min_observations = 20;
-    p.dynamic_to_static_vote_required = 15;
+    p.dynamic_to_static_vote_required = 12;
     p.dynamic_to_static_max_position_rms = 0.08;
     p.translation_corroboration_enable = true;
-    p.translation_window_sec = 0.20;
-    p.translation_history_max_samples = 64;
+    p.translation_window_sec = 0.30;
+    p.translation_history_max_samples = 128;
     p.dynamic_min_translation_m = 0.18;
-    p.dynamic_translation_persistence_sec = 0.30;
+    p.dynamic_translation_persistence_sec = 0.40;
     return p;
 }
 
@@ -755,6 +755,52 @@ TEST(ObstacleTrackerClassification, MovingOpponentNeverBecomesStaticAtHighScanRa
             << "a 2 m/s opponent must never be confirmed STATIC (frame " << i << ")";
     }
     EXPECT_EQ(tracker.tracks().front().motion_status, MotionStatus::Dynamic);
+}
+
+// A 0.20 s window left a 1.0 m/s opponent on the edge of the 0.18 m proof: at 20-40 Hz the oldest
+// retained sample is younger than the window, so the opponent stayed UNKNOWN or became STATIC.
+TEST(ObstacleTrackerClassification, SlowOpponentBecomesDynamicAndNeverStatic)
+{
+    for (const double dt : {0.05, 0.025})
+    {
+        for (const double speed : {0.8, 1.0})
+        {
+            // The LiDAR runs at 40 Hz. At 20 Hz (synthetic harness) 0.8 m/s has no noise margin.
+            if (dt > 0.03 && speed < 1.0)
+            {
+                continue;
+            }
+            ObstacleTracker tracker;
+            tracker.configure(shippedParams(), nullptr);
+            for (int i = 0; i * dt <= 2.0; ++i)
+            {
+                // +/-1 cm alternating range noise on the measured box.
+                const double noise = (i % 2 == 0) ? 0.01 : -0.01;
+                tracker.update({makeCarDetection(10.0 + speed * dt * i + noise)}, dt * i);
+                ASSERT_EQ(tracker.tracks().size(), 1U);
+                EXPECT_NE(tracker.tracks().front().motion_status, MotionStatus::Static)
+                    << "speed " << speed << " dt " << dt << " frame " << i;
+            }
+            EXPECT_EQ(tracker.tracks().front().motion_status, MotionStatus::Dynamic)
+                << "speed " << speed << " dt " << dt;
+        }
+    }
+}
+
+// The wider window must still reject a one-off localization jump of a stationary obstacle.
+TEST(ObstacleTrackerClassification, ShippedParamsRejectSingleLocalizationJump)
+{
+    ObstacleTracker tracker;
+    tracker.configure(shippedParams(), nullptr);
+    constexpr double dt = 0.025;
+    for (int i = 0; i <= 120; ++i)
+    {
+        tracker.update({makeCarDetection(10.0 + (i >= 40 ? 0.35 : 0.0))}, dt * i);
+        for (const Track &track : tracker.tracks())
+        {
+            EXPECT_NE(track.motion_status, MotionStatus::Dynamic) << "frame " << i;
+        }
+    }
 }
 
 // The counterpart: the time-based gate must not stop a genuinely stationary obstacle from being

@@ -260,15 +260,15 @@ void ObstacleDetectorNode::declareParameters()
         "motion_classification.static_score_forgetting_factor", 0.95);
     this->declare_parameter<bool>(
         "motion_classification.translation_corroboration_enable", true);
-    this->declare_parameter<double>("motion_classification.translation_window_sec", 0.20);
+    this->declare_parameter<double>("motion_classification.translation_window_sec", 0.30);
     this->declare_parameter<int>(
-        "motion_classification.translation_history_max_samples", 64);
+        "motion_classification.translation_history_max_samples", 128);
     this->declare_parameter<double>(
         "motion_classification.dynamic_min_translation_m", 0.18);
     this->declare_parameter<double>(
-        "motion_classification.dynamic_translation_persistence_sec", 0.30);
+        "motion_classification.dynamic_translation_persistence_sec", 0.40);
     this->declare_parameter<double>(
-        "motion_classification.static_min_observation_sec", 0.25);
+        "motion_classification.static_min_observation_sec", 0.35);
     this->declare_parameter<bool>("motion_classification.debug_enable", false);
     this->declare_parameter<double>("motion_classification.debug_period_sec", 1.0);
     this->declare_parameter<double>("dt_max", 0.5);
