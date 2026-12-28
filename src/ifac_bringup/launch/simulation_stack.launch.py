@@ -6,7 +6,7 @@ from pathlib import Path
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, TimerAction
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, LaunchConfigurationEquals
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
@@ -31,15 +31,27 @@ def generate_launch_description():
         "IFAC_RACELINE_DIR", str(workspace_root / "resources" / "raceline")
     )
 
-    localization = package_launch(
+    localization_args = {
+        "map_name": map_name,
+        "use_sim_time": use_sim_time,
+        "odom_topic": LaunchConfiguration("localization_odom_topic"),
+        "base_frame": LaunchConfiguration("localization_base_frame"),
+    }
+    mcl = package_launch(
+        "particle_filter_cpp",
+        "mcl.launch.py",
+        {
+            **localization_args,
+            "laser_frame": LaunchConfiguration("localization_laser_frame"),
+            "scan_match_enabled": "false",  # gym publishes no IMU
+        },
+        condition=LaunchConfigurationEquals("localization", "mcl"),
+    )
+    kicp = package_launch(
         "kinematic_localization",
         "kinematic_localization.launch.py",
-        {
-            "map_name": map_name,
-            "use_sim_time": use_sim_time,
-            "odom_topic": LaunchConfiguration("localization_odom_topic"),
-            "base_frame": LaunchConfiguration("localization_base_frame"),
-        },
+        localization_args,
+        condition=LaunchConfigurationEquals("localization", "kicp"),
     )
     global_planning = package_launch(
         "global_planning",
@@ -82,6 +94,17 @@ def generate_launch_description():
             description="Use /clock; the installed gym bridge uses wall time",
         ),
         DeclareLaunchArgument(
+            "localization",
+            default_value="mcl",
+            choices=["mcl", "kicp"],
+            description="Localizer: particle filter (mcl) or Kinematic-ICP (kicp)",
+        ),
+        DeclareLaunchArgument(
+            "localization_laser_frame",
+            default_value="ego_racecar/laser",
+            description="Simulator LiDAR TF frame for the particle filter",
+        ),
+        DeclareLaunchArgument(
             "localization_odom_topic",
             default_value="/ego_racecar/odom",
             description="Simulator odometry input for localization",
@@ -99,7 +122,8 @@ def generate_launch_description():
         DeclareLaunchArgument("start_obstacle_detector", default_value="true"),
         DeclareLaunchArgument("start_control", default_value="true"),
         DeclareLaunchArgument("with_opponent", default_value="false"),
-        localization,
+        mcl,
+        kicp,
         TimerAction(period=2.0, actions=[global_planning]),
         TimerAction(period=4.0, actions=[local_planning]),
         TimerAction(period=6.0, actions=[state_machine]),

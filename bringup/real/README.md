@@ -19,7 +19,7 @@ ssh로 붙어 실행합니다. `bringup/sim/`의 런처 구조를 실차용으�
 |---|---|---|---|---|
 | 1 | `bringup` | O | O | **시각 동기화** → `sudo jetson_clocks && f110` |
 | 2 | `ping` | — | O | `bringup/real/lidar_link_watch.sh 192.168.0.10` — 기동 1회 점검 후 감시 |
-| 3 | `mcl` | O | O | `cd ~/2026_IFAC && sc && ros2 launch kinematic_localization kinematic_localization.launch.py map_name:=$F1_MAP_NAME` |
+| 3 | `mcl` | O | O | `cd ~/2026_IFAC && sc && ros2 launch particle_filter_cpp mcl.launch.py map_name:=$F1_MAP_NAME` |
 | 4 | `global` | O | O | `... ros2 launch global_planning global_planning.launch.py map_name:=$F1_MAP_NAME` |
 | 5 | `local` | — | O | `... ros2 launch local_planning local_planning.launch.py` |
 | 6 | `state` | O | O | `... ros2 launch state_machine state_machine.launch.py` |
@@ -231,7 +231,7 @@ scp -r ~/2026_IFAC/resources/raceline/map \
 ```bash
 # 터미널 1 — 위치추정
 cd ~/2026_IFAC && source /opt/ros/humble/setup.zsh && source install/setup.zsh
-ros2 launch kinematic_localization kinematic_localization.launch.py map_name:=ifac_track
+ros2 launch particle_filter_cpp mcl.launch.py map_name:=ifac_track
 
 # 터미널 2 — 글로벌 플래너
 cd ~/2026_IFAC && source /opt/ros/humble/setup.zsh && source install/setup.zsh

@@ -161,7 +161,7 @@ ros2 run tf2_tools view_frames
 cd ~/2026_IFAC
 source /opt/ros/humble/setup.zsh
 source install/setup.zsh
-ros2 launch kinematic_localization kinematic_localization.launch.py map_name:=map
+ros2 launch particle_filter_cpp mcl.launch.py map_name:=map
 ```
 
 ### 터미널 3 — Global planning
