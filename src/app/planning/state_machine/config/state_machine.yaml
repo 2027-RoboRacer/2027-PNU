@@ -78,7 +78,7 @@ state_machine_node:
     #    되돌리기: p_on 0.7 / p_off 0.4 / lateral_margin 0.10.
     interference_p_on: 0.5
     interference_p_off: 0.25
-    interference_ego_half_width_m: 0.16
+    interference_ego_half_width_m: 0.153
     # 🔴 0.10 -> 0.30 -> 0.36 (2026-08-25, 라이다 기준 차폭 마진 40cm 요청). 이 값은 근사
     #    처방이다 — P_lat 의 밴드가 ego 의 실제 d 가 아니라 글로벌 라인(d=0) 중심이라
     #    (interference_predicate.cpp 의 intervalProbability(-b, +b)) ego 와 상대차가 둘 다
@@ -91,7 +91,7 @@ state_machine_node:
     interference_lateral_margin_m: 0.36
     # 🟢 2026-08-25부터 다시 살아있는 값 — longitudinalGapMeters()의 ego 앞범퍼 오프셋으로
     #    OR 결합의 (a) 종방향 경로에 쓰인다.
-    interference_ego_front_offset_m: 0.25
+    interference_ego_front_offset_m: 0.455
 
     # AVOID -> GLOBAL 복귀 계약 (2026-08-16 개정).
     # 장애물 제거 판정의 단일 소유자는 플래너입니다. 플래너가 남은 blocking cluster가

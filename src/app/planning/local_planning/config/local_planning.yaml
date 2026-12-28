@@ -21,11 +21,11 @@ local_planner_node:
     # vehicle_length/half_width는 base_link 중심 직사각형 물리 footprint이고 마진이 아닙니다.
     # safety_margin_m에는 현 localization+제어로 계획 경로를 추종한 횡오차와 detector 장애물
     # 면 오차를 합친 보수값을 넣되, 같은 오차를 localization_reserve/LUT에 다시 더하지 마십시오.
-    vehicle_length_m: 0.56
+    vehicle_length_m: 0.55
     # 🔴 2026-08-20: 0.1435 → 0.15 (전폭 0.287 → 0.300 m). 실측 차폭을 올림한 운영값이며,
     #    장애물·벽 여유가 좌우 각 6.5 mm 늘어난다. evaluator/하네스의 0.56 x 0.287 서술은
     #    이 변경 이전 기준이다.
-    vehicle_half_width_m: 0.15
+    vehicle_half_width_m: 0.153
     # ⚠️ 실측 대기값 (2026-08-24): LUT를 쓰지 않기로 확정했으므로 이것이 장애물 횡방향의
     #    유일한 추가 마진입니다. 실제 회피 주행에서 |실제 중심-계획 중심|과 detector 면 오차를
     #    같은 map/Frenet 기준으로 측정한 뒤 보수 분위수로 올리십시오. 현재 0.00은 좁은 갭
