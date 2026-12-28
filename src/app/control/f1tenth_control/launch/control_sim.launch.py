@@ -24,8 +24,14 @@ def generate_launch_description():
     )
 
     max_speed_arg = DeclareLaunchArgument(
-        'max_speed', default_value='12.0',
+        'max_speed', default_value='9.0',
         description='직선 최고속도 캡 [m/s] (control_map_node의 max_speed)'
+    )
+
+    # 공통 인자(기본 1.2)보다 먼저 선언해야 시뮬에서만 이 기본값이 쓰인다. 실차는 그대로다.
+    min_speed_arg = DeclareLaunchArgument(
+        'min_speed', default_value='2.0',
+        description='최저 순항 속도 [m/s] (곡률 감속 하한). 장애물 정지엔 미적용(0까지 허용)'
     )
 
     steering_control = common.build_control_map_node(
@@ -67,6 +73,7 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        min_speed_arg,
         *common.declare_common_args(),
         base_max_accel_arg,
         max_lateral_accel_arg,
