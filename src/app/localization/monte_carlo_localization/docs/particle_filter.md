@@ -79,16 +79,18 @@ ros2 topic hz /pf/pose/odom                       # odom 주기
 
 ## 8. 새 차에 올리기 전 실측할 항목
 
-기존 값은 다른 차의 값이다. 아래를 이 차에서 확인하기 전에는 자율주행을 켜지 않는다.
+차체 치수와 라이다 x, y는 2026-12-28에 실측했다([차량 제원](../../../../../docs/vehicle/miru_2027.md)).
+나머지는 아직 다른 차의 값이다. 아래를 이 차에서 확인하기 전에는 자율주행을 켜지 않는다.
 
 | 항목 | 고칠 곳 | 확인 방법 |
 |---|---|---|
-| 라이다 위치·방향 | 센서 bringup의 `base_link -> laser` TF (이 저장소 밖 `~/f1tenth_ws`) | 뒷바퀴 축 중심에서 라이다까지 x, y, yaw를 잰다. `ros2 run tf2_ros tf2_echo base_link laser` |
+| 라이다 TF 입력 | 센서 bringup의 `base_link -> laser` TF (이 저장소 밖 `~/f1tenth_ws`) | 실측값 **x=0.295, y=0.000**을 넣고 `ros2 run tf2_ros tf2_echo base_link laser`로 확인한다 |
+| 라이다 yaw·높이 | 위와 같은 TF | 미측정. 직선 벽과 나란히 세우고 RViz에서 `/scan`이 벽과 평행한지 본다 |
 | 라이다 빔 수 | `mcl.yaml`의 `angle_step` | 15는 1,081빔 기준이다. 빔 수 ÷ `angle_step`이 약 70이 되게 한다. `ros2 topic echo /scan --once --no-arr` |
 | 라이다 유효 거리 | `mcl.yaml`의 `max_range` (정수 m) | 센서 사양이 10 m보다 짧으면 줄인다 |
 | 속도 환산 | VESC 설정의 `speed_to_erpm_gain` (저장소 밖) | 정해진 직선 거리를 밀거나 저속 주행해 `/odom` 이동 거리와 비교한다 |
 | 조향 중립·환산 | VESC 설정의 `steering_angle_to_servo_*` (저장소 밖) | 조향 0으로 직진하는지 본다 |
-| 휠베이스 | VESC odom 설정, `local_planning.yaml`의 `control_wheelbase_m`, 제어 설정 | 앞뒤 바퀴 축 사이 거리를 잰다 |
+| 휠베이스 | VESC odom 설정 (저장소 밖) | 실측 0.330 m. 저장소 안의 값은 이미 0.33이다. VESC 쪽 `wheelbase`도 같은지 확인한다 |
 | IMU 단위·방향 | `mcl.yaml`의 `imu_topic`, `imu_*_scale` | 정지 시 가속도 z가 1이면 g, 9.8이면 m/s²이다. 왼쪽 회전에서 yaw rate가 양수여야 한다 |
 | 토픽·프레임 이름 | launch 인자와 `mcl.yaml` | `ros2 topic list`, `ros2 run tf2_tools view_frames` |
 | 맵과 레이스라인 | `resources/maps/kinematic_localization/`, `resources/raceline/` | 달릴 트랙에서 새로 만든다. 해상도가 바뀌면 `sigma_hit = 0.20 / 해상도`로 바꾼다 |

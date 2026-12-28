@@ -91,7 +91,7 @@ TF 조회는 하지 않습니다.
 
 1. 장애물 `s`를 ego 기준 전방 거리로 펼치고(폐루프 wrap 처리), `detection_lookahead_m`(15 m)
    안에 있는 것만 남깁니다.
-2. 횡방향 여유 `C_obs = vehicle_half_width_m + safety_margin_m = 0.15 + 0.08 = 0.23 m`를
+2. 횡방향 여유 `C_obs = vehicle_half_width_m + safety_margin_m = 0.153 + 0.08 = 0.233 m`를
    장애물 좌우 면에 더해 **차량 중심 기준 금지 구간** `[d_right − C_obs, d_left + C_obs]`를
    만듭니다. 이 값이 생성과 검증에서 쓰는 유일한 장애물 clearance입니다.
 3. 팽창된 구간이 레이스라인 `d = 0`을 덮으면 blocking 장애물입니다. 그 뒤로
@@ -323,7 +323,7 @@ vx(s) = min(v_global, √(2 · 1.8 · max(0, s_stop − s)))
 |---|---|
 | 토픽·프레임 | `global_waypoints_topic`, `obstacles_topic`, `raw_slowdown_topic`, `frenet_odom_topic`, `state_topic`, `ot_waypoints_topic`, `local_path_topic`, `frame_id` (`map`) |
 | 주기·신선도 | `planning_period_ms` 25, `local_path_publish_period_sec` 0.1, `obstacle_stale_timeout_sec` 0.75, `odometry_stale_timeout_sec` 5.0 |
-| 차체·마진 | `vehicle_length_m` 0.56, `vehicle_half_width_m` 0.15, `safety_margin_m` 0.08, `wall_safety_margin_m` 0.04, `fallback_track_half_width_m` 1.5 |
+| 차체·마진 | `vehicle_length_m` 0.55, `vehicle_half_width_m` 0.153, `safety_margin_m` 0.08, `wall_safety_margin_m` 0.04, `fallback_track_half_width_m` 1.5 |
 | 검출·군집 | `detection_lookahead_m` 15, `obstacle_cluster_gap_m` 0.8, `initial_observation_count` 3, `initial_observation_min_duration_sec` 0.15, `initial_observation_max_wait_sec` 0.35 |
 | 목표·전환 | `minimum_target_offset_m` 0.15, `maximum_target_offset_m` 1.5, `target_d_candidate_count` 5, `pre_apex_distances_m`, `post_apex_distances_m`, `entry_transition_fractions`, `transition_distance_scales`, `outside_line_transition_scale`, `post_merge_lookahead_m` 5, `post_merge_min_time_sec` 1.0 |
 | 기하 한계 | `maximum_lateral_slope` 0.8, `maximum_curvature_radpm` 1.316, `maximum_curvature_rate_radpm2` 20, `entry_discontinuity_min_budget_m` 0.20, `entry_continuity_baseline_m` 0.50, `minimum_path_points` 8 |

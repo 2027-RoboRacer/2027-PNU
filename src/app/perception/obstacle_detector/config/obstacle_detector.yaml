@@ -137,8 +137,8 @@ obstacle_detector:
     interference_time_horizon_sec: 1.0         # 등속 상대속도 예측 시간 [s]
     interference_min_closing_speed_mps: 0.2    # 이보다 작은 접근 속도는 예측에서 제외
     interference_lateral_margin_m: 0.10        # ego 차폭 밖 추가 횡 안전 여유 [m]
-    interference_ego_half_width_m: 0.16        # ego 차체 반폭 [m]
-    interference_ego_front_offset_m: 0.25      # ego 기준점부터 전면까지 거리 [m]
+    interference_ego_half_width_m: 0.16        # ego 차체 반폭 [m] (실측 0.153을 올림한 값)
+    interference_ego_front_offset_m: 0.455     # ego 기준점(뒤 차축)부터 전면까지 거리 [m], 2026-12-28 실측
     # Deterministic record/replay audit companion stream. It only exposes the already-computed
     # per-scan detections/tracker state and is disabled in production.
     replay_diagnostics_enable: false
