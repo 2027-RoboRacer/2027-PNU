@@ -53,7 +53,7 @@ cruise_controller_node:
     ego_deceleration: 0.0
     opponent_deceleration: 0.0
     actuation_latency: 0.0
-    ego_front_offset: 0.25
+    ego_front_offset: 0.455
     uncertainty_sigma: 2.0
     # 시간 전파 확장 (interference_judgment_migration_proposal.md §3.4). 둘 다 0.0 = 전파
     # 없음 = 구 거동과 비트 동일(착지 기본값). f110_msgs에 교차공분산 필드가 없어 cov 항은
