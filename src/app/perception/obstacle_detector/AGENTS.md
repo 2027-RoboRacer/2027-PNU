@@ -89,7 +89,20 @@ Keep the scan-driven pipeline ordered as follows:
     later viewpoint drift and false Dynamic evidence must not move it. Tracks that never become
     Static fall back to their last associated measurement, never a prediction-only Kalman
     position. Re-identify dormant IDs when either the Frenet envelopes or measured map-frame AABBs
-    form the same configured spatial cluster. Clear this identity memory on CLCS rebuild. In parallel,
+    form the same configured spatial cluster. Clear this identity memory on CLCS rebuild.
+    A moving opponent leaves that cluster while hidden, so `reidentifyOpponents()` handles it
+    separately: once a newly numbered track is `Dynamic` (and has left its `Static` anchor, if it
+    had one), it takes the ID of the one lost Dynamic object, coasting or dormant, that could have
+    driven there within `opponent_reid_max_sec`. Reuse the ID only, never the old speed. Zero or
+    several candidates mean a new ID. Do not add a lower distance bound (cars brake while hidden)
+    and do not relax the anchor check (a jittering box must not take an opponent's ID). A new track
+    that such a lost object could have driven to is confirmed after
+    `opponent_reacquire_persistence_sec`; keep that shortcut limited to `Unknown` tracks. A car passing
+    a box can inherit the box's ID at spawn (or the reverse); `separateSharedIds()` gives one of
+    them a new ID as soon as one is `Dynamic` and the other `Static`. Once a track is `Dynamic`,
+    predict `vs` with `process_var_vs_dynamic`; raising `process_var_vs` itself also changes the
+    motion votes and lost most detections in the simulator. Keep `ttl_dynamic` near 1 s of scans: a
+    longer coasting prediction grabs a box first seen near it and publishes the box as the opponent. In parallel,
     maintain a classification-only map-frame CV Kalman state `[x, vx, y, vy]` from associated
     AABB centres.
 11. Keep existence and motion state machines separate. Existence uses
@@ -97,7 +110,8 @@ Keep the scan-driven pipeline ordered as follows:
     `Raw/Tentative` never publish. Only `Confirmed` tracks collect map-velocity chi-square
     evidence and transition among `Unknown`, `Static`, and `Dynamic`. Motion status only selects
     the output layer; the same public physical-object ID must be used on `/static_obs`,
-    `/confirmed_static_obs`, and `/opp_obs`.
+    `/confirmed_static_obs`, and `/opp_obs`. The one exception is the single switch from the new
+    number to the lost opponent's ID, or the split of a shared ID, described in step 10.
 12. Compute `Tv=vᵀPv⁻¹v` from the map KF velocity and covariance through a regularized Eigen LDLT
     solve. Never form an inverse. Vote only on associated measurements; prediction-only frames add
     neither motion evidence nor map-position history. Require map-position RMS persistence for
@@ -335,6 +349,12 @@ published Frenet bounds instead of reprojecting the Cartesian metadata.
 - `docs/sim_test_commands.md` — Korean detector test procedure.
 - `test/synthetic_opponent_test.py` — synthetic layer-classification and merge harness.
 - `test/measure_opponent.py` — opponent detection rate, ID changes, and speed error in the simulator.
+- `test/sim/run_sim.py`, `test/sim/layouts.yaml` — headless closed-loop simulator runs over box
+  layouts, opponent speeds, and injected outliers, scored against ground truth. `--outlier real` adds
+  localization error and scan-sweep distortion. The script must start the reference-map server and
+  fail when the detector logs no map: without it the wall filter is silently off.
+  Compare detector settings with `--record` once and `--replay` per setting: identical runs differ
+  by up to 9 %p. Do not build or run anything heavy meanwhile; the detector drops scans.
 - `test/test_aabb_frenet_projector.cpp` — independent AABB extent and curved-track projection
   tests.
 - `test/test_frenet_marker_builder.cpp` — Frenet-to-map interpolation and final-envelope marker
