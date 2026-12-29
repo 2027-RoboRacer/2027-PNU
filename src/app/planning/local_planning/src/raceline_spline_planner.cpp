@@ -2217,9 +2217,10 @@ RacelineSplinePlanner::measureFootprintTrackBound(
   // subtracting a heading-independent half-width from the candidate centre. The s-window keeps a
   // nearby parallel branch of a snake-shaped track from becoming the corner's reference. The
   // existing wall reserve is applied once; simulator TTC/noise guards intentionally do not enter.
-  const double half_length = 0.5 * parameters_.vehicle_length_m;
+  const double front = 0.5 * parameters_.vehicle_length_m + parameters_.vehicle_center_offset_m;
+  const double rear = front - parameters_.vehicle_length_m;
   const double half_width = parameters_.vehicle_half_width_m;
-  const double footprint_radius = std::hypot(half_length, half_width);
+  const double footprint_radius = std::hypot(std::max(std::abs(front), std::abs(rear)), half_width);
   const double candidate_cos = std::cos(waypoint.psi_rad);
   const double candidate_sin = std::sin(waypoint.psi_rad);
   const std::size_t anchor_index = nearestReferenceIndex(waypoint.s_m);
@@ -2324,10 +2325,10 @@ RacelineSplinePlanner::measureFootprintTrackBound(
       return corner;
     };
   const std::array<CornerResult, 4> corners{
-    project_corner(half_length, half_width),
-    project_corner(half_length, -half_width),
-    project_corner(-half_length, half_width),
-    project_corner(-half_length, -half_width)};
+    project_corner(front, half_width),
+    project_corner(front, -half_width),
+    project_corner(rear, half_width),
+    project_corner(rear, -half_width)};
   const auto minimum = std::min_element(
     corners.begin(), corners.end(),
     [](const CornerResult & first, const CornerResult & second) {

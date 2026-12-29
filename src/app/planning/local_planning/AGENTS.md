@@ -103,7 +103,8 @@ YAML/C++/하니스를 같이 맞추십시오. control의 `base_max_accel`/`prebr
   counting. This is the confirmed-obstacle policy; never reuse the raw 2.8 m/s hint as the
   confirmed pass speed. Both distance knobs are measurement-pending.
   Global waypoint `d_left/d_right` are reference-to-physical-boundary distances. Validate every
-  candidate's operational 0.56 m x 0.300 m, base-link-centred rectangular corners using
+  candidate's operational 0.55 m x 0.306 m rectangular corners, centred `vehicle_center_offset_m`
+  ahead of base_link (0.18 m on the car, 0 in sim), using
   candidate x/y/yaw and
   widths interpolated on the matching local reference segment. Subtract only
   `wall_safety_margin_m`, exactly once. Never add the tracking tube, obstacle margin, simulator TTC

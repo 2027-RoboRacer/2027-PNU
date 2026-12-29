@@ -39,6 +39,8 @@ struct RacelineSplineParameters
   double obstacle_cluster_gap_m{0.8};
   double obstacle_longitudinal_padding_m{0.35};
   double vehicle_length_m{0.56};
+  // Distance from base_link to the body centre, positive forward. 0 = body centred on base_link.
+  double vehicle_center_offset_m{0.0};
   double vehicle_half_width_m{0.1435};
   // Obstacle bounds are raw detector geometry, so vehicle size, physical margin, and measured
   // closed-loop tracking error are applied exactly once. Global d_left/d_right are distances to

@@ -204,7 +204,7 @@ tail    = max(post_merge_lookahead_m, |v_ego| · post_merge_min_time_sec)   # 5 
 | 1 | 진입 연속성 | `\|d_entry − d_ego\| > entry_discontinuity_min_budget_m` **이고** `\|Δd\| / max(entry_forward, entry_continuity_baseline_m) > maximum_lateral_slope`이면 거부 | 0.20 m, 0.50 m, 0.8 |
 | 2 | 전방 길이 | ego 앞 waypoint가 `minimum_path_points` 이상 | 8 |
 | 3 | 중심선 트랙 경계 | `−(d_right − w) ≤ d ≤ d_left − w`, `w = wall_safety_margin_m` | 0.04 m |
-| 4 | 차체 footprint 트랙 경계 | `vehicle_length_m × 2·vehicle_half_width_m` 직사각형을 `psi_rad`로 회전시킨 네 모서리를 인접 글로벌 segment에 투영해 `d_left/d_right − w` 안에 있어야 함 | 0.56 m, 0.15 m |
+| 4 | 차체 footprint 트랙 경계 | `vehicle_length_m × 2·vehicle_half_width_m` 직사각형을 `psi_rad`로 회전시킨 네 모서리를 인접 글로벌 segment에 투영해 `d_left/d_right − w` 안에 있어야 함 | 0.55 m, 0.153 m, 중심 0.18 m 앞 |
 | 5 | 장애물 충돌 | 기동 범위 안의 장애물에 대해 `forward_s ∈ [s_start, s_end]`이면서 `d`가 `[d_right − C_obs, d_left + C_obs]` 안이면 거부 | `C_obs` = 0.23 m |
 | 6 | 순서 단조성 | 연속 waypoint 사이 `Δs > 0` | |
 | 7 | 횡기울기 | `\|Δd\| / Δs ≤ maximum_lateral_slope` | 0.8 |
@@ -323,7 +323,7 @@ vx(s) = min(v_global, √(2 · 1.8 · max(0, s_stop − s)))
 |---|---|
 | 토픽·프레임 | `global_waypoints_topic`, `obstacles_topic`, `raw_slowdown_topic`, `frenet_odom_topic`, `state_topic`, `ot_waypoints_topic`, `local_path_topic`, `frame_id` (`map`) |
 | 주기·신선도 | `planning_period_ms` 25, `local_path_publish_period_sec` 0.1, `obstacle_stale_timeout_sec` 0.75, `odometry_stale_timeout_sec` 5.0 |
-| 차체·마진 | `vehicle_length_m` 0.55, `vehicle_half_width_m` 0.153, `safety_margin_m` 0.08, `wall_safety_margin_m` 0.04, `fallback_track_half_width_m` 1.5 |
+| 차체·마진 | `vehicle_length_m` 0.55, `vehicle_center_offset_m` 0.18, `vehicle_half_width_m` 0.153, `safety_margin_m` 0.08, `wall_safety_margin_m` 0.04, `fallback_track_half_width_m` 1.5 |
 | 검출·군집 | `detection_lookahead_m` 15, `obstacle_cluster_gap_m` 0.8, `initial_observation_count` 3, `initial_observation_min_duration_sec` 0.15, `initial_observation_max_wait_sec` 0.35 |
 | 목표·전환 | `minimum_target_offset_m` 0.15, `maximum_target_offset_m` 1.5, `target_d_candidate_count` 5, `pre_apex_distances_m`, `post_apex_distances_m`, `entry_transition_fractions`, `transition_distance_scales`, `outside_line_transition_scale`, `post_merge_lookahead_m` 5, `post_merge_min_time_sec` 1.0 |
 | 기하 한계 | `maximum_lateral_slope` 0.8, `maximum_curvature_radpm` 1.316, `maximum_curvature_rate_radpm2` 20, `entry_discontinuity_min_budget_m` 0.20, `entry_continuity_baseline_m` 0.50, `minimum_path_points` 8 |

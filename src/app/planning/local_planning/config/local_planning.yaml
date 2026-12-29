@@ -18,13 +18,13 @@ local_planner_node:
     #   장애물 차량 중심 clearance = vehicle_half_width_m + safety_margin_m
     #   현재 임시값               = 0.153 + 0.08 = 0.233 m
     #
-    # vehicle_length/half_width는 base_link 중심 직사각형 물리 footprint이고 마진이 아닙니다.
+    # vehicle_length/center_offset/half_width는 직사각형 물리 footprint이고 마진이 아닙니다.
     # safety_margin_m에는 현 localization+제어로 계획 경로를 추종한 횡오차와 detector 장애물
     # 면 오차를 합친 보수값을 넣되, 같은 오차를 localization_reserve/LUT에 다시 더하지 마십시오.
     # [2027-PNU] 2026-12-28 신규 샤시 실측: 전장 0.550 m, 전폭 0.306 m (docs/vehicle/miru_2027.md).
-    # ⚠️ 이 직사각형은 base_link(뒤 차축 중앙)를 중심으로 앞뒤 절반씩 놓인다. 실제 차는 앞으로
-    #    0.455 m, 뒤로 0.095 m라서 앞쪽 0.18 m가 이 검사에 포함되지 않는다.
+    # base_link(뒤 차축 중앙)에서 전면 0.455 m, 후면 0.095 m이므로 차체 중심은 0.18 m 앞이다.
     vehicle_length_m: 0.55
+    vehicle_center_offset_m: 0.18
     # (기존 차 기록) 2026-08-20: 0.1435 → 0.15 (전폭 0.287 → 0.300 m). 실측 차폭을 올림한 운영값이며,
     #    장애물·벽 여유가 좌우 각 6.5 mm 늘어난다. evaluator/하네스의 0.56 x 0.287 서술은
     #    이 변경 이전 기준이다.

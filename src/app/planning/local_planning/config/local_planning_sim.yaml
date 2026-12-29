@@ -41,6 +41,7 @@ local_planner_node:
     # tracking-error LUT와 obstacle margin은 이 물리 track-bound 검사에 섞지 않습니다.
     # wall_safety_margin_m는 CMA-ES 검증값 0.0369943 m를 운영값 0.04 m로 올림했습니다.
     vehicle_length_m: 0.56
+    vehicle_center_offset_m: 0.0   # 시뮬 차량은 종전대로 base_link 중심. 실차 값(0.18)과 다르다
     # 🔴 2026-08-20: 0.1435 → 0.15 (전폭 0.287 → 0.300 m). 실측 차폭을 올림한 운영값이며,
     #    장애물·벽 여유가 좌우 각 6.5 mm 늘어난다. evaluator/하네스의 0.56 x 0.287 서술은
     #    이 변경 이전 기준이다.
