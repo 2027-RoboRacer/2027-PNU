@@ -3,7 +3,8 @@
 ## 목적
 
 전역 경로를 따라가다가 정적 장애물이 나오면 옆으로 비켜 지나가는 로컬 플래너다. 시뮬 통합 launch의
-기본 플래너이며, `local_planning` + `state_machine` 조합 대신 쓴다.
+기본 플래너이며, `local_planning`(p3) + `state_machine`이 하던 회피, 미리 감속, 상대차 따라가기(크루즈)
+판단을 이 노드 하나가 맡는다.
 
 ## 동작 원리
 
@@ -16,8 +17,24 @@
 5. 그래도 없으면 갈 수 있는 끝에서 `stop_buffer_m` 앞에 속도 0을 넣는다.
 6. 곡률·장애물 주변·감속 한계에 맞춰 속도를 정하고, 닫힌 루프 전체를 `/local_waypoints`로 낸다.
 
+7. 아직 확정되지 않은 물체(`/static_obs`)가 경로를 막고 있으면 피하지는 않고 그 앞에서
+   `caution_speed_mps`까지 줄인다. 상대차가 "아직 모름"일 때 빠르게 다가가는 것도 이것이 막는다.
+8. 상대차(`/opp_obs`)가 앞에 있으면 `/state`로 CRUISE를 낸다(아래 "크루즈 판단").
+
 20 Hz로 매번 다시 계획한다. 정지 여부를 따로 기억하는 상태가 없어서, 길이 생기면 다음 주기에 바로
 출발한다.
+
+## 크루즈 판단
+
+상대차가 앞쪽 반 바퀴 안에 있고 다음 중 하나면 CRUISE를 낸다.
+
+- 앞범퍼에서 상대차 중심까지 `interference_distance_m` 이내
+- 더 멀어도 현재 계획 경로를 막고 있음(두 차의 반폭 + `interference_lateral_margin_m`)
+
+CRUISE는 회피보다 우선한다. 경로는 상태와 상관없이 같고, 속도만 `cruise_controller`가 제한하기 때문이다.
+진입은 상대차가 실제로 보일 때만 하고, 놓친 뒤에는 `cruise_hold_sec` 동안 유지한다. 그동안
+`cruise_controller`는 `blind_trailing_speed`로 달리므로 가려진 상대차 쪽으로 가속하지 않는다.
+대신 상대차가 정말 없어졌을 때 재가속이 그만큼 늦다.
 
 ## 토픽
 
@@ -26,9 +43,11 @@
 | 구독 | `/global_waypoints` | `f110_msgs/WpntArray` (transient_local) |
 | 구독 | `/car_state/frenet/odom` | `nav_msgs/Odometry` (x=s, y=d, yaw=경로 대비 헤딩 오차) |
 | 구독 | `/confirmed_static_obs` | `f110_msgs/ObstacleArray` |
+| 구독 | `/static_obs` | `f110_msgs/ObstacleArray` (감속만) |
+| 구독 | `/opp_obs` | `f110_msgs/ObstacleArray` (크루즈 판단) |
 | 발행 | `/local_waypoints` | `f110_msgs/WpntArray` |
 | 발행 | `/local_waypoints/path` | `nav_msgs/Path` (RViz용) |
-| 발행 | `/state` | `f110_msgs/StateMachine` (GLOBAL 또는 AVOID) |
+| 발행 | `/state` | `f110_msgs/StateMachine` (GLOBAL, AVOID, CRUISE) |
 
 `state_machine`도 `/local_waypoints`와 `/state`를 발행하므로 **두 노드를 같이 켜면 안 된다.**
 
@@ -43,6 +62,11 @@
 | `max_curvature_radpm` | 1.25 | 조향 한계(1.317)보다 작아야 한다 |
 | `obstacle_speed_mps` | 2.0 | 장애물 옆을 지날 때 속도 상한 |
 | `stop_buffer_m` | 1.0 | 막혔을 때 남기는 거리 |
+| `front_length_m` / `rear_length_m` | 0.455 / 0.095 | `base_link`에서 앞·뒤 범퍼까지. 시뮬은 `ifac_bringup/config/sim_lattice_planner.yaml`이 0.29로 덮어쓴다 |
+| `caution_speed_mps` | 2.8 | 확정되지 않은 물체 앞에서의 속도 상한 |
+| `interference_distance_m` | 4.0 | 이 안이면 크루즈. `cruise_controller`의 `trailing_gap`(3.0) 이상이어야 한다 |
+| `cruise_hold_sec` | 1.5 | 상대차를 놓친 뒤 크루즈를 유지하는 시간 |
+| `allow_cruise_transition` | true | false면 크루즈를 내지 않는다 |
 
 위치가 `odom_timeout_sec`, 장애물 토픽이 `obstacle_timeout_sec`보다 오래 끊기면 속도 0을 낸다.
 
@@ -52,12 +76,18 @@
 # 전체 스택 (기본값이 lattice)
 ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map
 
-# 노드만
+# 플래너 + 장애물 검출기 (실차)
 ros2 launch lattice_planner lattice_planner.launch.py
+
+# 플래너 + 장애물 검출기 (시뮬)
+ros2 launch lattice_planner lattice_planner.launch.py simulator:=true \
+  override_params_file:=$(ros2 pkg prefix ifac_bringup)/share/ifac_bringup/config/sim_lattice_planner.yaml
 ```
+
+검출기를 따로 켤 때는 `start_obstacle_detector:=false`를 준다.
 
 ## 한계
 
-- 상대차 추월은 하지 않는다. 상대차 앞 감속은 `f1tenth_control`의 cruise controller가 맡는다.
+- 상대차 추월은 하지 않고 따라간다. 속도 조절은 `f1tenth_control`의 cruise controller가 맡는다.
 - 후진하지 않는다. 장애물 바로 앞에 놓여 조향만으로 못 빠져나오면 멈춰 있다.
-- 실차에서는 아직 시험하지 않았다. 실차 launch는 이 노드를 쓰지 않는다.
+- 실차에서는 아직 시험하지 않았다. `run_real.sh`는 이 노드를 기본으로 켜고, `F1_PLANNER=p3`로 되돌릴 수 있다.

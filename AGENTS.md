@@ -138,6 +138,10 @@ F1_MAP=ifac_track ros2 launch global_planning global_planning.launch.py
 
 ### 터미널 4 — 로컬 플래너 (장애물 회피)
 
+기본 플래너는 `lattice_planner`입니다. 검출기까지 함께 켜고 `/state`와 `/local_waypoints`를 직접 내므로
+**터미널 5는 켜지 않습니다.** 실행 명령은 `src/app/planning/lattice_planner/docs/lattice_planner_node.md`에 있습니다.
+아래는 기존 `local_planning`(p3)을 쓸 때의 설명입니다.
+
 `/static_obs`(obstacle_detector Layer 2의 확정 정적 장애물, `f110_msgs/ObstacleArray`)를 받아
 글로벌 라인의 Frenet `d(s)`만 수정한 회피 경로(`/avoid_waypoints`)를 만듭니다. 이 launch가
 wall-only 레퍼런스 맵 서버와 **obstacle_detector를 기본 포함**(`start_obstacle_detector:=true`)해서 띄웁니다.
@@ -158,7 +162,7 @@ source install/setup.zsh
 ros2 launch local_planning local_planning.launch.py simulator:=true
 ```
 
-### 터미널 5 — 상태 머신 (state machine)
+### 터미널 5 — 상태 머신 (state machine, `local_planning`을 쓸 때만)
 
 `/car_state/frenet/odom`·`/avoid_waypoints`·`/overtake_waypoints`·`/global_waypoints`를 종합해
 주행 상태(GLOBAL/AVOID/OVERTAKE)를 판정하고 `/state`로 발행하며, 현재 상태에 맞는 경로를

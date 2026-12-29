@@ -20,7 +20,7 @@ from launch.actions import (
 from launch.conditions import IfCondition, LaunchConfigurationEquals
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration
 
 
 def package_launch(package, filename, arguments=None, condition=None):
@@ -144,11 +144,9 @@ def generate_launch_description():
                 "sim_local_planning.yaml",
             ),
             "use_sim_time": use_sim_time,
-            "start_local_planner": PythonExpression(
-                ["'true' if '", LaunchConfiguration("planner"), "' == 'p3' else 'false'"]
-            ),
             "start_obstacle_detector": LaunchConfiguration("start_obstacle_detector"),
         },
+        condition=LaunchConfigurationEquals("planner", "p3"),
     )
     # lattice 플래너는 /local_waypoints와 /state를 직접 발행하므로 state_machine과 함께 켜지 않는다.
     state_machine = package_launch(
@@ -159,7 +157,16 @@ def generate_launch_description():
     lattice_planner = package_launch(
         "lattice_planner",
         "lattice_planner.launch.py",
-        {"use_sim_time": use_sim_time},
+        {
+            "simulator": "true",
+            "override_params_file": os.path.join(
+                get_package_share_directory("ifac_bringup"),
+                "config",
+                "sim_lattice_planner.yaml",
+            ),
+            "use_sim_time": use_sim_time,
+            "start_obstacle_detector": LaunchConfiguration("start_obstacle_detector"),
+        },
         condition=LaunchConfigurationEquals("planner", "lattice"),
     )
     control = package_launch(
@@ -243,8 +250,8 @@ def generate_launch_description():
         kicp,
         OpaqueFunction(function=start_from_raceline, args=[[
             global_planning,
-            TimerAction(period=2.0, actions=[local_planning]),
-            TimerAction(period=4.0, actions=[state_machine, lattice_planner]),
+            TimerAction(period=2.0, actions=[local_planning, lattice_planner]),
+            TimerAction(period=4.0, actions=[state_machine]),
             TimerAction(period=6.0, actions=[control]),
             TimerAction(period=8.0, actions=[opponent]),
         ]]),

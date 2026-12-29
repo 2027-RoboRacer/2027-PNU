@@ -43,7 +43,7 @@ F1TENTH 차량의 위치추정, 전역·로컬 계획, 장애물 인지, 상태 
 | `obstacle_detector` | `src/app/perception/` | 정적 장애물·상대차 검출 |
 | `global_planning` | `src/app/planning/` | `/global_waypoints`, Frenet odometry |
 | `local_planning` | `src/app/planning/` | 정적 장애물 회피 경로 |
-| `lattice_planner` | `src/app/planning/` | 매 주기 다시 계획하는 정적 장애물 회피(시뮬 기본값) |
+| `lattice_planner` | `src/app/planning/` | 매 주기 다시 계획하는 정적 장애물 회피와 상대차 크루즈 판단(시뮬·실차 스크립트 기본값) |
 | `state_machine` | `src/app/planning/` | 주행 상태와 `/local_waypoints` 선택 |
 | `f1tenth_control` | `src/app/control/` | 조향·속도 제어와 `/drive` 전달 |
 | `new_map_con` | `src/app/control/` | 시뮬레이션 상대차와 레거시 컨트롤러 |

@@ -106,8 +106,8 @@ int LatticeCore::search(
   const int lanes = 2 * half_grid_ + 1;
   const int steps = 2 * max_step_ + 1;
   const double ds = params_.lateral_step_m;
-  const double longitudinal = params_.half_length_m +
-    params_.longitudinal_margin_m * margin_scale;
+  const double front = params_.front_length_m + params_.longitudinal_margin_m * margin_scale;
+  const double rear = params_.rear_length_m + params_.longitudinal_margin_m * margin_scale;
   const double obstacle_width = params_.half_width_m + params_.obstacle_margin_m * margin_scale;
   const double wall_width = params_.half_width_m + params_.wall_margin_m * margin_scale;
 
@@ -118,7 +118,7 @@ int LatticeCore::search(
         const double start = relativeS(obstacle.s_start, ego_s);
         const double end = start + std::max(0.0, relativeS(obstacle.s_end, obstacle.s_start));
         const double here = relativeS(s, ego_s);
-        if (here < start - longitudinal || here > end + longitudinal) {
+        if (here < start - front || here > end + rear) {
           continue;
         }
         for (int i = 0; i < 2 * lanes - 1; ++i) {
@@ -170,7 +170,7 @@ int LatticeCore::search(
             continue;
           }
           // 차체가 경로를 따라 비스듬할 때 모서리가 옆으로 더 나가는 만큼 넓힌다.
-          const double swing = params_.half_length_m * std::abs(slope);
+          const double swing = std::max(params_.front_length_m, params_.rear_length_m) * std::abs(slope);
           if (d > station.d_left - wall_width - swing ||
             d < -(station.d_right - wall_width - swing))
           {
@@ -222,7 +222,20 @@ int LatticeCore::search(
   return reached;
 }
 
-Plan LatticeCore::plan(const Ego & ego, const std::vector<Obstacle> & obstacles)
+bool LatticeCore::opponentInterferes(const Ego & ego, const Opponent & opponent) const
+{
+  const double ahead = relativeS(opponent.s, ego.s);
+  if (!(ahead > 0.0)) {
+    return false;
+  }
+  return ahead - params_.front_length_m <= params_.interference_distance_m ||
+         std::abs(opponent.d - offsetAt(opponent.s)) <=
+         params_.half_width_m + opponent.half_width + params_.interference_lateral_margin_m;
+}
+
+Plan LatticeCore::plan(
+  const Ego & ego, const std::vector<Obstacle> & obstacles,
+  const std::vector<Obstacle> & cautions)
 {
   const double ds = params_.lateral_step_m;
   const int first = static_cast<int>(std::floor(ego.s / step_));
@@ -294,11 +307,22 @@ Plan LatticeCore::plan(const Ego & ego, const std::vector<Obstacle> & obstacles)
     point.speed = std::min(
       point.ref.speed,
       std::sqrt(params_.max_lateral_accel_mps2 / std::max(1e-3, std::abs(point.kappa))));
+    const auto beside = [&](const Obstacle & obstacle) {
+        const double length = std::max(0.0, relativeS(obstacle.s_end, obstacle.s_start));
+        const double from_start = relativeS(point.ref.s, obstacle.s_start);
+        return from_start > -1.0 && from_start < length + 1.0;
+      };
     for (const auto & obstacle : obstacles) {
-      const double length = std::max(0.0, relativeS(obstacle.s_end, obstacle.s_start));
-      const double from_start = relativeS(point.ref.s, obstacle.s_start);
-      if (from_start > -1.0 && from_start < length + 1.0) {
+      if (beside(obstacle)) {
         point.speed = std::min(point.speed, params_.obstacle_speed_mps);
+      }
+    }
+    const double reach = params_.half_width_m + params_.obstacle_margin_m;
+    for (const auto & caution : cautions) {
+      if (point.d + reach > caution.d_right && point.d - reach < caution.d_left &&
+        beside(caution))
+      {
+        point.speed = std::min(point.speed, params_.caution_speed_mps);
       }
     }
     const double ahead = relativeS(point.ref.s, ego.s);

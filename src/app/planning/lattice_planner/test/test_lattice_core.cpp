@@ -9,6 +9,7 @@
 using lattice_planner::Ego;
 using lattice_planner::LatticeCore;
 using lattice_planner::Obstacle;
+using lattice_planner::Opponent;
 using lattice_planner::Params;
 using lattice_planner::Plan;
 using lattice_planner::RefPoint;
@@ -97,7 +98,12 @@ TEST(LatticeCore, LeavesAStopRightNextToAnObstacle)
 {
   // 헤어핀 직후 장애물에서 멈춘 실제 상황(2026-12-28): 앞범퍼 14 cm 앞에 장애물이 있지만
   // 차는 이미 옆으로 비켜 있어 그대로 전진하면 지나간다.
-  auto core = makeCore();
+  Params params;
+  params.half_width_m = 0.155;   // 시뮬 차체
+  params.front_length_m = 0.29;
+  params.rear_length_m = 0.29;
+  LatticeCore core{params};
+  core.setReference(circle(), kLength);
   core.plan(Ego{7.75, -0.29, 0.0}, {Obstacle{8.1, 8.6, -1.0, 1.0}});
   const Plan plan = core.plan(Ego{7.75, -0.29, 0.0}, {Obstacle{8.12, 8.62, -0.116, 0.382}});
   EXPECT_FALSE(plan.blocked);
@@ -130,4 +136,45 @@ TEST(LatticeCore, KeepsItsSideWhileApproaching)
     }
     EXPECT_GT(d * side, 0.0) << "s=" << s;
   }
+}
+
+TEST(LatticeCore, KeepsTheFrontBumperClearOfObstacles)
+{
+  auto core = makeCore();
+  const Obstacle obstacle{8.0, 8.4, -0.1, 0.3};
+  const Plan plan = core.plan(Ego{2.0, 0.0, 0.0}, {obstacle});
+  // 앞범퍼가 base_link보다 0.455 m 앞이므로, 그만큼 먼저 비켜 있어야 한다.
+  EXPECT_LE(offsetNear(plan, 8.0 - 0.45), obstacle.d_right - 0.153);
+}
+
+TEST(LatticeCore, SlowsDownForAnUnconfirmedObjectWithoutLeavingTheLine)
+{
+  auto core = makeCore();
+  const auto speedNear = [](const Plan & plan, double s) {
+      double speed = 1e9;
+      for (const auto & point : plan.points) {
+        if (std::abs(point.ref.s - s) < 0.3) {
+          speed = std::min(speed, point.speed);
+        }
+      }
+      return speed;
+    };
+  const Ego ego{2.0, 0.0, 0.0};
+  const Plan ahead = core.plan(ego, {}, {Obstacle{8.0, 8.4, -0.2, 0.2}});
+  EXPECT_FALSE(ahead.avoiding);
+  EXPECT_NEAR(speedNear(ahead, 8.2), 2.8, 1e-6);
+  EXPECT_NEAR(speedNear(ahead, 20.0), 4.0, 1e-6);
+  // 벽에 붙어 경로와 겹치지 않는 물체에는 줄이지 않는다.
+  EXPECT_NEAR(speedNear(core.plan(ego, {}, {Obstacle{8.0, 8.4, 0.6, 1.0}}), 8.2), 4.0, 1e-6);
+}
+
+TEST(LatticeCore, FindsTheOpponentItShouldFollow)
+{
+  auto core = makeCore();
+  const Ego ego{kLength - 2.0, 0.0, 0.0};
+  core.plan(ego, {});
+  EXPECT_TRUE(core.opponentInterferes(ego, Opponent{1.0, 0.9, 0.15}));    // 결승선 너머 3 m
+  EXPECT_TRUE(core.opponentInterferes(ego, Opponent{10.0, 0.1, 0.15}));   // 멀지만 경로 위
+  EXPECT_FALSE(core.opponentInterferes(ego, Opponent{10.0, 0.9, 0.15}));  // 멀고 비켜 있음
+  EXPECT_FALSE(core.opponentInterferes(ego, Opponent{kLength - 5.0, 0.0, 0.15}));  // 뒤
 }
