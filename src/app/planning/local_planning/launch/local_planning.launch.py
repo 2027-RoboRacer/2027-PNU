@@ -63,6 +63,11 @@ def generate_launch_description():
         default_value=default_config,
         description='Full path to the local_planning YAML parameter file'
     )
+    override_params_file_arg = DeclareLaunchArgument(
+        'override_params_file',
+        default_value=LaunchConfiguration('params_file'),
+        description='YAML overriding a subset of params_file keys (default: no override)'
+    )
     simulator_arg = DeclareLaunchArgument(
         'simulator',
         # 🔴 기본값은 false 다 (2026-08-20 수정). true 는 obstacle_detector 의 ego odom 을
@@ -96,6 +101,11 @@ def generate_launch_description():
             'Start the obstacle_detector that publishes /static_obs and '
             '/confirmed_static_obs (the planner input)'
         ),
+    )
+    start_planner_arg = DeclareLaunchArgument(
+        'start_local_planner',
+        default_value='true',
+        description='false: start only the detector and reference map (another planner is used)',
     )
     planning_map_topic_arg = DeclareLaunchArgument(
         'planning_map_topic',
@@ -212,8 +222,10 @@ def generate_launch_description():
 
     local_planner = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(local_planner_only_launch),
+        condition=IfCondition(LaunchConfiguration('start_local_planner')),
         launch_arguments={
             'params_file': LaunchConfiguration('params_file'),
+            'override_params_file': LaunchConfiguration('override_params_file'),
             'use_sim_time': LaunchConfiguration('use_sim_time'),
             'timing_diagnostics_enable': LaunchConfiguration('timing_diagnostics_enable'),
             'timing_diagnostics_topic': LaunchConfiguration('timing_diagnostics_topic'),
@@ -232,9 +244,11 @@ def generate_launch_description():
 
     return LaunchDescription([
         params_file_arg,
+        override_params_file_arg,
         simulator_arg,
         use_sim_time_arg,
         start_detector_arg,
+        start_planner_arg,
         planning_map_topic_arg,
         reference_map_arg,
         timing_diagnostics_enable_arg,

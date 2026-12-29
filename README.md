@@ -42,6 +42,7 @@ F1TENTH 차량의 위치추정, 전역·로컬 계획, 장애물 인지, 상태 
 | `obstacle_detector` | `src/app/perception/` | 정적 장애물·상대차 검출 |
 | `global_planning` | `src/app/planning/` | `/global_waypoints`, Frenet odometry |
 | `local_planning` | `src/app/planning/` | 정적 장애물 회피 경로 |
+| `lattice_planner` | `src/app/planning/` | 매 주기 다시 계획하는 정적 장애물 회피(시뮬 기본값) |
 | `state_machine` | `src/app/planning/` | 주행 상태와 `/local_waypoints` 선택 |
 | `f1tenth_control` | `src/app/control/` | 조향·속도 제어와 `/drive` 전달 |
 | `new_map_con` | `src/app/control/` | 시뮬레이션 상대차와 레거시 컨트롤러 |
@@ -84,9 +85,13 @@ cmake --build src/app/planning/offline_trajectory_generator/build
 src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
   --map-yaml resources/maps/kinematic_localization/map.yaml \
   --output-dir resources/raceline/map \
+  --waypoint-step 0.25 --raceline-smooth-sigma 3 \
   --velocity-limits-csv \
     src/app/planning/offline_trajectory_generator/config/velocity_limits.csv
 ```
+
+`--waypoint-step 0.25 --raceline-smooth-sigma 3`을 빼면 라인 최대 곡률이 5.5 rad/m가 되어 조향
+한계(1.316)를 넘고, 로컬 플래너가 회피 후보를 전부 기각해 장애물 앞에서 멈춘다.
 
 맵을 바꾸거나 경로 파일을 교체한 뒤에는 `global_planning`을 재시작한다.
 
@@ -110,6 +115,9 @@ source /opt/ros/humble/setup.zsh
 source install/setup.zsh
 ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map
 ```
+
+launch가 차를 출발선으로 옮긴 뒤 출발하므로 초기 위치를 따로 찍지 않는다. 같은 스택을 두 번 켜면
+두 번째는 오류를 내고 종료된다. 기존 플래너는 `planner:=p3`로 쓴다.
 
 제어 없이 토픽만 검증하려면 `start_control:=false`를 추가한다. 자세한 수동 실행 순서는
 [시뮬레이션 가이드](bringup/sim/README.md), 실차 실행은 [실차 가이드](bringup/real/README.md)를
