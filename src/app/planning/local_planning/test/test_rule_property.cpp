@@ -422,7 +422,8 @@ Verdict sweep(
     // 보아, 바로 옆 waypoint에서 발자국이 트랙을 벗어나는 자차 상태를 계속 만들어냈다
     // (s=42.92에서 뽑은 d=+0.628이 s=42.93에서 기각됐다).
     const double body = parameters.vehicle_half_width_m + parameters.wall_safety_margin_m;
-    const double reach = 0.5 * parameters.vehicle_length_m;
+    const double reach = 0.5 * parameters.vehicle_length_m +
+      std::abs(parameters.vehicle_center_offset_m);
     double d_low = -1.0e3;
     double d_high = 1.0e3;
     for (const auto & waypoint : reference.wpnts) {

@@ -300,6 +300,32 @@ TEST(RacelineSplinePlanner, DetectsBothLeftAndRightFootprintViolations)
   }
 }
 
+// base_link is the rear axle on the car, so the nose reaches 0.18 m further than a centred body.
+TEST(RacelineSplinePlanner, CenterOffsetMovesFootprintForward)
+{
+  const auto reference = makeStraightReference(100, 0.1, 0.30, 0.30);
+  auto parameters = testParameters();
+  parameters.vehicle_half_width_m = 0.153;
+  for (const auto & test : std::vector<std::pair<double, std::string>>{
+        {0.40, "left"}, {-0.40, "right"}})
+  {
+    const auto rotated = makeStraightCandidate(reference, 0.0, test.first);
+    parameters.vehicle_center_offset_m = 0.0;
+    RacelineSplinePlanner centred(parameters);
+    ASSERT_TRUE(centred.setReference(reference));
+    EXPECT_TRUE(centred.validatePath(EgoFrenetState{0.0, 0.0, 2.0}, rotated, {}));
+
+    parameters.vehicle_center_offset_m = 0.18;
+    RacelineSplinePlanner offset(parameters);
+    ASSERT_TRUE(offset.setReference(reference));
+    PathValidationFailure failure;
+    EXPECT_FALSE(offset.validatePath(
+        EgoFrenetState{0.0, 0.0, 2.0}, rotated, {}, nullptr, &failure));
+    EXPECT_EQ(failure.kind, PathValidationFailureKind::kTrackBoundary);
+    EXPECT_EQ(failure.footprint_violation_side, test.second);
+  }
+}
+
 TEST(RacelineSplinePlanner, PreservesOtherHardConstraintsAfterFootprintValidation)
 {
   const auto reference = makeStraightReference(100, 0.1, 2.0, 2.0);
