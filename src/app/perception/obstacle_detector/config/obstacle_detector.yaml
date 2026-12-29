@@ -156,6 +156,7 @@ obstacle_detector:
     meas_var_s: 0.01
     meas_var_d: 0.01
     process_var_vs: 2.0
+    process_var_vs_dynamic: 20.0               # DYNAMIC 확정 뒤에 쓰는 값. 클수록 속도 변화를 빨리 따라감
     process_var_vd: 8.0
     assoc_gate: 0.5                            # Frenet association gate (m)
     aggro_multi: 2.0                           # gate multiplier once a track is dynamic
@@ -171,6 +172,16 @@ obstacle_detector:
     physical_id_reassociation_gap_d: 0.3       # lateral AABB edge gap [m]
     physical_id_reassociation_gap_map: 0.4     # Euclidean map-frame AABB edge gap [m]
     physical_id_memory_sec: 30.0               # dormant confirmed-object ID memory [s]
+    # 가려졌던 상대차의 ID 잇기. 새 물체가 DYNAMIC으로 확인되면, 놓친 상대차가 그 시간 동안
+    # 갈 수 있는 거리에 있고 후보가 하나뿐이면 이전 ID를 준다. 거리 상한 = 마지막 속도 x 배율 x
+    # 시간. map 레이싱 라인에서 계산한 "가려진 동안의 평균 속도 / 마지막 속도"는 최대 2.6,
+    # 95%가 1.65 이하다. 가려진 동안 멈출 수 있으므로 하한은 두지 않는다.
+    opponent_reid_max_sec: 15.0                # 이보다 오래 안 보이면 새 ID [s]. 0이면 끔
+    opponent_reid_max_speed_ratio: 2.5
+    opponent_reid_min_speed_mps: 1.0           # 마지막 속도가 이보다 낮으면 이 값으로 계산 (코너 탈출 가속)
+    # 놓친 상대차가 갈 수 있었던 자리에 새 물체가 나타나면 이동 확인을 이 시간만 유지해도 상대차로 본다.
+    # 처음 보는 물체는 dynamic_translation_persistence_sec를 그대로 쓴다. 그 값 이상으로 두면 꺼진다.
+    opponent_reacquire_persistence_sec: 0.15
     # 🔴 TTL은 frame 단위라 250 Hz 시뮬에서 아주 짧습니다. 40 frame = 0.16 s였고, 코너에서
     # 상대차가 그보다 조금만 가려져도 dynamic track이 죽어 /opp_obs가 비었습니다. 그러면
     # cruise_controller가 clear_confirm_sec(1.0) 뒤 속도 상한을 maximum_speed로 완전히 풀어
@@ -180,7 +191,10 @@ obstacle_detector:
     # 미관측 dynamic track은 Cartesian AABB를 발행하지 않고(is_visible=false) Frenet s/vs
     # 예측만 싣습니다. state_machine의 간섭 술어는 진입에 is_visible을 요구하고 래치 유지만
     # 예측 프레임에 허용하므로(고스트 게이트) 이 TTL이 유령 진입을 만들지 않습니다.
-    ttl_dynamic: 125                           # frames to keep a lost dynamic track (~0.5 s @250 Hz)
+    # 2026-12-29: 125 → 40. 스캔이 40 Hz라 125 frame은 0.5 s가 아니라 3.1 s였습니다. 가려진 상대차의
+    # 예측이 그동안 계속 달리다가 근처에서 처음 보인 박스를 붙잡아 상대차로 발행했습니다(안 보인 지
+    # 1.65~2.9 s 뒤). 1.0 s 뒤에는 track을 버리고, 다시 나타나면 opponent_reid가 ID를 이어 줍니다.
+    ttl_dynamic: 40                            # frames to keep a lost dynamic track (1.0 s @40 Hz)
     ttl_static: 25                             # keep a lost static track for ~0.1 s at 250 Hz
     # CONFIRMED STATIC track은 맵 고정 물체라서 시야 상실(차폐·FOV 이탈·제동 노즈다이브)이
     # 소멸의 증거가 아닙니다. 스캔 stamp 기준으로 이 시간 동안 트랙과 발행 자격(envelope

@@ -75,6 +75,9 @@ struct TrackerParams
     double meas_var_s{0.002};
     double meas_var_d{0.002};
     double process_var_vs{2.0};
+    // Used instead once the track is Dynamic: a slow filter reports a braking opponent's old speed
+    // ~0.4 s late. Unknown/Static tracks keep process_var_vs, which the motion votes are tuned for.
+    double process_var_vs_dynamic{2.0};
     double process_var_vd{8.0};
     // data association
     double assoc_gate{0.5};       // [m] Frenet gate for static / unknown tracks
@@ -89,6 +92,18 @@ struct TrackerParams
     double physical_id_reassociation_gap_d{0.3};
     double physical_id_reassociation_gap_map{0.4};
     double physical_id_memory_sec{30.0};
+    // Opponent re-identification after occlusion. A newly numbered track that proves to be moving
+    // takes over the ID of the one lost Dynamic object that could have driven there: the average
+    // speed needed must not exceed this ratio of that object's last speed. There is no lower
+    // bound, because a car may brake or stop while hidden. The last speed counts as at least
+    // opponent_reid_min_speed_mps: a car lost in a hairpin accelerates out of it. 0 s disables it.
+    double opponent_reid_max_sec{15.0};
+    double opponent_reid_max_speed_ratio{2.5};
+    double opponent_reid_min_speed_mps{1.0};
+    // Persistence of the translation proof for a new track that such a lost object could have
+    // driven to: seeing it again needs less proof than a first sighting. Used when shorter than
+    // dynamic_translation_persistence_sec, and only until the track is judged Static.
+    double opponent_reacquire_persistence_sec{0.40};
     // track lifetime
     int ttl_dynamic{40};
     int ttl_static{25};
@@ -292,6 +307,10 @@ struct Track
     int rear_blind_streak{0};
     // A confirmed physical ID may be remembered after this Kalman-track instance retires.
     bool physical_identity_eligible{false};
+    // Set when the public ID was freshly numbered; cleared by the single re-identification try.
+    bool opponent_reid_pending{false};
+    // Set at spawn when a lost opponent could have driven here.
+    bool opponent_reacquire_candidate{false};
     // Captured once from a statistically Static, existence-confirmed measurement. It stays fixed
     // if later viewpoint changes or false motion evidence move the live Kalman state.
     PhysicalIdentityAnchor stable_identity_anchor;
@@ -408,6 +427,10 @@ class ObstacleTracker
         PhysicalIdentityAnchor anchor;
         bool stable_anchor{false};
         double last_seen_stamp{0.0};
+        // Motion at retirement, used only by reidentifyOpponents().
+        bool was_dynamic{false};
+        double last_s{0.0};
+        double last_vs{0.0};
     };
 
     void predict(Track &t, double dt) const;
@@ -444,6 +467,13 @@ class ObstacleTracker
     double mapCenterDistSquared(
         const PhysicalIdentityAnchor &anchor, const Detection &detection) const;
     void captureStableIdentityAnchor(Track &track, const Detection &detection) const;
+    bool couldHaveDrivenTo(double last_s, double last_vs, double elapsed, double s) const;
+    // IDs of the lost Dynamic objects that could have driven to this track.
+    std::vector<int> lostOpponentIds(const Track &track, double stamp) const;
+    // Give newly numbered moving tracks the ID of the opponent lost during an occlusion.
+    void reidentifyOpponents(double stamp);
+    // A moving and a stationary track never are one object: give one of them a new ID.
+    void separateSharedIds();
 
     TrackerParams p_;
     const FrenetProjector *frenet_{nullptr};
