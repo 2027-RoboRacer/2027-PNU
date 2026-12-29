@@ -1307,7 +1307,7 @@ TEST_F(OpponentReid, BoxFalselyReadAsDynamicNearItsPlaceKeepsItsOwnId)
     EXPECT_NE(box, opponent);
 }
 
-TEST_F(OpponentReid, HiddenBoxSharingTheOpponentsIdIsNotDropped)
+TEST_F(OpponentReid, CarStartingNextToABoxGetsItsOwnIdAndTheBoxSurvives)
 {
     TrackerParams params = shippedParams();
     params.ttl_dynamic = 125;  // YAML value: the lost car is still coasting when it reappears
@@ -1316,8 +1316,11 @@ TEST_F(OpponentReid, HiddenBoxSharingTheOpponentsIdIsNotDropped)
     run(1.0, objects, {0.0, 0.0}, {true, false});  // box
     const int box = idAt(objects[0]);
     ASSERT_EQ(tracker_.tracks().front().motion_status, MotionStatus::Static);
-    run(1.5, objects, {0.0, 1.5}, {true, true});  // car starts next to it and inherits its ID
+    run(0.1, objects, {0.0, 1.5}, {true, true});  // car starts next to it and inherits its ID
     ASSERT_EQ(idAt(objects[1]), box);
+    run(1.5, objects, {0.0, 1.5}, {true, true});  // once it moves they are told apart
+    EXPECT_EQ(idAt(objects[0]), box);
+    EXPECT_NE(idAt(objects[1]), box);
     run(1.0, objects, {0.0, 3.0}, {false, false});  // too far for the coasting prediction
     run(1.0, objects, {0.0, 3.0}, {false, true});
     ASSERT_EQ(tracker_.tracks().back().motion_status, MotionStatus::Dynamic);
@@ -1326,6 +1329,34 @@ TEST_F(OpponentReid, HiddenBoxSharingTheOpponentsIdIsNotDropped)
             return track.motion_status == MotionStatus::Static && std::abs(track.s() - 10.0) < 0.3;
         });
     EXPECT_TRUE(box_kept);
+}
+
+TEST_F(OpponentReid, BoxFirstSeenNextToThePassingOpponentGetsItsOwnId)
+{
+    start(shippedParams());
+    std::vector<double> objects{10.0, 13.4};
+    run(2.0, objects, {1.5, 0.0}, {true, false});
+    const int opponent = idAt(objects[0]);
+    run(2.0, objects, {1.5, 0.0}, {true, true});  // the box appears 0.4 m ahead of the car
+    EXPECT_EQ(idAt(objects[0]), opponent);
+    EXPECT_GE(idAt(objects[1]), 0);
+    EXPECT_NE(idAt(objects[1]), opponent);
+}
+
+TEST_F(OpponentReid, SpeedOfABrakingOpponentIsNotStale)
+{
+    TrackerParams params = shippedParams();
+    params.process_var_vs_dynamic = 20.0;  // YAML value
+    start(params);
+    std::vector<double> car{5.0};
+    run(1.5, car, {5.0}, {true});
+    double speed = 5.0;
+    for (int i = 0; i < 40; ++i)  // 1 s at 3 m/s^2
+    {
+        speed -= 3.0 * kDt;
+        run(kDt, car, {speed}, {true});
+    }
+    EXPECT_NEAR(tracker_.tracks().front().vs(), speed, 0.7);  // 1.0 m/s off with 2.0
 }
 
 TEST_F(OpponentReid, SlowCarThatFirstLooksParkedGetsItsIdBackOnceItDrivesOff)

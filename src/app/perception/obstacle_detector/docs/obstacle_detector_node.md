@@ -144,6 +144,24 @@ map AABB의 Euclidean edge gap이 `physical_id_reassociation_gap_map` 이내이�
 **한계**: 상대차가 2대 이상이면, 한 대가 가려진 사이 처음 나타난 다른 차가 그 ID를 받을 수 있다.
 오래 가려질수록 허용 거리가 한 바퀴에 가까워져 구분하기 어렵다.
 
+#### 상대차와 박스의 ID 분리
+
+새 track은 0.4 m 안에 있는 기존 물체의 ID를 물려받는다(한 물체가 조각났을 때를 위한 규칙).
+그래서 상대차가 박스 옆을 지나면 둘이 같은 ID를 가질 수 있다. 한쪽이 `DYNAMIC`, 다른 쪽이
+`STATIC`으로 확인되면 `separateSharedIds()`가 한쪽에 새 ID를 준다. 상대차가 박스의 ID를
+물려받았으면 상대차가, 반대면 박스가 새 ID를 받는다.
+
+#### 가려진 상대차를 예측하는 시간
+
+안 보이는 상대차는 `ttl_dynamic` 프레임(40 Hz에서 40 = 1.0초) 동안만 예측으로 유지한다. 길게 두면
+예측 위치가 박스 근처를 지날 때 처음 보인 박스를 상대차로 붙잡는다. 스캔 주기가 바뀌면 같이 바꾼다.
+
+#### 상대차 속도 추정
+
+`DYNAMIC`으로 확인된 track은 `process_var_vs` 대신 `process_var_vs_dynamic`을 쓴다. 작은 값(2.0)은
+속도 변화를 약 0.4초 늦게 따라가 감속하는 상대차를 실제보다 빠르게 본다. `process_var_vs` 자체를
+올리면 정적/동적 판정까지 바뀌어 검출률이 크게 떨어지므로 올리지 않는다.
+
 motion 상태는 출력 레이어를 선택할 뿐 ID를 만들지 않는다. 따라서 같은 객체가 `UNKNOWN` 또는
 `STATIC`일 때 `/static_obs`에 실린 ID와, `STATIC` 확정 뒤 `/confirmed_static_obs`에 실린 ID,
 `DYNAMIC` 전환 뒤 `/opp_obs`에 실린 ID는 모두 같다.
@@ -475,7 +493,7 @@ record/replay 원인 분석용 출력일 뿐 planner 입력이 아니다. 일반
 | 경계 | `boundaries_inflation`, `fallback_track_halfwidth` | 트랙 내부 통과 조건 |
 | 지도 | `use_map_filter`, `map_occupied_thresh`, `wall_assoc_distance_m`, `wall_linear_ratio`, `wall_min_length_m` | 구조적 벽 필터 (WallDistanceFilter) |
 | 측정 불확실성 | `meas_range_var_scale`, `meas_sparse_var_scale`, `meas_yaw_rate_var_scale`, `meas_reference_points`, `meas_variance_scale_max`, `meas_motion_timeout` | Detection별 adaptive Kalman `R` |
-| 추적 | `meas_var_s/d`, `process_var_vs/vd`, `assoc_gate`, `aggro_multi`, `assoc_use_mahalanobis`, `assoc_mahalanobis_gate` | Kalman 1차 association |
+| 추적 | `meas_var_s/d`, `process_var_vs/vd`, `process_var_vs_dynamic`, `assoc_gate`, `aggro_multi`, `assoc_use_mahalanobis`, `assoc_mahalanobis_gate` | Kalman 1차 association |
 | 물리 객체 ID 연속성 | `physical_id_reassociation_enable`, `physical_id_reassociation_gap_s/d/map`, `physical_id_memory_sec` | 안정 실측 anchor와 Frenet/map AABB 기반 track 폐기 뒤 ID 재식별 |
 | 상대차 ID 잇기 | `opponent_reid_max_sec`, `opponent_reid_max_speed_ratio`, `opponent_reid_min_speed_mps` | 가려졌다 나온 상대차에 이전 ID 부여. `opponent_reid_max_sec: 0`이면 끔 |
 | 수명 | `ttl_dynamic`, `ttl_static`, `static_lost_hold_sec`, `min_hits_confirm`, `confirmation_window`, `extent_shrink_alpha`, `envelope_stability_tolerance_m`, `envelope_stability_frames`, `static_publish_requires_visible` | 3-of-5 존재 확인, track/ID 유지, CONFIRMED STATIC 차폐 hold(초 단위), extent 완화와 연속 실측 기반 정적 레이어 gate |
@@ -602,4 +620,17 @@ PASS 조건은 동적 상대차가 먼저 `/static_obs`에 provisional로 나타
 결승선(s = L → 0) 통과는 `ObstacleTrackerFinishLine` 단위 테스트로 확인한다. 1.0 / 3.0 / 6.0 m/s 상대차가
 선을 넘어도 ID, 속도, 동적 판정이 유지되고, 선 위에 선 장애물은 정적 track 하나로 남아야 한다.
 
-상대차 2대 시뮬에서 검출률, ID 유지, 속도 오차는 `test/measure_opponent.py --seconds 35`로 잰다.
+이미 켜 둔 상대차 시뮬에서 검출률, ID 유지, 속도 오차는 `test/measure_opponent.py --seconds 35`로 잰다.
+
+장애물 배치, 상대차 속도, 이상치를 바꿔 가며 재는 것은 `test/sim/run_sim.py`가 한 번에 실행한다.
+시뮬레이터부터 채점까지 화면 없이 돌고, 결과는 실제 위치와 비교해 출력한다.
+
+```bash
+export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=60
+cd src/app/perception/obstacle_detector/test/sim
+python3 run_sim.py --layout left --opponent 1.5            # 배치 하나, 상대차 1.5 m/s
+python3 run_sim.py --layout left --outlier ghost           # 가짜 물체를 끼워 넣기
+python3 run_sim.py --suite both --jobs 4 --out ~/sim_results  # static, opponent, both, outlier, all
+```
+
+장애물 배치는 `test/sim/layouts.yaml`에 (s, d)로 적는다.

@@ -75,6 +75,9 @@ struct TrackerParams
     double meas_var_s{0.002};
     double meas_var_d{0.002};
     double process_var_vs{2.0};
+    // Used instead once the track is Dynamic: a slow filter reports a braking opponent's old speed
+    // ~0.4 s late. Unknown/Static tracks keep process_var_vs, which the motion votes are tuned for.
+    double process_var_vs_dynamic{2.0};
     double process_var_vd{8.0};
     // data association
     double assoc_gate{0.5};       // [m] Frenet gate for static / unknown tracks
@@ -461,6 +464,8 @@ class ObstacleTracker
     bool couldHaveDrivenTo(double last_s, double last_vs, double elapsed, double s) const;
     // Give newly numbered moving tracks the ID of the opponent lost during an occlusion.
     void reidentifyOpponents(double stamp);
+    // A moving and a stationary track never are one object: give one of them a new ID.
+    void separateSharedIds();
 
     TrackerParams p_;
     const FrenetProjector *frenet_{nullptr};
