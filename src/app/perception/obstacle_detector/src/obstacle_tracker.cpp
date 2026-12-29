@@ -455,6 +455,42 @@ void ObstacleTracker::reidentifyOpponents(double stamp)
     }
 }
 
+void ObstacleTracker::separateSharedIds()
+{
+    // Everything spawned within the reassociation gap of a track shares its ID, because a scan can
+    // split one object. A car passing a box looks the same at first; the motion verdict decides.
+    for (std::size_t i = 0; i < tracks_.size(); ++i)
+    {
+        for (std::size_t j = 0; j < tracks_.size(); ++j)
+        {
+            const Track &car = tracks_[i];
+            const Track &box = tracks_[j];
+            if (car.id != box.id || car.motion_status != MotionStatus::Dynamic ||
+                box.motion_status != MotionStatus::Static)
+            {
+                continue;
+            }
+            // The box keeps the ID when the car's anchor lies on the box, i.e. was copied from it.
+            const PhysicalIdentityAnchor &anchor = car.stable_identity_anchor;
+            const bool id_is_the_box = anchor.valid &&
+                std::sqrt(frenetDistSquared(anchor.s, anchor.d, box.s(), box.d())) <=
+                    p_.physical_id_reassociation_gap_s;
+            const MotionStatus renumbered =
+                id_is_the_box ? MotionStatus::Dynamic : MotionStatus::Static;
+            const int shared_id = car.id;
+            const int new_id = next_physical_id_++;
+            for (Track &track : tracks_)
+            {
+                if (track.id == shared_id && track.motion_status == renumbered)
+                {
+                    track.id = new_id;
+                    track.opponent_reid_pending = id_is_the_box;
+                }
+            }
+        }
+    }
+}
+
 void ObstacleTracker::predict(Track &t, double dt) const
 {
     dt = std::clamp(dt, 0.0, p_.dt_max);
@@ -463,16 +499,19 @@ void ObstacleTracker::predict(Track &t, double dt) const
     F(0, 1) = dt;  // s  += vs*dt
     F(2, 3) = dt;  // d  += vd*dt
 
+    const double var_vs = t.motion_status == MotionStatus::Dynamic ?
+        p_.process_var_vs_dynamic : p_.process_var_vs;
+
     // discrete white-noise acceleration process noise, applied per axis (s,vs) and (d,vd)
     const double dt2 = dt * dt;
     const double dt3 = dt2 * dt;
     const double dt4 = dt2 * dt2;
     Eigen::Matrix4d Q = Eigen::Matrix4d::Zero();
     // s / vs block
-    Q(0, 0) = 0.25 * dt4 * p_.process_var_vs;
-    Q(0, 1) = 0.5 * dt3 * p_.process_var_vs;
-    Q(1, 0) = 0.5 * dt3 * p_.process_var_vs;
-    Q(1, 1) = dt2 * p_.process_var_vs;
+    Q(0, 0) = 0.25 * dt4 * var_vs;
+    Q(0, 1) = 0.5 * dt3 * var_vs;
+    Q(1, 0) = 0.5 * dt3 * var_vs;
+    Q(1, 1) = dt2 * var_vs;
     // d / vd block
     Q(2, 2) = 0.25 * dt4 * p_.process_var_vd;
     Q(2, 3) = 0.5 * dt3 * p_.process_var_vd;
@@ -1591,6 +1630,7 @@ void ObstacleTracker::update(
 
     if (p_.physical_id_reassociation_enable)
     {
+        separateSharedIds();
         reidentifyOpponents(stamp);
     }
 

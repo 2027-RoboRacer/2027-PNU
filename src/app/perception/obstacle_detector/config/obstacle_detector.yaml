@@ -156,6 +156,7 @@ obstacle_detector:
     meas_var_s: 0.01
     meas_var_d: 0.01
     process_var_vs: 2.0
+    process_var_vs_dynamic: 20.0               # DYNAMIC 확정 뒤에 쓰는 값. 클수록 속도 변화를 빨리 따라감
     process_var_vd: 8.0
     assoc_gate: 0.5                            # Frenet association gate (m)
     aggro_multi: 2.0                           # gate multiplier once a track is dynamic
@@ -187,7 +188,10 @@ obstacle_detector:
     # 미관측 dynamic track은 Cartesian AABB를 발행하지 않고(is_visible=false) Frenet s/vs
     # 예측만 싣습니다. state_machine의 간섭 술어는 진입에 is_visible을 요구하고 래치 유지만
     # 예측 프레임에 허용하므로(고스트 게이트) 이 TTL이 유령 진입을 만들지 않습니다.
-    ttl_dynamic: 125                           # frames to keep a lost dynamic track (~0.5 s @250 Hz)
+    # 2026-12-29: 125 → 40. 스캔이 40 Hz라 125 frame은 0.5 s가 아니라 3.1 s였습니다. 가려진 상대차의
+    # 예측이 그동안 계속 달리다가 근처에서 처음 보인 박스를 붙잡아 상대차로 발행했습니다(안 보인 지
+    # 1.65~2.9 s 뒤). 1.0 s 뒤에는 track을 버리고, 다시 나타나면 opponent_reid가 ID를 이어 줍니다.
+    ttl_dynamic: 40                            # frames to keep a lost dynamic track (1.0 s @40 Hz)
     ttl_static: 25                             # keep a lost static track for ~0.1 s at 250 Hz
     # CONFIRMED STATIC track은 맵 고정 물체라서 시야 상실(차폐·FOV 이탈·제동 노즈다이브)이
     # 소멸의 증거가 아닙니다. 스캔 stamp 기준으로 이 시간 동안 트랙과 발행 자격(envelope

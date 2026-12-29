@@ -212,6 +212,7 @@ void ObstacleDetectorNode::declareParameters()
     this->declare_parameter<double>("meas_var_s", 0.002);
     this->declare_parameter<double>("meas_var_d", 0.002);
     this->declare_parameter<double>("process_var_vs", 2.0);
+    this->declare_parameter<double>("process_var_vs_dynamic", 2.0);
     this->declare_parameter<double>("process_var_vd", 8.0);
     this->declare_parameter<double>("assoc_gate", 0.5);
     this->declare_parameter<double>("aggro_multi", 2.0);
@@ -383,6 +384,8 @@ void ObstacleDetectorNode::loadParameters()
     tracker_params_.meas_var_s = this->get_parameter("meas_var_s").as_double();
     tracker_params_.meas_var_d = this->get_parameter("meas_var_d").as_double();
     tracker_params_.process_var_vs = this->get_parameter("process_var_vs").as_double();
+    tracker_params_.process_var_vs_dynamic =
+        this->get_parameter("process_var_vs_dynamic").as_double();
     tracker_params_.process_var_vd = this->get_parameter("process_var_vd").as_double();
     tracker_params_.assoc_gate = this->get_parameter("assoc_gate").as_double();
     tracker_params_.aggro_multi = this->get_parameter("aggro_multi").as_double();
