@@ -178,8 +178,14 @@ detector raw AABB
 
 ---
 
-`vehicle_length_m=0.55`, `vehicle_half_width_m=0.153`는 base_link 중심 직사각형 운영
-footprint이고 마진이 아닙니다(2026-12-28 신규 샤시 실측 전장 0.550 m, 전폭 0.306 m).
+`vehicle_length_m=0.55`, `vehicle_center_offset_m=0.18`, `vehicle_half_width_m=0.153`는 직사각형
+운영 footprint이고 마진이 아닙니다(2026-12-28 신규 샤시 실측 전장 0.550 m, 전폭 0.306 m).
+base_link는 뒤 차축 중앙이라 차체는 앞으로 0.455 m, 뒤로 0.095 m 뻗습니다.
+
+장애물 검사는 두 단계입니다. base_link 단면은 `C_obs`(반폭 + 안전 마진 + 예약) 전체를
+요구하고, 나머지 차체는 경로 헤딩대로 놓았을 때 장애물의 실제 면에 닿는지(반폭)만 봅니다.
+차체 전체에 `C_obs`를 요구하면 원래 통과하던 회피까지 기각되어 이렇게 나눴습니다.
+기동 범위(`maneuverScopeEnd`) 밖으로 나간 앞부분은 다음 기동이 검사합니다.
 `safety_margin_m`는 물리 안전 여유입니다. 추종오차 LUT는 장애물 위치가 아니라 실제 후보
 waypoint의 제한된 `|vx_mps|`와 `|kappa_radpm|`에 따라 달라집니다. 회피속도는 먼저
 `avoidance_velocity_limit_*` 표에서 `v²|κ| <= a_lat,max(v)`를 만족하도록 제한합니다.
@@ -1183,7 +1189,8 @@ race line` 을 보고하는데도 래치가 유지되고, 그 재계획이 `kAvo
 - 기동 기억 수명(§4-x): `maneuver_memory_clear_frames`(3, 0=종전 거동),
   `maneuver_memory_max_ahead_m`(15.0)
 - 종방향 계획 확장: `obstacle_longitudinal_padding_m`
-- 물리 footprint: `vehicle_length_m=0.55`, `vehicle_half_width_m=0.153`
+- 물리 footprint: `vehicle_length_m=0.55`, `vehicle_center_offset_m=0.18`,
+  `vehicle_half_width_m=0.153`
 - 추종오차 LUT: `tracking_error_lut_speed_bins_mps`,
   `tracking_error_lut_curvature_bins_radpm`, `tracking_error_lut_values_m`
 - B1 raw 감속 힌트: `raw_slowdown_enable`, `raw_slowdown_topic`,

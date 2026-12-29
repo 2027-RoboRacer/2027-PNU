@@ -317,6 +317,8 @@ void LocalPlannerNode::initializeParameters()
     declare_parameter<double>("obstacle_longitudinal_padding_m", 0.35);
   planner_parameters_.vehicle_length_m =
     declare_parameter<double>("vehicle_length_m", 0.56);
+  planner_parameters_.vehicle_center_offset_m =
+    declare_parameter<double>("vehicle_center_offset_m", 0.0);
   planner_parameters_.vehicle_half_width_m =
     declare_parameter<double>("vehicle_half_width_m", 0.15);
   planner_parameters_.safety_margin_m =
@@ -694,6 +696,8 @@ void LocalPlannerNode::initializeParameters()
     !(safe_stop_blind_creep_speed_mps_ > 0.0) ||
     !std::isfinite(planner_parameters_.vehicle_length_m) ||
     !(planner_parameters_.vehicle_length_m > 0.0) ||
+    !(std::abs(planner_parameters_.vehicle_center_offset_m) <=
+    0.5 * planner_parameters_.vehicle_length_m) ||
     !std::isfinite(planner_parameters_.vehicle_half_width_m) ||
     !(planner_parameters_.vehicle_half_width_m > 0.0) ||
     !std::isfinite(planner_parameters_.safety_margin_m) ||
