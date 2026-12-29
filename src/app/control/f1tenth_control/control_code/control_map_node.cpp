@@ -497,6 +497,9 @@ public:
         //   336~380 ms가 관측된다 — 0.5 s는 그 위에 충분한 여유를 두면서 1.1 s는 잡는 값이다.
         // 0이면 비활성. NaN pose(MCL 붕괴)는 odom_callback이 샘플을 버리므로 여기서 stale로 잡힌다.
         odom_timeout_ = declare_parameter<double>("odom_timeout", 0.5);
+        // 자율 체결 중 이 시간 넘게 끊기면 위치가 돌아와도 출발하지 않는다. 자율 모드를 나갔다가
+        // 다시 들어와야 풀린다 (팀 합의안 16-2). /drive_mode가 없는 시뮬에는 적용되지 않는다.
+        odom_reengage_timeout_ = declare_parameter<double>("odom_reengage_timeout", 0.5);
 
         drive_mode_topic_ = declare_parameter<std::string>("drive_mode_topic", "/drive_mode");
         engaged_mode_value_ = declare_parameter<std::string>("engaged_mode_value", "autonomous");
@@ -504,6 +507,9 @@ public:
 
         // 경로 소스 중재
         local_fresh_timeout_ = declare_parameter<double>("local_fresh_timeout", 0.3);
+        // /local_waypoints가 끊겼을 때 장애물을 모르는 글로벌 경로로 계속 달릴지. 기본은 정지다
+        // (팀 합의안 16-4). 회피 없이 달리는 시험에서만 켠다.
+        allow_global_fallback_ = declare_parameter<bool>("allow_global_fallback", false);
 
         // Cruise controller는 경로를 바꾸지 않고 종방향 속도 상한만 제공한다.
         cruise_limit_enable_ = declare_parameter<bool>("cruise_limit_enable", true);
@@ -801,6 +807,10 @@ private:
             RCLCPP_INFO(this->get_logger(), "자율 체결 상태 변경: %s → %s (램프 %s)",
                         is_engaged_ ? "체결" : "미체결", engaged ? "체결" : "미체결",
                         engaged ? "진행" : "실측 속도로 고정");
+        }
+        if (!engaged && reengage_required_) {
+            reengage_required_ = false;
+            RCLCPP_INFO(this->get_logger(), "자율 해제 확인 — 자율(A)을 다시 누르면 출발한다");
         }
         is_engaged_ = engaged;
         drive_mode_last_recv_time_ = this->now();
@@ -1359,6 +1369,10 @@ private:
                 "위치추정/네트워크 확인 (누적 %u회)",
                 odom_topic_.c_str(), odom_age, odom_timeout_,
                 last_steering_angle_, odom_stale_count_);
+            if (odom_reengage_timeout_ > 0.0 && odom_age > odom_reengage_timeout_ &&
+                engage_gate_active() && is_engaged_) {
+                reengage_required_ = true;
+            }
             publish_safe_stop(/*hold_steering=*/true);
             return;
         }
@@ -1375,9 +1389,22 @@ private:
                 odom_topic_.c_str(), outage, odom_stale_count_);
         }
 
-        // 0. 경로 소스 중재: 로컬(신선) → 글로벌 → 둘 다 없으면 안전 정지
+        if (reengage_required_) {
+            RCLCPP_ERROR_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
+                "위치가 끊겨 멈췄다 — 위치를 확인하고 수동(X)을 누른 뒤 자율(A)을 다시 누를 것");
+            publish_safe_stop(/*hold_steering=*/true);
+            return;
+        }
+
+        // 0. 경로 소스 중재: 로컬(신선) → 안전 정지. allow_global_fallback이면 글로벌로 달린다.
         bool local_fresh = !local_waypoints_.empty() &&
                            (current_time - local_last_recv_time_).seconds() < local_fresh_timeout_;
+        if (!local_fresh && !allow_global_fallback_) {
+            RCLCPP_ERROR_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
+                "/local_waypoints 미수신 또는 %.2fs 넘게 끊김 — 안전 정지", local_fresh_timeout_);
+            publish_safe_stop(/*hold_steering=*/true);
+            return;
+        }
 
         if (local_fresh && closest_idx_max_heading_err_ > 0.0) {
             auto [ld, li, lgated] = scan_closest_heading_gated(
@@ -2506,6 +2533,8 @@ private:
     // odom 워치독 — 위치추정 없이/끊긴 채로 주행하지 않는다
     bool odom_seen_ = false;
     double odom_timeout_ = 0.5;              // [s] 0이면 비활성
+    double odom_reengage_timeout_ = 0.5;     // [s] 0이면 비활성
+    bool reengage_required_ = false;         // 자율을 다시 체결할 때까지 정지
     rclcpp::Time odom_last_recv_time_;
     bool odom_stale_ = false;                // 워치독 발동 중인가(에지 로그·복귀 처리용)
     rclcpp::Time odom_stale_since_;          // 두절 직전 마지막 정상 수신 시각
@@ -2520,6 +2549,7 @@ private:
     bool local_is_closed_ = false, last_logged_local_closed_ = false;
     rclcpp::Time local_last_recv_time_;
     double local_fresh_timeout_ = 0.3;
+    bool allow_global_fallback_ = false;
     double closest_idx_max_heading_err_ = 1.40;  // 경로 진행방향 게이트 [rad], 0=비활성
     uint32_t local_heading_reject_count_ = 0;    // 로컬 경로 반전 거부 누적(진단용)
     // 자율 체결 게이트 (bumpless transfer)

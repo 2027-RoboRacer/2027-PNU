@@ -486,7 +486,7 @@ void LocalPlannerNode::initializeParameters()
     std::clamp(static_cast<int>(declare_parameter<int>("safe_stop_escape_max_retreats", 8)), 0, 40);
 
   require_obstacles_message_ = declare_parameter<bool>("require_obstacles_message", true);
-  obstacle_stale_timeout_sec_ = declare_parameter<double>("obstacle_stale_timeout_sec", 0.75);
+  obstacle_stale_timeout_sec_ = declare_parameter<double>("obstacle_stale_timeout_sec", 1.0);
   odometry_stale_timeout_sec_ = declare_parameter<double>("odometry_stale_timeout_sec", 5.0);
   merge_lateral_tolerance_m_ = declare_parameter<double>("merge_lateral_tolerance_m", 0.15);
   merge_confirm_cycles_ = declare_parameter<int>("merge_confirm_cycles", 15);
@@ -2790,6 +2790,53 @@ void LocalPlannerNode::publishSafeStopLifecycleAudit(
   publishReplayEvent("SAFE_STOP_LIFECYCLE", fields.str());
 }
 
+bool LocalPlannerNode::publishPerceptionLossStop()
+{
+  if (!has_obstacles_message_ || !has_global_waypoints_ ||
+    (eventNow() - last_obstacles_time_).seconds() <= obstacle_stale_timeout_sec_)
+  {
+    return false;
+  }
+  EgoFrenetState ego;
+  {
+    std::lock_guard<std::mutex> lock(odometry_mutex_);
+    if (!has_odometry_ ||
+      (eventNow() - last_odometry_time_).seconds() > odometry_stale_timeout_sec_)
+    {
+      return false;  // the odometry-loss branch owns this case
+    }
+    ego.s = latest_odometry_.pose.pose.position.x;
+    ego.d = latest_odometry_.pose.pose.position.y;
+    ego.speed = std::abs(latest_odometry_.twist.twist.linear.x);
+  }
+
+  // Brake along the committed path if there is one, otherwise parallel to the race line. The
+  // latter is rebuilt every cycle so that it never ends behind a car that is still rolling.
+  RacelineSplineResult stop;
+  stop.kind = SplinePlanKind::kSafeStop;
+  stop.path = has_commitment_ ? committed_result_.path :
+    planner_.buildEmergencyStopPath(ego, controller_lookahead_floor_m_);
+  stop.reason = "obstacle perception lost";
+  for (auto & waypoint : stop.path.wpnts) {
+    waypoint.vx_mps = 0.0;
+    waypoint.ax_mps2 = 0.0;
+  }
+  if (!obstacle_perception_degraded_) {
+    obstacle_perception_degraded_ = true;
+    if (!safe_stop_lifecycle_.active()) {
+      // Latched so that the ordinary safe-stop release checks decide when to drive on again.
+      latchSafeStop(stop, ego, static_obstacles_);
+    }
+  }
+  RCLCPP_ERROR_THROTTLE(
+    get_logger(), *get_clock(), 2000,
+    "No obstacle message for more than %.2f s; stopping until perception returns.",
+    obstacle_stale_timeout_sec_);
+  current_path_owner_ = "P0";
+  publishResult(stop);
+  return true;
+}
+
 void LocalPlannerNode::handleSafeStopLatch(const EgoFrenetState & ego)
 {
   const auto planning_obstacles = has_commitment_ ?
@@ -3549,6 +3596,9 @@ void LocalPlannerNode::onPlanningTimer()
   if (!lockstep_mode_) {
     drainLatestObstacleIngress();
   }
+  if (publishPerceptionLossStop()) {
+    return;
+  }
 
   if (p3_mode_ == P3RuntimeMode::kOff) {
     // This is the entire OFF branch. It enters the pre-integration P0 body without capturing,
@@ -3852,18 +3902,6 @@ void LocalPlannerNode::runP0PlanningCycle(const P3CallbackSnapshot * snapshot)
     publishEmpty("waiting for static-obstacle perception");
     return;
   }
-  if (has_obstacles_message_ &&
-    (eventNow() - last_obstacles_time_).seconds() > obstacle_stale_timeout_sec_)
-  {
-    if (!obstacle_perception_degraded_) {
-      obstacle_perception_degraded_ = true;
-      RCLCPP_WARN(
-        get_logger(),
-        "Static-obstacle perception is stale; retaining the committed path and last valid "
-        "obstacle snapshot until fresh perception arrives.");
-    }
-  }
-
   std::vector<f110_msgs::msg::Obstacle> planning_obstacles = static_obstacles_;
   bool chained_maneuver_started = false;
 

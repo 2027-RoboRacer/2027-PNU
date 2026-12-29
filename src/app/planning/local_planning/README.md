@@ -322,7 +322,7 @@ vx(s) = min(v_global, √(2 · 1.8 · max(0, s_stop − s)))
 | 분류 | 파라미터 (운영값) |
 |---|---|
 | 토픽·프레임 | `global_waypoints_topic`, `obstacles_topic`, `raw_slowdown_topic`, `frenet_odom_topic`, `state_topic`, `ot_waypoints_topic`, `local_path_topic`, `frame_id` (`map`) |
-| 주기·신선도 | `planning_period_ms` 25, `local_path_publish_period_sec` 0.1, `obstacle_stale_timeout_sec` 0.75, `odometry_stale_timeout_sec` 5.0 |
+| 주기·신선도 | `planning_period_ms` 25, `local_path_publish_period_sec` 0.1, `obstacle_stale_timeout_sec` 1.0, `odometry_stale_timeout_sec` 5.0 |
 | 차체·마진 | `vehicle_length_m` 0.55, `vehicle_center_offset_m` 0.18, `vehicle_half_width_m` 0.153, `safety_margin_m` 0.08, `wall_safety_margin_m` 0.04, `fallback_track_half_width_m` 1.5 |
 | 검출·군집 | `detection_lookahead_m` 15, `obstacle_cluster_gap_m` 0.8, `initial_observation_count` 3, `initial_observation_min_duration_sec` 0.15, `initial_observation_max_wait_sec` 0.35 |
 | 목표·전환 | `minimum_target_offset_m` 0.15, `maximum_target_offset_m` 1.5, `target_d_candidate_count` 5, `pre_apex_distances_m`, `post_apex_distances_m`, `entry_transition_fractions`, `transition_distance_scales`, `outside_line_transition_scale`, `post_merge_lookahead_m` 5, `post_merge_min_time_sec` 1.0 |

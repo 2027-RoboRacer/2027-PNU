@@ -3,7 +3,8 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 
 from launch import LaunchDescription
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParameter
+from launch_ros.parameter_descriptions import ParameterValue
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 import _control_common as common
@@ -87,6 +88,12 @@ def generate_launch_description():
     sector_learner_node = common.build_sector_learner_node()
 
     return LaunchDescription([
+        DeclareLaunchArgument(
+            'use_sim_time', default_value='false',
+            description='rosbag을 --clock으로 재생할 때만 true'
+        ),
+        SetParameter('use_sim_time', ParameterValue(
+            LaunchConfiguration('use_sim_time'), value_type=bool)),
         # 🔵 2026-08-19: 실차 기본값 true → **false**. 제거가 아니라 **결선 구성에서만 끈** 것이고
         #    `sector_scale_enable:=true` 한 인자로 되돌아온다. 근거는 CLAUDE.md ②-x:
         #     ① 지금 켜 봐야 **수학적으로 no-op**이다. `config/sectors.yaml`의 track_length

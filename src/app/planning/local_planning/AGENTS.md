@@ -263,17 +263,16 @@ YAML/C++/하니스를 같이 맞추십시오. control의 `base_max_accel`/`prebr
   the next maneuver so a centred-obstacle tie cannot weave the car. Keep the commitment until its
   tail merges at `d=0`, even if perception drops the passed
   obstacle.
-- After at least one valid `/confirmed_static_obs` message, treat input older than
-  `obstacle_stale_timeout_sec` as degraded perception, not as proof that the track is clear. Retain
-  the frozen commitment and the last valid obstacle snapshot, complete the odometry-based merge and
-  GLOBAL handoff normally, and reuse the snapshot when planning on a later lap. A fresh valid
+- After at least one valid `/confirmed_static_obs` message, treat silence longer than
+  `obstacle_stale_timeout_sec` (1.0 s) as lost perception and stop: `publishPerceptionLossStop()`
+  publishes a non-empty zero-speed path every cycle and latches the ordinary safe stop, whose
+  release checks run only once messages return (team interface agreement 16-3). An empty array is a
+  valid "no obstacle" message, not silence. Keep the last snapshot; a fresh valid
   obstacle array, including an explicitly empty array, replaces that memory. Rejecting a wrong-frame
   array must not erase it, and neither must a non-empty array whose every entry failed the Frenet
   validity check: an all-rejected array is degraded perception, and storing the empty accepted list
   would be indistinguishable from the explicitly-empty case that IS allowed to erase the memory.
-  Return from such an array without touching the snapshot, sequence, source stamp, or P3 epoch. Do
-  not wait for repeated observations when replanning solely from retained
-  stale memory because no new samples can arrive.
+  Return from such an array without touching the snapshot, sequence, source stamp, or P3 epoch.
 - In production (`lockstep_mode=false`), keep the authoritative obstacle subscription in its own
   mutually-exclusive callback group. That callback may only store the latest message, its actual
   receipt time, and an ingress sequence in the thread-safe latest-only buffer. Drain the buffer at
@@ -628,8 +627,8 @@ C is left and it waited 22.67 s.
   `local_planner_node` to verify that a stabilized obstacle in the first path's controller-only tail
   preempts from nonzero `ego.d` without preparation, safe-stop, empty output, or GLOBAL handoff.
 - Stale-perception harness: `test/stale_obstacle_memory_pipeline_test.py`; run it against a fresh
-  `local_planner_node` to verify frozen-path retention beyond the stale timeout, GLOBAL handoff
-  completion, and last-snapshot reuse on the next lap while `/confirmed_static_obs` remains silent.
+  `local_planner_node` to verify that it publishes a stop after the stale timeout and resumes
+  avoidance after `/confirmed_static_obs` returns.
 - Keep all runtime values configurable in YAML and load that YAML from the launch file.
 - Keep `timing_diagnostics_enable=false` in the operational YAML.
 - Keep `replay_diagnostics_enable=false` in the operational YAML.

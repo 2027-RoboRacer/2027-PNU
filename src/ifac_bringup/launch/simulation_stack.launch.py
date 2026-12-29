@@ -131,6 +131,7 @@ def generate_launch_description():
         {
             "map_name": map_name,
             "output_base_dir": LaunchConfiguration("raceline_dir"),
+            "use_sim_time": use_sim_time,
         },
     )
     local_planning = package_launch(
@@ -154,6 +155,7 @@ def generate_launch_description():
     state_machine = package_launch(
         "state_machine",
         "state_machine.launch.py",
+        {"use_sim_time": use_sim_time},
         condition=LaunchConfigurationEquals("planner", "p3"),
     )
     lattice_planner = package_launch(
@@ -168,6 +170,7 @@ def generate_launch_description():
         {
             "max_speed": LaunchConfiguration("max_speed"),
             "min_speed": LaunchConfiguration("min_speed"),
+            "use_sim_time": use_sim_time,
         },
         condition=IfCondition(LaunchConfiguration("start_control")),
     )
