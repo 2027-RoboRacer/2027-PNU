@@ -581,3 +581,5 @@ PASS 조건은 동적 상대차가 먼저 `/static_obs`에 provisional로 나타
 
 결승선(s = L → 0) 통과는 `ObstacleTrackerFinishLine` 단위 테스트로 확인한다. 1.0 / 3.0 / 6.0 m/s 상대차가
 선을 넘어도 ID, 속도, 동적 판정이 유지되고, 선 위에 선 장애물은 정적 track 하나로 남아야 한다.
+
+상대차 2대 시뮬에서 검출률, ID 유지, 속도 오차는 `test/measure_opponent.py --seconds 35`로 잰다.
