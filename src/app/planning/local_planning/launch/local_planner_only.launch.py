@@ -43,6 +43,10 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'params_file', default_value=default_config,
             description='Full path to the local_planning YAML parameter file'),
+        # 기본값이 params_file 자신이라, 안 넘기면 아무것도 덮어쓰지 않는다.
+        DeclareLaunchArgument(
+            'override_params_file', default_value=LaunchConfiguration('params_file'),
+            description='params_file 위에 일부 키만 덮어쓰는 YAML (시뮬 전용 값 등)'),
         DeclareLaunchArgument(
             'use_sim_time', default_value='false',
             description='Use ROS simulation time (requires a /clock publisher)'),
@@ -90,6 +94,7 @@ def generate_launch_description():
         output='screen',
         parameters=[
             LaunchConfiguration('params_file'),
+            LaunchConfiguration('override_params_file'),
             {
                 'use_sim_time': LaunchConfiguration('use_sim_time'),
                 'timing_diagnostics_enable': ParameterValue(

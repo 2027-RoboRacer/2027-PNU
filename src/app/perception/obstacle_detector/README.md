@@ -47,7 +47,7 @@
 분류는 기존 Frenet KF와 별도의 map-frame KF `[x,vx,y,vy]`를 사용한다. 속도 통계
 `Tv=vᵀPv⁻¹v`와 map 위치 RMS를 최근 measurement history에서 voting하며, prediction-only scan은
 vote로 세지 않는다. 기본값에서 최근 5개 중 dynamic evidence 3개면 같은 ID로 `/opp_obs`로
-이동한다. STATIC은 최근 15개 중 static evidence 10개와 위치 RMS 0.10 m 이하를 함께 요구한다.
+이동한다. STATIC은 최근 12개 중 static evidence 6개와 위치 RMS 0.10 m 이하를 함께 요구한다.
 
 외부로 발행하는 `Obstacle.id`는 내부 Kalman track 번호와 분리된 물리 객체 ID다. 1차
 Frenet/Kalman association이 끊겨도 AABB가 같은 공간 cluster이면 motion 상태와 무관하게 2차로

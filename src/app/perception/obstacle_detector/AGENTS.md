@@ -19,7 +19,7 @@ must not weaken the repository-root `AGENTS.md`.
 
 | 파라미터 | 값 | 왜 |
 |---|---|---|
-| `dynamic_min_translation_m` | **0.18** (양쪽 동일) | 0.18 = 0.2 s 창에서 0.9 m/s, 0.30 = 1.5 m/s. 0.30 이면 감속하며 코너에 진입하는 상대차가 DYNAMIC 이 되지 못해 `/opp_obs` 가 비고 CRUISE 가 걸리지 않는다. 반대 위험(정적 박스가 위치추정 지터로 DYNAMIC 표를 받아 `/confirmed_static_obs` 에서 이탈, run_0814_010624 t=317 id42)은 실측으로 마진 확인: 2026-08-23 백 3개에서 정적 박스 two-edge 병진 증명 p99 0.10~0.14, 0.18 초과 0.00~0.35%. 남는 오분류는 `dynamic_translation_persistence_sec`(0.30)이 한 번 더 거른다. |
+| `dynamic_min_translation_m` | **0.18** (양쪽 동일) | **2026-12-28 부터 창이 0.30 s 라 0.18 = 0.6 m/s.** 이하 수치는 옛 0.2 s 창 기준: 0.18 = 0.9 m/s, 0.30 = 1.5 m/s. 0.30 이면 감속하며 코너에 진입하는 상대차가 DYNAMIC 이 되지 못해 `/opp_obs` 가 비고 CRUISE 가 걸리지 않는다. 반대 위험(정적 박스가 위치추정 지터로 DYNAMIC 표를 받아 `/confirmed_static_obs` 에서 이탈, run_0814_010624 t=317 id42)은 실측으로 마진 확인: 2026-08-23 백 3개에서 정적 박스 two-edge 병진 증명 p99 0.10~0.14, 0.18 초과 0.00~0.35%. 남는 오분류는 `dynamic_translation_persistence_sec`(현재 0.40)이 한 번 더 거른다. |
 
 ⚠️ 이 값은 **CRUISE 활성화 3요소** 중 하나다. 나머지 둘은 `state_machine` 의
 `allow_cruise_transition` 과 `f1tenth_control` 런치의 `cruise_enable` 이며, 셋은 항상 같이
@@ -261,11 +261,13 @@ published Frenet bounds instead of reprojecting the Cartesian metadata.
   `HoldFallsBackToPermissiveWhenCorroborationDisabled` in `test/test_obstacle_tracker.cpp`.
   Residual gap (accepted): an opponent occluded before it accumulates
   `dynamic_min_translation_m` of provable translation still gets the hold. The threshold is
-  0.18 m (= 0.9 m/s over the 0.20 s window), restored 2026-08-22 to the real-car-validated value.
+  0.18 m (= 0.6 m/s over the 0.30 s window; the window was 0.20 s until 2026-12-28, which left a
+  1.0 m/s opponent on the edge and sometimes confirmed it `Static`). Keep
+  `static_min_observation_sec` and `dynamic_translation_persistence_sec` above the window.
   Do NOT raise it back to 0.30: that demands 1.5 m/s, so an opponent decelerating into a corner
   can never become `Dynamic`, `/opp_obs` stays empty, and CRUISE cannot engage at all. The
   one-shot MCL jump this threshold used to guard against (run_0814_010624) is handled instead by
-  `dynamic_translation_persistence_sec` (0.30 s > `translation_window_sec`), which a jump cannot
+  `dynamic_translation_persistence_sec` (0.40 s > `translation_window_sec`), which a jump cannot
   satisfy because its proof collapses once the pre-jump samples age out of the window.
 - **Held tracks freeze their Kalman filters**: during the hold's prediction-only frames both the
   Frenet and map filters are NOT propagated (first miss frame still predicts). Propagating a CV

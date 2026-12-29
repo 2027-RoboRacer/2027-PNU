@@ -139,6 +139,8 @@ class NumericSpec:
     group: str = "General"
 
 
+OPTIMIZERS = ("centerline", "mincurv", "d_ratio", "feasible")
+
 NUMERIC_SPECS = [
     # Sampling resolution
     NumericSpec("waypoint_step", "Waypoint step", 0.1, 0.03, 0.5, 0.01, group="Sampling"),
@@ -146,7 +148,7 @@ NUMERIC_SPECS = [
     NumericSpec("raceline_smooth_sigma", "RL smooth sigma", 1.0, 0.0, 4.0, 0.1, group="Sampling"),
     # Track width & safety
     NumericSpec("safety_width", "Safety width", 0.35, 0.08, 1.0, 0.01, group="Track & safety"),
-    NumericSpec("boundary_margin", "Boundary margin", 0.03, 0.0, 0.25, 0.005, group="Track & safety"),
+    NumericSpec("boundary_margin", "Boundary margin", 0.03, 0.0, 0.8, 0.005, group="Track & safety"),
     NumericSpec("max_width_distance", "Max width dist", 5.0, 0.3, 8.0, 0.1, group="Track & safety"),
     # Speed profile
     NumericSpec("max_speed", "Max speed", 4.0, 0.5, 9.0, 0.1, group="Speed profile"),
@@ -169,6 +171,11 @@ NUMERIC_SPECS = [
     NumericSpec("curvature_weight", "Curvature wt", 1.0, 0.0, 5.0, 0.05, group="Min-curvature"),
     NumericSpec("smooth_weight", "Smooth wt", 0.04, 0.0, 0.3, 0.005, group="Min-curvature"),
     NumericSpec("length_weight", "Length wt", 0.002, 0.0, 0.02, 0.0005, group="Min-curvature"),
+    # Feasible optimizer (vehicle steering geometry)
+    NumericSpec("wheelbase", "Wheelbase", 0.33, 0.1, 1.0, 0.005, group="Feasible"),
+    NumericSpec("max_steer_left", "Max steer left", 0.41, 0.05, 0.8, 0.001, group="Feasible"),
+    NumericSpec("max_steer_right", "Max steer right", 0.361, 0.05, 0.8, 0.001, group="Feasible"),
+    NumericSpec("max_steer_rate", "Max steer rate", 7.0, 0.5, 20.0, 0.1, group="Feasible"),
     # D-ratio offset optimizer (positive = toward d_right, negative = toward d_left)
     NumericSpec("d_ratio", "D ratio", 0.0, -1.0, 1.0, 0.05, group="D-ratio"),
     NumericSpec("d_ratio_alpha_smooth_sigma", "Alpha smooth", 0.0, 0.0, 10.0, 0.5, group="D-ratio"),
@@ -671,10 +678,10 @@ class TrajectoryGui:
         row += 1
 
         optimizer_value = str(initial_values.get("optimizer", "centerline"))
-        if optimizer_value not in ("centerline", "mincurv", "d_ratio"):
+        if optimizer_value not in OPTIMIZERS:
             optimizer_value = "mincurv"  # saved YAML may hold a removed optimizer
         self.variables["optimizer"] = tk.StringVar(value=optimizer_value)
-        self._combo(row, "Optimizer", self.variables["optimizer"], ("centerline", "mincurv", "d_ratio"))
+        self._combo(row, "Optimizer", self.variables["optimizer"], OPTIMIZERS)
         row += 1
 
         self.variables["width_mode"] = tk.StringVar(value=str(initial_values.get("width_mode", "distance")))

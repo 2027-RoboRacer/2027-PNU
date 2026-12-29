@@ -46,6 +46,12 @@ struct Args {
   double min_speed = 1.0;
   fs::path velocity_limits_csv;  // empty -> <exe>/../config/velocity_limits.csv
   double max_curvature = 1.2;
+  // Steering geometry (feasible optimizer only). Per side, the curvature limit is
+  // min(max_curvature, tan(max_steer) / wheelbase), as in local_planning.
+  double wheelbase = 0.33;
+  double max_steer_left = 0.410;
+  double max_steer_right = 0.361;
+  double max_steer_rate = 7.0;  // servo speed [rad/s], applied at max_speed
   double smooth_sigma = 2.0;
   double raceline_smooth_sigma = 1.0;
   int median_kernel = 3;
@@ -57,7 +63,7 @@ struct Args {
   double min_track_width = 0.3;
   double min_centerline_angle = 75.0;
   int spike_filter_iterations = 8;
-  std::string optimizer = "centerline";  // mincurv | centerline | d_ratio
+  std::string optimizer = "centerline";  // mincurv | centerline | d_ratio | feasible
   int max_optimizer_iter = 200;
   double curvature_weight = 1.0;
   double smooth_weight = 0.04;
@@ -93,6 +99,8 @@ struct GenerationResult {
   // Waypoints whose curvature exceeds the steering limit (max_curvature).
   int kappa_violations = 0;
   double max_abs_kappa = 0.0;
+  // Length weight picked by the feasible optimizer (0 for the other optimizers).
+  double feasible_length_weight = 0.0;
 };
 
 fs::path exe_dir();

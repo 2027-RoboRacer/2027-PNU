@@ -6,4 +6,7 @@
 - Keep simulation and real-vehicle entry points separate and make control startup explicit.
 - The gym bridge uses `/ego_racecar/odom`, `ego_racecar/base_link`, and wall time; keep those
   simulation-only overrides in this package instead of changing real-vehicle defaults.
+- Simulation startup must place the gym car on the raceline start before anything can drive, and must
+  refuse a second stack in the same ROS domain.
+- Start exactly one `/local_waypoints` publisher: `lattice_planner` or `state_machine`.
 - Document launch order, arguments, and external prerequisites in `README.md`.

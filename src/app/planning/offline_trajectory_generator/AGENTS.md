@@ -32,6 +32,8 @@ Rules:
   Optimizers: `centerline` (keep the skeleton line), `mincurv` (L-BFGS-B minimum curvature via
   vendored header-only `third_party/LBFGSpp` with numerical gradients, like scipy did), and
   `d_ratio` (fixed-ratio lateral offset; see `docs/proposal_d_ratio_raceline.md`).
+  A fourth optimizer, `feasible` (`src/feasible_raceline.{hpp,cpp}`), minimizes curvature + length
+  under hard steering-angle/steering-rate/clearance constraints (augmented Lagrangian + sparse LM).
   The speed profile reads `config/velocity_limits.csv` with columns
   `[speed_mps, max_accel_mps2, max_decel_mps2, max_lateral_accel_mps2]`; keep the CLI, GUI,
   and saved YAML on the same table semantics.
@@ -64,6 +66,11 @@ Rules:
   NOT help, it is a curvature problem). `report_min_clearance` (dense distance-transform audit
   of the final raceline) must keep running for every optimizer — off-map counting alone cannot
   see car-half-width wall clipping.
+  `feasible` invariants: its curvature MUST stay angle-based (the circumcircle formula reads a 180
+  degree cusp as straight and the optimizer folds the path into one — observed); start from the
+  rounded centerline (sharp skeleton corners make it diverge); when points are re-spaced the
+  multipliers must move with them; apply no smoothing/straightening afterwards. When changing it,
+  check that the result turns exactly once and never crosses itself, not only kappa and lap time.
 - `src/generate_main.cpp` — CLI (`bin/generate_global_trajectory`). Same flags as the old
   Python argparse (`--waypoint-step`, `--optimizer`, ...). Writes `off_map_wpnts` /
   `kappa_violations` / `max_abs_kappa` into metadata.json (the GUI status bar reads them).

@@ -210,7 +210,7 @@ schema 값을 바꿨을 때 노드가 FATAL로 종료해야 가드가 정상입�
 | `source_voxel_size` | `-1.0` (YAML `0.25`) | 등록 소스 전용 다운샘플 [m] (코어 패치). 소스 점수만 늘리고 탐색 반경·임계값은 유지. `<= 0`이면 `voxel_size`를 따름(업스트림 동작). §8 |
 | `max_range` / `min_range` | `30.0` / `0.1` | 스캔 유효 거리 [m] |
 | `max_num_iterations` | `30` | ICP 반복 횟수 |
-| `use_adaptive_threshold` | `true` | 적응 correspondence threshold |
+| `use_adaptive_threshold` | `true` | 적응 correspondence threshold. launch 인자 `use_adaptive_threshold`/`fixed_threshold`로 덮어쓸 수 있고, `ifac_bringup` 시뮬 launch는 `false`/`0.5`를 쓴다(맵에 없는 장애물이 정합에 섞이는 것을 막음, 실차 미검증) |
 | `use_adaptive_odometry_regularization` | `true` | 휠 odom 프라이어 적응 정규화 |
 | `deskew` | `true` | 스캔 왜곡 보정 |
 | `tilt_compensation_enable` | `false` (YAML `true`) | odometry 기반 차체 롤/피치 스캔면 보상. `false`면 prototype 원래 입력 유지 |

@@ -185,13 +185,13 @@ regularize한다. NaN/Inf 또는 명백한 음의 고윳값은 해당 measuremen
 dynamic 임계값을 넘긴다. 그러면 실제로는 가만히 있는 장애물이 `DYNAMIC`으로 분류되어
 `/static_obs`에서 빠지고, planner는 눈앞의 장애물을 보지 못한다.
 
-- `translation_window_sec(0.20 s)` 안에 보관한 측정 AABB들과 현재 측정을 비교해, 어느 한 쌍이라도
+- `translation_window_sec(0.30 s)` 안에 보관한 측정 AABB들과 현재 측정을 비교해, 어느 한 쌍이라도
   증명하는 가장 큰 병진량을 map AABB와 Frenet envelope 양쪽에서 구하고 둘 중 큰 값을 쓴다.
   Frenet 증명은 코너에서 차량 자세 회전 때문에 map AABB 폭/높이가 변해 병진량이 상쇄되는
   문제를 막는다.
-- 그 값이 `dynamic_min_translation_m(0.18 m = 0.2 s 창에서 0.9 m/s)` 미만이면 해당 frame의
+- 그 값이 `dynamic_min_translation_m(0.18 m = 0.3 s 창에서 0.6 m/s)` 미만이면 해당 frame의
   evidence를 `DYNAMIC`이 아니라 `UNCERTAIN`으로 기록한다.
-- 1회성 위치추정 점프는 임계값이 아니라 `dynamic_translation_persistence_sec(0.30 s)`로 거른다.
+- 1회성 위치추정 점프는 임계값이 아니라 `dynamic_translation_persistence_sec(0.40 s)`로 거른다.
   점프는 창 안에 점프 이전 샘플이 남아 있는 `translation_window_sec` 동안만 병진을 증명하고
   그 뒤 ~0으로 무너지지만, 실제로 움직이는 물체는 계속 증명한다.
 - 이 게이트는 `DYNAMIC` **진입만** 어렵게 한다. `DYNAMIC → STATIC` 히스테리시스는 그대로다.
@@ -201,9 +201,9 @@ dynamic 임계값을 넘긴다. 그러면 실제로는 가만히 있는 장애�
 - 억제가 발생한 track 수는 `DIAG perception` 로그의 `translation_suppressed=`로 확인한다.
 
 - 최근 5개 중 dynamic evidence 3개: `UNKNOWN/STATIC → DYNAMIC`
-- 최근 15개 중 static evidence 10개, map 위치 이력 10개 이상,
+- 최근 12개 중 static evidence 6개, map 위치 이력 6개 이상,
   `position_rms <= 0.10 m`: `UNKNOWN → STATIC`
-- `DYNAMIC → STATIC`: DYNAMIC 진입 후 measurement 20개 이상, 최근 static vote 15개,
+- `DYNAMIC → STATIC`: DYNAMIC 진입 후 measurement 20개 이상, 최근 12개 중 static vote 12개,
   `position_rms <= 0.08 m`를 모두 요구한다.
 
 따라서 잠시 멈춘 상대차는 곧바로 STATIC이 되지 않는다. Measurement miss는 vote와 위치 이력을

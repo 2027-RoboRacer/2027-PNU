@@ -16,3 +16,4 @@ __pycache__/
 # Generated global trajectories (keep the format guide only)
 resources/raceline/*
 !resources/raceline/README.md
+!resources/raceline/sim_fast/

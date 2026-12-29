@@ -26,6 +26,10 @@ void print_usage() {
       "  --min-speed MPS             minimum waypoint speed [1.0]\n"
       "  --velocity-limits-csv PATH  4-column limits CSV [config/velocity_limits.csv]\n"
       "  --max-curvature RADPM       steering limit; 0 disables [1.2]\n"
+      "  --wheelbase M               feasible: wheelbase [0.33]\n"
+      "  --max-steer-left RAD        feasible: left steering limit [0.410]\n"
+      "  --max-steer-right RAD       feasible: right steering limit [0.361]\n"
+      "  --max-steer-rate RADPS      feasible: servo speed at max-speed [7.0]\n"
       "  --smooth-sigma S            closed-curve smoothing sigma [2.0]\n"
       "  --raceline-smooth-sigma S   final raceline smoothing sigma [1.0]\n"
       "  --median-kernel N           map denoise kernel [3]\n"
@@ -37,7 +41,7 @@ void print_usage() {
       "  --min-track-width M         drop skeleton in narrow corridors [0.3]\n"
       "  --min-centerline-angle DEG  spike filter angle [75]\n"
       "  --spike-filter-iterations N [8]\n"
-      "  --optimizer NAME            mincurv|centerline|d_ratio [centerline]\n"
+      "  --optimizer NAME            mincurv|centerline|d_ratio|feasible [centerline]\n"
       "  --max-optimizer-iter N      [200]\n"
       "  --curvature-weight W        [1.0]\n"
       "  --smooth-weight W           [0.04]\n"
@@ -77,6 +81,10 @@ int main(int argc, char** argv) {
       {"--velocity-limits-csv",
        [&](const std::string& v) { args.velocity_limits_csv = v; }},
       {"--max-curvature", [&](const std::string& v) { args.max_curvature = std::stod(v); }},
+      {"--wheelbase", [&](const std::string& v) { args.wheelbase = std::stod(v); }},
+      {"--max-steer-left", [&](const std::string& v) { args.max_steer_left = std::stod(v); }},
+      {"--max-steer-right", [&](const std::string& v) { args.max_steer_right = std::stod(v); }},
+      {"--max-steer-rate", [&](const std::string& v) { args.max_steer_rate = std::stod(v); }},
       {"--smooth-sigma", [&](const std::string& v) { args.smooth_sigma = std::stod(v); }},
       {"--raceline-smooth-sigma",
        [&](const std::string& v) { args.raceline_smooth_sigma = std::stod(v); }},

@@ -1,0 +1,8 @@
+# 순정 f1tenth_stack 의 mux.yaml 대체. 모든 주행 명령이 drive_mode_manager 를 거치게 한다.
+ackermann_mux:
+  ros__parameters:
+    topics:
+      navigation:
+        topic   : drive_gated
+        timeout : 0.2
+        priority: 10

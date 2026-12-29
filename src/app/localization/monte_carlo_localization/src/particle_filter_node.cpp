@@ -163,12 +163,10 @@ public:
     imu_sub_ = create_subscription<sensor_msgs::msg::Imu>(
       imu_topic_, rclcpp::SensorDataQoS().keep_last(50),
       std::bind(&ParticleFilterNode::imu_callback, this, std::placeholders::_1));
+    // One subscription only: simulation_stack.launch.py counts /initialpose subscribers to know
+    // that both the gym bridge and the localizer are listening.
     initial_pose_sub_ = create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
       "/initialpose", rclcpp::QoS(1),
-      std::bind(&ParticleFilterNode::initial_pose_callback, this, std::placeholders::_1));
-    initial_pose_latched_sub_ =
-      create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
-      "/initialpose", status_qos,
       std::bind(&ParticleFilterNode::initial_pose_callback, this, std::placeholders::_1));
     clicked_sub_ = create_subscription<geometry_msgs::msg::PointStamped>(
       "/clicked_point", rclcpp::QoS(1),
@@ -633,18 +631,8 @@ private:
       RCLCPP_ERROR(get_logger(), "Ignoring /initialpose containing non-finite values");
       return;
     }
-    const std::string key = std::to_string(message->header.stamp.sec) + ":" +
-      std::to_string(message->header.stamp.nanosec) + ":" +
-      std::to_string(message->pose.pose.position.x) + ":" +
-      std::to_string(message->pose.pose.position.y) + ":" +
-      std::to_string(message->pose.pose.orientation.z) + ":" +
-      std::to_string(message->pose.pose.orientation.w);
     {
       std::lock_guard<std::mutex> lock(initial_pose_mutex_);
-      if (key == last_initial_pose_key_) {
-        return;
-      }
-      last_initial_pose_key_ = key;
       pending_initial_pose_ = message->pose.pose;
       pending_is_auto_init_ = false;
       initial_pose_requested_ = true;
@@ -1396,7 +1384,6 @@ private:
   std::chrono::steady_clock::time_point correction_updated_{};
   std::mutex initial_pose_mutex_;
   std::optional<geometry_msgs::msg::Pose> pending_initial_pose_;
-  std::string last_initial_pose_key_;
   bool pending_is_auto_init_{false};
   bool initial_pose_requested_{false};
   bool validating_auto_init_{false};
@@ -1452,8 +1439,6 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;
   rclcpp::Subscription<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr
     initial_pose_sub_;
-  rclcpp::Subscription<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr
-    initial_pose_latched_sub_;
   rclcpp::Subscription<geometry_msgs::msg::PointStamped>::SharedPtr clicked_sub_;
   rclcpp::Subscription<f110_msgs::msg::WpntArray>::SharedPtr waypoints_sub_;
   std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
