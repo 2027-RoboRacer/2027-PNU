@@ -317,4 +317,18 @@ Plan LatticeCore::plan(const Ego & ego, const std::vector<Obstacle> & obstacles)
   return plan;
 }
 
+bool LatticeCore::opponentAhead(const Ego & ego, const Obstacle & opponent) const
+{
+  // 뒤끝이 범위 안이고 앞끝이 아직 내 앞이면 "앞에 있다". 옆을 지나친 차는 뺀다.
+  if (relativeS(opponent.s_end, ego.s) <= 0.0 ||
+    relativeS(opponent.s_start, ego.s) >= params_.cruise_distance_m)
+  {
+    return false;
+  }
+  const double length = std::max(0.0, relativeS(opponent.s_end, opponent.s_start));
+  const double path_d = offsetAt(opponent.s_start + 0.5 * length);
+  const double reach = params_.half_width_m + params_.cruise_lateral_margin_m;
+  return path_d > opponent.d_right - reach && path_d < opponent.d_left + reach;
+}
+
 }  // namespace lattice_planner

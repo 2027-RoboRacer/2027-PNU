@@ -16,6 +16,11 @@
 5. 그래도 없으면 갈 수 있는 끝에서 `stop_buffer_m` 앞에 속도 0을 넣는다.
 6. 곡률·장애물 주변·감속 한계에 맞춰 속도를 정하고, 닫힌 루프 전체를 `/local_waypoints`로 낸다.
 
+7. 상대차(`/opp_obs`)가 방금 고른 경로 위, `cruise_distance_m` 안쪽 앞에 있으면 `/state`를 CRUISE로
+   낸다. 경로는 바꾸지 않는다(추월하지 않음). CRUISE 동안 `f1tenth_control`의
+   `cruise_controller_node`가 상대차와의 간격에 맞춰 속도 상한을 건다. 들어갈 때는 즉시, 나올 때는
+   `cruise_exit_cycles`번 연속으로 상대차가 없어야 한다.
+
 20 Hz로 매번 다시 계획한다. 정지 여부를 따로 기억하는 상태가 없어서, 길이 생기면 다음 주기에 바로
 출발한다.
 
@@ -26,9 +31,10 @@
 | 구독 | `/global_waypoints` | `f110_msgs/WpntArray` (transient_local) |
 | 구독 | `/car_state/frenet/odom` | `nav_msgs/Odometry` (x=s, y=d, yaw=경로 대비 헤딩 오차) |
 | 구독 | `/confirmed_static_obs` | `f110_msgs/ObstacleArray` |
+| 구독 | `/opp_obs` | `f110_msgs/ObstacleArray` (상대차, 추종용) |
 | 발행 | `/local_waypoints` | `f110_msgs/WpntArray` |
 | 발행 | `/local_waypoints/path` | `nav_msgs/Path` (RViz용) |
-| 발행 | `/state` | `f110_msgs/StateMachine` (GLOBAL 또는 AVOID) |
+| 발행 | `/state` | `f110_msgs/StateMachine` (GLOBAL, AVOID, CRUISE) |
 
 `state_machine`도 `/local_waypoints`와 `/state`를 발행하므로 **두 노드를 같이 켜면 안 된다.**
 
@@ -43,6 +49,10 @@
 | `max_curvature_radpm` | 1.25 | 조향 한계(1.317)보다 작아야 한다 |
 | `obstacle_speed_mps` | 2.0 | 장애물 옆을 지날 때 속도 상한 |
 | `stop_buffer_m` | 1.0 | 막혔을 때 남기는 거리 |
+| `cruise_distance_m` | 8.0 | 이 거리 안 앞쪽에 상대차가 있으면 CRUISE. cruise의 `trailing_gap`보다 커야 한다 |
+| `cruise_lateral_margin_m` | 0.20 | 경로와 상대차 사이 횡방향 여유. 이보다 가까우면 같은 차선 |
+| `cruise_exit_cycles` | 10 | 연속으로 이만큼 상대차가 없어야 CRUISE 해제 (0.5 s) |
+| `opponent_timeout_sec` | 0.3 | 상대차 검출이 이보다 오래 끊기면 없는 것으로 본다 |
 
 위치가 `odom_timeout_sec`, 장애물 토픽이 `obstacle_timeout_sec`보다 오래 끊기면 속도 0을 낸다.
 
@@ -58,6 +68,7 @@ ros2 launch lattice_planner lattice_planner.launch.py
 
 ## 한계
 
-- 상대차 추월은 하지 않는다. 상대차 앞 감속은 `f1tenth_control`의 cruise controller가 맡는다.
+- 상대차 추월은 하지 않는다. 이 노드는 CRUISE 상태만 내고, 감속과 간격 유지는 `f1tenth_control`의
+  cruise controller가 맡는다. 따라서 control을 `cruise_enable:=true`(기본)로 띄워야 한다.
 - 후진하지 않는다. 장애물 바로 앞에 놓여 조향만으로 못 빠져나오면 멈춰 있다.
 - 실차에서는 아직 시험하지 않았다. 실차 launch는 이 노드를 쓰지 않는다.

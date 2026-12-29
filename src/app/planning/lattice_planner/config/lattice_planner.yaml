@@ -34,9 +34,16 @@ lattice_planner_node:
     decel_mps2: 2.0
     obstacle_speed_mps: 2.0      # 장애물 옆을 지날 때 상한
 
+    # 상대차 추종(CRUISE). 추월하지 않고 /state만 CRUISE로 바꾼다. 속도는 cruise_controller가 정한다.
+    cruise_distance_m: 8.0         # 이 거리 안 앞쪽에 상대차가 있으면 CRUISE. cruise의 trailing_gap(3.0)보다 커야 한다
+    cruise_lateral_margin_m: 0.20  # 경로와 상대차의 횡방향 여유. 이보다 가까우면 같은 차선으로 본다
+    cruise_exit_cycles: 10         # 이 횟수만큼 연속으로 상대차가 없어야 CRUISE 해제 (20 Hz에서 0.5 s)
+    opponent_timeout_sec: 0.3      # 상대차 검출이 이보다 오래 끊기면 없는 것으로 본다
+
     global_waypoints_topic: "/global_waypoints"
     frenet_odom_topic: "/car_state/frenet/odom"
     obstacles_topic: "/confirmed_static_obs"
+    opponent_topic: "/opp_obs"
     local_waypoints_topic: "/local_waypoints"
     local_path_topic: "/local_waypoints/path"
     state_topic: "/state"

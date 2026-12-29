@@ -23,6 +23,8 @@ public:
   {
     odom_timeout_sec_ = declare_parameter<double>("odom_timeout_sec", 0.5);
     obstacle_timeout_sec_ = declare_parameter<double>("obstacle_timeout_sec", 1.0);
+    opponent_timeout_sec_ = declare_parameter<double>("opponent_timeout_sec", 0.3);
+    cruise_exit_cycles_ = declare_parameter<int>("cruise_exit_cycles", 10);
     const double rate_hz = declare_parameter<double>("rate_hz", 20.0);
     if (!(rate_hz > 0.0)) {
       throw std::invalid_argument("rate_hz must be positive");
@@ -51,6 +53,12 @@ public:
       [this](f110_msgs::msg::ObstacleArray::ConstSharedPtr msg) {
         obstacles_ = msg;
         obstacle_time_ = now();
+      });
+    opponent_sub_ = create_subscription<f110_msgs::msg::ObstacleArray>(
+      topic("opponent_topic", "/opp_obs"), reliable,
+      [this](f110_msgs::msg::ObstacleArray::ConstSharedPtr msg) {
+        opponent_ = msg;
+        opponent_time_ = now();
       });
     timer_ = create_wall_timer(
       std::chrono::duration<double>(1.0 / rate_hz), [this]() {publish();});
@@ -90,6 +98,8 @@ private:
     read("max_lateral_accel_mps2", p.max_lateral_accel_mps2);
     read("decel_mps2", p.decel_mps2);
     read("obstacle_speed_mps", p.obstacle_speed_mps);
+    read("cruise_distance_m", p.cruise_distance_m);
+    read("cruise_lateral_margin_m", p.cruise_lateral_margin_m);
     return p;
   }
 
@@ -177,9 +187,33 @@ private:
     path_pub_->publish(path);
     view_pub_->publish(view);
 
+    // 상대차가 경로 앞을 막으면 CRUISE를 내 cruise_controller가 속도 상한을 걸게 한다.
+    // 경로는 그대로 두므로 정적 장애물 회피 중이어도 CRUISE가 우선이다(속도 상한이 필요한 쪽).
+    // 들어갈 때는 즉시, 나올 때는 검출이 한두 번 끊겨도 가속하지 않게 연속 확인한다.
+    const bool opponent_fresh = opponent_ &&
+      (stamp - opponent_time_).seconds() < opponent_timeout_sec_;
+    bool opponent_ahead = false;
+    if (opponent_fresh) {
+      for (const auto & o : opponent_->obstacles) {
+        opponent_ahead = opponent_ahead || (!o.is_static &&
+          core_.opponentAhead(ego, {o.s_start, o.s_end, o.d_right, o.d_left}));
+      }
+    }
+    if (opponent_ahead) {
+      if (!cruising_) {
+        RCLCPP_INFO(get_logger(), "상대차가 앞에 있음 — CRUISE (s=%.1f)", ego.s);
+      }
+      cruising_ = true;
+      clear_cycles_ = 0;
+    } else if (cruising_ && ++clear_cycles_ >= cruise_exit_cycles_) {
+      RCLCPP_INFO(get_logger(), "상대차 없음 — CRUISE 해제 (s=%.1f)", ego.s);
+      cruising_ = false;
+    }
+
     f110_msgs::msg::StateMachine state;
     state.header = path.header;
-    state.state = plan.avoiding ? f110_msgs::msg::StateMachine::STATE_AVOID :
+    state.state = cruising_ ? f110_msgs::msg::StateMachine::STATE_CRUISE :
+      plan.avoiding ? f110_msgs::msg::StateMachine::STATE_AVOID :
       f110_msgs::msg::StateMachine::STATE_GLOBAL;
     state_pub_->publish(state);
   }
@@ -192,12 +226,19 @@ private:
   f110_msgs::msg::ObstacleArray::ConstSharedPtr obstacles_;
   rclcpp::Time odom_time_;
   rclcpp::Time obstacle_time_;
+  f110_msgs::msg::ObstacleArray::ConstSharedPtr opponent_;
+  rclcpp::Time opponent_time_;
+  double opponent_timeout_sec_{0.3};
+  int cruise_exit_cycles_{10};
+  int clear_cycles_{0};
+  bool cruising_{false};
   rclcpp::Publisher<f110_msgs::msg::WpntArray>::SharedPtr path_pub_;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr view_pub_;
   rclcpp::Publisher<f110_msgs::msg::StateMachine>::SharedPtr state_pub_;
   rclcpp::Subscription<f110_msgs::msg::WpntArray>::SharedPtr global_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<f110_msgs::msg::ObstacleArray>::SharedPtr obstacle_sub_;
+  rclcpp::Subscription<f110_msgs::msg::ObstacleArray>::SharedPtr opponent_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

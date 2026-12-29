@@ -103,6 +103,21 @@ TEST(LatticeCore, LeavesAStopRightNextToAnObstacle)
   EXPECT_FALSE(plan.blocked);
 }
 
+TEST(LatticeCore, DetectsOpponentAheadOnThePath)
+{
+  auto core = makeCore();
+  const Ego ego{5.0, 0.0, 0.0};
+  core.plan(ego, {});
+  EXPECT_TRUE(core.opponentAhead(ego, Obstacle{8.0, 8.5, -0.15, 0.15}));    // 같은 차선 3 m 앞
+  EXPECT_FALSE(core.opponentAhead(ego, Obstacle{8.0, 8.5, 0.5, 0.8}));      // 옆 차선
+  EXPECT_FALSE(core.opponentAhead(ego, Obstacle{14.0, 14.5, -0.15, 0.15})); // 너무 멀다
+  EXPECT_FALSE(core.opponentAhead(ego, Obstacle{3.0, 3.5, -0.15, 0.15}));   // 뒤
+  // 결승선을 넘어 앞에 있는 상대차
+  const Ego late{kLength - 1.0, 0.0, 0.0};
+  core.plan(late, {});
+  EXPECT_TRUE(core.opponentAhead(late, Obstacle{1.0, 1.5, -0.15, 0.15}));
+}
+
 TEST(LatticeCore, UsesReducedMarginOnlyWhenTheGapIsTight)
 {
   auto core = makeCore(0.6);

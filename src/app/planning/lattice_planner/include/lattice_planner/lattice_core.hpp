@@ -57,6 +57,8 @@ struct Params
   double max_lateral_accel_mps2{4.8};
   double decel_mps2{2.0};
   double obstacle_speed_mps{2.0};
+  double cruise_distance_m{8.0};
+  double cruise_lateral_margin_m{0.20};
 };
 
 struct PathPoint
@@ -86,6 +88,8 @@ public:
   void setReference(const std::vector<RefPoint> & reference, double track_length_m);
   bool ready() const {return !reference_.empty();}
   Plan plan(const Ego & ego, const std::vector<Obstacle> & obstacles);
+  // 상대차가 방금 계획한 경로 위, cruise_distance_m 안쪽 앞에 있으면 참. plan() 뒤에 부른다.
+  bool opponentAhead(const Ego & ego, const Obstacle & opponent) const;
 
 private:
   struct Station
