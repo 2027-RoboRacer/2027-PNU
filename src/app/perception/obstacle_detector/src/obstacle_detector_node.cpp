@@ -226,6 +226,7 @@ void ObstacleDetectorNode::declareParameters()
     this->declare_parameter<double>("opponent_reid_max_sec", 15.0);
     this->declare_parameter<double>("opponent_reid_max_speed_ratio", 2.5);
     this->declare_parameter<double>("opponent_reid_min_speed_mps", 1.0);
+    this->declare_parameter<double>("opponent_reacquire_persistence_sec", 0.40);
     this->declare_parameter<int>("ttl_dynamic", 40);
     this->declare_parameter<int>("ttl_static", 25);
     this->declare_parameter<double>("static_lost_hold_sec", 5.0);
@@ -409,6 +410,8 @@ void ObstacleDetectorNode::loadParameters()
         this->get_parameter("opponent_reid_max_speed_ratio").as_double();
     tracker_params_.opponent_reid_min_speed_mps =
         this->get_parameter("opponent_reid_min_speed_mps").as_double();
+    tracker_params_.opponent_reacquire_persistence_sec =
+        this->get_parameter("opponent_reacquire_persistence_sec").as_double();
     tracker_params_.ttl_dynamic = this->get_parameter("ttl_dynamic").as_int();
     tracker_params_.ttl_static = this->get_parameter("ttl_static").as_int();
     tracker_params_.static_lost_hold_sec =

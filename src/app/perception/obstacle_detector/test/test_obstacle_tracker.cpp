@@ -1343,6 +1343,51 @@ TEST_F(OpponentReid, BoxFirstSeenNextToThePassingOpponentGetsItsOwnId)
     EXPECT_NE(idAt(objects[1]), opponent);
 }
 
+TEST_F(OpponentReid, ReappearingOpponentIsConfirmedSoonerThanAFirstSighting)
+{
+    const auto time_to_dynamic = [this](bool seen_before) {
+        tracker_ = ObstacleTracker();
+        frame_ = 0;
+        TrackerParams params = shippedParams();
+        params.opponent_reacquire_persistence_sec = 0.15;
+        start(params);
+        std::vector<double> car{10.0};
+        run(2.0, car, {1.5}, {seen_before});
+        run(3.0, car, {1.5}, {false});
+        for (int i = 1; i <= 80; ++i)
+        {
+            run(kDt, car, {1.5}, {true});
+            if (tracker_.tracks().front().motion_status == MotionStatus::Dynamic)
+            {
+                return i * kDt;
+            }
+        }
+        return 99.0;
+    };
+    EXPECT_NEAR(time_to_dynamic(false) - time_to_dynamic(true), 0.25, 0.051);
+}
+
+TEST_F(OpponentReid, PoseJumpDoesNotTurnABoxIntoTheLostOpponent)
+{
+    // The box is already Static, so it needs the full persistence although an opponent is lost.
+    TrackerParams params = shippedParams();
+    params.opponent_reacquire_persistence_sec = 0.15;
+    start(params);
+    std::vector<double> objects{10.0, 20.0};
+    run(2.0, objects, {1.5, 0.0}, {true, false});
+    run(4.0, objects, {1.5, 0.0}, {false, false});
+    run(1.0, objects, {1.5, 0.0}, {false, true});
+    run(kDt, objects, {1.5, 0.3 / kDt}, {false, true});  // 0.3 m jump
+    for (int i = 0; i < 40; ++i)
+    {
+        run(kDt, objects, {1.5, 0.0}, {false, true});
+        for (const Track &track : tracker_.tracks())
+        {
+            ASSERT_NE(track.is_visible && track.motion_status == MotionStatus::Dynamic, true);
+        }
+    }
+}
+
 TEST_F(OpponentReid, SpeedOfABrakingOpponentIsNotStale)
 {
     TrackerParams params = shippedParams();

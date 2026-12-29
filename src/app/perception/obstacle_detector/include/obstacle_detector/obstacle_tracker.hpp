@@ -100,6 +100,10 @@ struct TrackerParams
     double opponent_reid_max_sec{15.0};
     double opponent_reid_max_speed_ratio{2.5};
     double opponent_reid_min_speed_mps{1.0};
+    // Persistence of the translation proof for a new track that such a lost object could have
+    // driven to: seeing it again needs less proof than a first sighting. Used when shorter than
+    // dynamic_translation_persistence_sec, and only until the track is judged Static.
+    double opponent_reacquire_persistence_sec{0.40};
     // track lifetime
     int ttl_dynamic{40};
     int ttl_static{25};
@@ -305,6 +309,8 @@ struct Track
     bool physical_identity_eligible{false};
     // Set when the public ID was freshly numbered; cleared by the single re-identification try.
     bool opponent_reid_pending{false};
+    // Set at spawn when a lost opponent could have driven here.
+    bool opponent_reacquire_candidate{false};
     // Captured once from a statistically Static, existence-confirmed measurement. It stays fixed
     // if later viewpoint changes or false motion evidence move the live Kalman state.
     PhysicalIdentityAnchor stable_identity_anchor;
@@ -462,6 +468,8 @@ class ObstacleTracker
         const PhysicalIdentityAnchor &anchor, const Detection &detection) const;
     void captureStableIdentityAnchor(Track &track, const Detection &detection) const;
     bool couldHaveDrivenTo(double last_s, double last_vs, double elapsed, double s) const;
+    // IDs of the lost Dynamic objects that could have driven to this track.
+    std::vector<int> lostOpponentIds(const Track &track, double stamp) const;
     // Give newly numbered moving tracks the ID of the opponent lost during an occlusion.
     void reidentifyOpponents(double stamp);
     // A moving and a stationary track never are one object: give one of them a new ID.

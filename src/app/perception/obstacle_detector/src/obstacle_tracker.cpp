@@ -224,7 +224,8 @@ void ObstacleTracker::configure(const TrackerParams &params, const FrenetProject
             "physical ID reassociation gaps and memory must be non-negative");
     invalid(!(params.opponent_reid_max_sec >= 0.0) ||
             !(params.opponent_reid_max_speed_ratio >= 0.0) ||
-            !(params.opponent_reid_min_speed_mps >= 0.0),
+            !(params.opponent_reid_min_speed_mps >= 0.0) ||
+            !(params.opponent_reacquire_persistence_sec >= 0.0),
             "opponent re-identification parameters are invalid");
 
     p_ = params;
@@ -356,6 +357,44 @@ bool ObstacleTracker::couldHaveDrivenTo(
     return travelled >= -margin && travelled <= farthest;
 }
 
+std::vector<int> ObstacleTracker::lostOpponentIds(const Track &track, double stamp) const
+{
+    std::vector<int> candidates;
+    const auto consider = [&](int id, double last_s, double last_vs, double last_stamp) {
+        // Not lost if something is measured under this ID right now. A held stationary object
+        // can share it after the car passed close by; taking the ID would drop that object.
+        const bool in_use = std::any_of(
+            tracks_.begin(), tracks_.end(),
+            [id](const Track &other) {
+                return other.id == id &&
+                       (other.is_visible || other.motion_status != MotionStatus::Dynamic);
+            });
+        if (!in_use && couldHaveDrivenTo(last_s, last_vs, stamp - last_stamp, track.s()) &&
+            std::find(candidates.begin(), candidates.end(), id) == candidates.end())
+        {
+            candidates.push_back(id);
+        }
+    };
+    // A lost opponent first coasts on prediction for ttl_dynamic frames, then goes dormant.
+    for (const Track &lost : tracks_)
+    {
+        if (!lost.is_visible && lost.physical_identity_eligible &&
+            lost.motion_status == MotionStatus::Dynamic)
+        {
+            consider(lost.id, lost.last_measured_s, lost.vs(), lost.last_measurement_stamp);
+        }
+    }
+    for (const auto &identity : dormant_physical_identities_)
+    {
+        if (identity.was_dynamic)
+        {
+            consider(
+                identity.id, identity.last_s, identity.last_vs, identity.last_seen_stamp);
+        }
+    }
+    return candidates;
+}
+
 void ObstacleTracker::reidentifyOpponents(double stamp)
 {
     struct Claim
@@ -381,39 +420,7 @@ void ObstacleTracker::reidentifyOpponents(double stamp)
             continue;
         }
         track.opponent_reid_pending = false;
-        std::vector<int> candidates;
-        const auto consider = [&](int id, double last_s, double last_vs, double last_stamp) {
-            // Not lost if something is measured under this ID right now. A held stationary object
-            // can share it after the car passed close by; taking the ID would drop that object.
-            const bool in_use = std::any_of(
-                tracks_.begin(), tracks_.end(),
-                [id](const Track &other) {
-                    return other.id == id &&
-                           (other.is_visible || other.motion_status != MotionStatus::Dynamic);
-                });
-            if (!in_use && couldHaveDrivenTo(last_s, last_vs, stamp - last_stamp, track.s()) &&
-                std::find(candidates.begin(), candidates.end(), id) == candidates.end())
-            {
-                candidates.push_back(id);
-            }
-        };
-        // A lost opponent first coasts on prediction for ttl_dynamic frames, then goes dormant.
-        for (const Track &lost : tracks_)
-        {
-            if (!lost.is_visible && lost.physical_identity_eligible &&
-                lost.motion_status == MotionStatus::Dynamic)
-            {
-                consider(lost.id, lost.last_measured_s, lost.vs(), lost.last_measurement_stamp);
-            }
-        }
-        for (const auto &identity : dormant_physical_identities_)
-        {
-            if (identity.was_dynamic)
-            {
-                consider(
-                    identity.id, identity.last_s, identity.last_vs, identity.last_seen_stamp);
-            }
-        }
+        const std::vector<int> candidates = lostOpponentIds(track, stamp);
         // More than one possible opponent: a new ID is safer than a wrong one.
         if (candidates.size() == 1U)
         {
@@ -957,9 +964,14 @@ void ObstacleTracker::updateTranslationEvidence(
     {
         t.translation_corroborated_since = stamp;
     }
+    const double persistence =
+        t.opponent_reacquire_candidate && t.motion_status == MotionStatus::Unknown
+            ? std::min(p_.opponent_reacquire_persistence_sec,
+                       p_.dynamic_translation_persistence_sec)
+            : p_.dynamic_translation_persistence_sec;
     t.translation_evidence_persistent =
         corroborated && std::isfinite(t.translation_corroborated_since) &&
-        (stamp - t.translation_corroborated_since) >= p_.dynamic_translation_persistence_sec;
+        (stamp - t.translation_corroborated_since) >= persistence;
 
     MeasuredAabbSample sample;
     sample.stamp = stamp;
@@ -1624,6 +1636,8 @@ void ObstacleTracker::update(
             t.physical_identity_eligible = true;
         }
         captureStableIdentityAnchor(t, detections[di]);
+        t.opponent_reacquire_candidate =
+            t.opponent_reid_pending && !lostOpponentIds(t, stamp).empty();
         tracks_.push_back(std::move(t));
         ++last_stats_.spawned;
     }

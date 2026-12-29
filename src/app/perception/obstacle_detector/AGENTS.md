@@ -95,7 +95,9 @@ Keep the scan-driven pipeline ordered as follows:
     had one), it takes the ID of the one lost Dynamic object, coasting or dormant, that could have
     driven there within `opponent_reid_max_sec`. Reuse the ID only, never the old speed. Zero or
     several candidates mean a new ID. Do not add a lower distance bound (cars brake while hidden)
-    and do not relax the anchor check (a jittering box must not take an opponent's ID). A car passing
+    and do not relax the anchor check (a jittering box must not take an opponent's ID). A new track
+    that such a lost object could have driven to is confirmed after
+    `opponent_reacquire_persistence_sec`; keep that shortcut limited to `Unknown` tracks. A car passing
     a box can inherit the box's ID at spawn (or the reverse); `separateSharedIds()` gives one of
     them a new ID as soon as one is `Dynamic` and the other `Static`. Once a track is `Dynamic`,
     predict `vs` with `process_var_vs_dynamic`; raising `process_var_vs` itself also changes the
@@ -348,7 +350,11 @@ published Frenet bounds instead of reprojecting the Cartesian metadata.
 - `test/synthetic_opponent_test.py` — synthetic layer-classification and merge harness.
 - `test/measure_opponent.py` — opponent detection rate, ID changes, and speed error in the simulator.
 - `test/sim/run_sim.py`, `test/sim/layouts.yaml` — headless closed-loop simulator runs over box
-  layouts, opponent speeds, and injected outliers, scored against ground truth.
+  layouts, opponent speeds, and injected outliers, scored against ground truth. `--outlier real` adds
+  localization error and scan-sweep distortion. The script must start the reference-map server and
+  fail when the detector logs no map: without it the wall filter is silently off.
+  Compare detector settings with `--record` once and `--replay` per setting: identical runs differ
+  by up to 9 %p. Do not build or run anything heavy meanwhile; the detector drops scans.
 - `test/test_aabb_frenet_projector.cpp` — independent AABB extent and curved-track projection
   tests.
 - `test/test_frenet_marker_builder.cpp` — Frenet-to-map interpolation and final-envelope marker
