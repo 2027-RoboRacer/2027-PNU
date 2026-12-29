@@ -141,6 +141,12 @@ map AABB의 Euclidean edge gap이 `physical_id_reassociation_gap_map` 이내이�
 
 상대차로 확인되기 전 `/static_obs`에 잠깐 실린 새 번호는 이때 옛 ID로 바뀐다.
 
+다시 나타난 상대차는 빨리 확인한다. 새 물체가 처음 보인 자리가 놓친 상대차가 갈 수 있었던 곳이면(2번과 같은 식),
+이동 확인을 `dynamic_translation_persistence_sec`(0.40초) 대신 `opponent_reacquire_persistence_sec`(0.15초)만
+유지해도 된다. 이동 거리 조건과 투표는 그대로이고, `STATIC`으로 판정된 적이 있으면 적용하지 않는다.
+같은 시뮬 주행 24개에서 상대차 검출률이 83.9%에서 88.1%로 올랐고 박스를 상대차로 착각한 스캔은 없었다.
+위치추정 방향이 2도씩 틀어지는 조건에서는 ID가 더 자주 바뀌었다(주행 4개에서 2번 → 5번).
+
 **한계**: 상대차가 2대 이상이면, 한 대가 가려진 사이 처음 나타난 다른 차가 그 ID를 받을 수 있다.
 오래 가려질수록 허용 거리가 한 바퀴에 가까워져 구분하기 어렵다.
 
@@ -495,7 +501,7 @@ record/replay 원인 분석용 출력일 뿐 planner 입력이 아니다. 일반
 | 측정 불확실성 | `meas_range_var_scale`, `meas_sparse_var_scale`, `meas_yaw_rate_var_scale`, `meas_reference_points`, `meas_variance_scale_max`, `meas_motion_timeout` | Detection별 adaptive Kalman `R` |
 | 추적 | `meas_var_s/d`, `process_var_vs/vd`, `process_var_vs_dynamic`, `assoc_gate`, `aggro_multi`, `assoc_use_mahalanobis`, `assoc_mahalanobis_gate` | Kalman 1차 association |
 | 물리 객체 ID 연속성 | `physical_id_reassociation_enable`, `physical_id_reassociation_gap_s/d/map`, `physical_id_memory_sec` | 안정 실측 anchor와 Frenet/map AABB 기반 track 폐기 뒤 ID 재식별 |
-| 상대차 ID 잇기 | `opponent_reid_max_sec`, `opponent_reid_max_speed_ratio`, `opponent_reid_min_speed_mps` | 가려졌다 나온 상대차에 이전 ID 부여. `opponent_reid_max_sec: 0`이면 끔 |
+| 상대차 ID 잇기 | `opponent_reid_max_sec`, `opponent_reid_max_speed_ratio`, `opponent_reid_min_speed_mps`, `opponent_reacquire_persistence_sec` | 가려졌다 나온 상대차에 이전 ID 부여, 이동 확인 단축. `opponent_reid_max_sec: 0`이면 끔 |
 | 수명 | `ttl_dynamic`, `ttl_static`, `static_lost_hold_sec`, `min_hits_confirm`, `confirmation_window`, `extent_shrink_alpha`, `envelope_stability_tolerance_m`, `envelope_stability_frames`, `static_publish_requires_visible` | 3-of-5 존재 확인, track/ID 유지, CONFIRMED STATIC 차폐 hold(초 단위), extent 완화와 연속 실측 기반 정적 레이어 gate |
 | 수명(반증) | `static_hold_freespace_refute_enable`, `static_hold_freespace_refute_frames`, `static_hold_freespace_refute_min_beams`, `static_hold_freespace_refute_margin_m`, `static_hold_freespace_refute_box_shrink_m` | 홀드 중인 envelope를 관통하는 빔이 연속 관측되면 즉시 회수(유령 5초 유지 방지) |
 | 수명(후방 사각) | `static_hold_rear_blind_retire_enable`, `static_hold_rear_blind_retire_frames`, `static_hold_rear_blind_retire_margin_deg` | 마지막 실측 AABB의 네 꼭짓점이 전부 스캐너 FOV 밖이면 즉시 회수. 반증이 원리적으로 닿지 못하는 영역(차 뒤)을 맡는다 |
@@ -630,7 +636,26 @@ export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=60
 cd src/app/perception/obstacle_detector/test/sim
 python3 run_sim.py --layout left --opponent 1.5            # 배치 하나, 상대차 1.5 m/s
 python3 run_sim.py --layout left --outlier ghost           # 가짜 물체를 끼워 넣기
-python3 run_sim.py --suite both --jobs 4 --out ~/sim_results  # static, opponent, both, outlier, all
+python3 run_sim.py --layout left --ego-speed 3.0 --outlier real  # 실차에 가깝게
+python3 run_sim.py --opponent 1.5 --ego-speed 3.0 --planner p3   # 앞차 추종
+python3 run_sim.py --suite both --jobs 4 --out ~/sim_results     # static, opponent, both, outlier, real, follow, all
+```
+
+- `--outlier pose`: 시뮬의 실제 위치 대신 위치추정 결과로 점을 변환한다.
+- `--outlier sweep`: 실차 라이다처럼 한 바퀴(18.75 ms)를 도는 동안 차가 움직인 만큼 점을 어긋나게 한다.
+- `--outlier real`: 둘 다 넣는다.
+- `--planner p3`: 상태 머신과 추종 제어까지 켠다. 기본 `lattice`는 CRUISE를 보내지 않는다.
+- 벽 지도 서버를 함께 켠다. 검출기가 벽 지도를 받지 못하면 결과 대신 오류를 낸다.
+- 스캔을 예상의 90%보다 적게 처리해도 오류를 낸다. 컴퓨터가 바쁘면 검출기가 스캔을 놓치므로, 측정 중에는
+  빌드나 다른 시뮬을 함께 돌리지 않는다.
+
+같은 설정도 주행할 때마다 상대차 검출률이 최대 9%p 달랐다. 검출기 설정을 비교할 때는 주행을 한 번 녹화하고
+같은 주행에 검출기만 다시 돌린다. 재생은 시뮬레이터와 주행을 켜지 않으며, 같은 설정이면 결과가 같다.
+
+```bash
+python3 run_sim.py --layout left --opponent 1.5 --record ~/sim_bags
+python3 run_sim.py --layout left --opponent 1.5 --replay ~/sim_bags
+python3 run_sim.py --layout left --opponent 1.5 --replay ~/sim_bags --set opponent_reacquire_persistence_sec:=0.40
 ```
 
 장애물 배치는 `test/sim/layouts.yaml`에 (s, d)로 적는다.
