@@ -120,7 +120,7 @@ struct TrackerParams
     // initialized with, and its position RMS spans centimetres no matter how fast the object
     // moves. Set this above translation_window_sec so the two-edge translation proof below is
     // fully populated by the time STATIC is decided.
-    double static_min_observation_sec{0.25};
+    double static_min_observation_sec{0.35};
     int dynamic_to_static_min_observations{20};
     int dynamic_to_static_vote_required{15};
     double dynamic_to_static_max_position_rms{0.08};
@@ -133,13 +133,13 @@ struct TrackerParams
     // provably translated only where both of its edges on an axis moved the same way, so growth or
     // shrink alone proves nothing. Without that corroboration the vote is Uncertain, never Dynamic.
     bool translation_corroboration_enable{true};
-    double translation_window_sec{0.20};
-    int translation_history_max_samples{64};
+    double translation_window_sec{0.30};
+    int translation_history_max_samples{128};
     double dynamic_min_translation_m{0.10};
     // How long the two-edge proof must stay above dynamic_min_translation_m before a dynamic vote
     // is allowed. Set above translation_window_sec so a single localization jump -- which proves
     // translation only until its pre-jump samples age out of the window -- cannot qualify.
-    double dynamic_translation_persistence_sec{0.30};
+    double dynamic_translation_persistence_sec{0.40};
     double dt_max{0.5};           // [s] clamp for prediction step
     // Per-scan AABB extents flap (square box vs real shape). Smooth their magnitude
     // fast-grow/slow-shrink: expand immediately, relax over ~1/alpha matched frames.

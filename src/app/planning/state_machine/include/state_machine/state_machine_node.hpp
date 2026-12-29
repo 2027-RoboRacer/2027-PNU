@@ -61,12 +61,6 @@ private:
     uint8_t eval_state,
     bool local_available,
     const f110_msgs::msg::OTWpntArray::SharedPtr & local_wpnts);
-  // The only non-marker AVOID escape: the avoid path currently being published is a full-stop
-  // profile (every waypoint vx_mps == 0 and ax_mps2 == 0), i.e. the planner commands a hold in
-  // place rather than an avoidance. Fires immediately — no timeout, no debounce. Unlike the
-  // handoff gate this makes no claim about obstacles. NOTE: a planner that goes fully silent no
-  // longer releases AVOID (the old avoid_path_liveness_timeout_sec escape was removed 2026-08-26).
-  bool avoid_path_is_full_stop() const;
 
   void on_frenet_odom(const nav_msgs::msg::Odometry::SharedPtr msg);
   void on_global_waypoints(const f110_msgs::msg::WpntArray::SharedPtr msg);

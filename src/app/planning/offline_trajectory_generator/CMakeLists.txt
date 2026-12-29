@@ -16,7 +16,7 @@ find_package(yaml-cpp REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(nlohmann_json REQUIRED)
 
-add_library(trajectory_core STATIC src/trajectory_core.cpp)
+add_library(trajectory_core STATIC src/trajectory_core.cpp src/feasible_raceline.cpp)
 target_include_directories(trajectory_core PUBLIC
   src
   third_party/LBFGSpp/include

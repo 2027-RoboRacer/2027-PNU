@@ -67,6 +67,8 @@ OVERRIDABLE = {
     'scan_stamp_convention': _as_str,
     'tilt_compensation_enable': _as_bool,
     'roll_gradient_rad_per_mps2': _as_float,
+    'use_adaptive_threshold': _as_bool,
+    'fixed_threshold': _as_float,
 }
 
 
@@ -179,5 +181,12 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'roll_gradient_rad_per_mps2', default_value=KEEP_YAML,
             description='roll = 이 값 * a_lat [rad/(m/s^2)]. 이 차 실측 상한은 0.0163. ' + keep),
+        DeclareLaunchArgument(
+            'use_adaptive_threshold', default_value=KEEP_YAML,
+            description='false 면 대응 거리를 fixed_threshold 로 고정한다. ' + keep),
+        DeclareLaunchArgument(
+            'fixed_threshold', default_value=KEEP_YAML,
+            description='고정 대응 거리 [m]. 작을수록 맵에 없는 장애물이 정합에서 빠진다. '
+                        + keep),
         OpaqueFunction(function=_localization_node),
     ])

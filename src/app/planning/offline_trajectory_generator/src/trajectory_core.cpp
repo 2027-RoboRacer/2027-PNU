@@ -1,5 +1,7 @@
 #include "trajectory_core.hpp"
 
+#include "feasible_raceline.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -1344,8 +1346,13 @@ void validate_args(Args& args) {
     fail("width-mode must be one of: distance, raycast, hybrid.");
   }
   if (args.optimizer != "mincurv" && args.optimizer != "centerline" &&
-      args.optimizer != "d_ratio") {
-    fail("optimizer must be one of: mincurv, centerline, d_ratio.");
+      args.optimizer != "d_ratio" && args.optimizer != "feasible") {
+    fail("optimizer must be one of: mincurv, centerline, d_ratio, feasible.");
+  }
+  if (args.wheelbase <= 0.0) fail("wheelbase must be positive.");
+  if (args.max_steer_rate <= 0.0) fail("max-steer-rate must be positive.");
+  for (const double steer : {args.max_steer_left, args.max_steer_right}) {
+    if (steer <= 0.0 || steer >= M_PI / 2) fail("max-steer must be within (0, pi/2) rad.");
   }
 }
 
@@ -1383,6 +1390,100 @@ std::vector<cv::Point2d> resample_closed(std::vector<cv::Point2d> points_xy, dou
   return out;
 }
 
+namespace {
+
+// Curvature limit per turning side {left, right}: steering geometry capped by max_curvature.
+std::pair<double, double> steering_curvature_limits(const Args& args) {
+  double left = std::tan(args.max_steer_left) / args.wheelbase;
+  double right = std::tan(args.max_steer_right) / args.wheelbase;
+  if (args.max_curvature > 0.0) {
+    left = std::min(left, args.max_curvature);
+    right = std::min(right, args.max_curvature);
+  }
+  return {left, right};
+}
+
+// Wall clearance [m] with bilinear interpolation, so it is usable in an optimizer.
+double interpolated_clearance(const cv::Mat& distance_map_px, const cv::Point2d& point_xy,
+                              const MapInfo& info, bool flip_y) {
+  const cv::Point2d pixel = world_to_pixel_one(point_xy, info, flip_y);
+  const double x = std::clamp(pixel.x, 0.0, info.width - 1.001);
+  const double y = std::clamp(pixel.y, 0.0, info.height - 1.001);
+  const int col = static_cast<int>(x), row = static_cast<int>(y);
+  const double fx = x - col, fy = y - row;
+  const auto at = [&](int r, int c) {
+    return static_cast<double>(distance_map_px.at<float>(r, c));
+  };
+  return info.resolution * ((1 - fy) * ((1 - fx) * at(row, col) + fx * at(row, col + 1)) +
+                            fy * ((1 - fx) * at(row + 1, col) + fx * at(row + 1, col + 1)));
+}
+
+// Fastest raceline that respects the steering limit and the wall clearance. A larger length
+// weight gives a shorter but tighter line; which one is faster depends on the speed table, so
+// each candidate is timed with the real speed profile and the best one wins.
+std::pair<std::vector<cv::Point2d>, double> feasible_raceline(
+    const std::vector<cv::Point2d>& center_xy, const cv::Mat& free_mask, const MapInfo& info,
+    bool flip_y, const Args& args) {
+  const cv::Mat dist = distance_transform_of(free_mask);
+  const auto clearance_at = [&](const cv::Point2d& p) {
+    return interpolated_clearance(dist, p, info, flip_y);
+  };
+  FeasibleRacelineParams params;
+  std::tie(params.kappa_left, params.kappa_right) = steering_curvature_limits(args);
+  // Stay inside the reported limits despite the solver tolerance and rounding on export.
+  params.kappa_left -= 0.005;
+  params.kappa_right -= 0.005;
+  // kappa = tan(steer) / wheelbase, so steer_rate / (wheelbase * speed) is a lower, i.e.
+  // conservative, bound on the reachable d(kappa)/ds; max_speed makes it valid everywhere.
+  params.max_kappa_rate = args.max_steer_rate / (args.wheelbase * args.max_speed);
+  params.min_clearance = args.safety_width * 0.5 + args.boundary_margin;
+
+  // Corners far beyond the steering limit make the solver fold the path, so start from a rounded
+  // centerline: the strongest smoothing that still keeps the wall clearance.
+  const std::vector<cv::Point2d> center = resample_closed(center_xy, args.waypoint_step);
+  std::vector<cv::Point2d> initial = center;
+  for (const double sigma_m : {1.0, 0.8, 0.6, 0.4, 0.2}) {
+    const std::vector<cv::Point2d> rounded = resample_closed(
+        gaussian_wrap_points(center, sigma_m / args.waypoint_step), args.waypoint_step);
+    if (std::all_of(rounded.begin(), rounded.end(), [&](const cv::Point2d& p) {
+          return clearance_at(p) >= params.min_clearance;
+        })) {
+      initial = rounded;
+      break;
+    }
+  }
+
+  std::vector<cv::Point2d> best;
+  double best_time = std::numeric_limits<double>::infinity(), best_weight = 0.0;
+  for (const double weight : {0.01, 0.03, 0.1, 0.3, 1.0, 3.0}) {
+    params.length_weight = weight;
+    FeasibleRacelineResult candidate = optimize_feasible_raceline(initial, clearance_at, params);
+    // The optimized line is shorter than the centerline, so its points are closer together.
+    // Restore waypoint_step and solve again from there.
+    candidate = optimize_feasible_raceline(resample_closed(candidate.points_xy, args.waypoint_step),
+                                           clearance_at, params);
+    const double time = velocity_profile(candidate.points_xy,
+                                         headings_and_curvature(candidate.points_xy).kappa,
+                                         args.max_speed, args.min_speed, args.velocity_limits)
+                            .lap_time;
+    std::printf("[INFO] feasible: length weight %.2f -> length %.2f m, lap time %.3f s%s\n", weight,
+                cumulative_s(candidate.points_xy).second, time,
+                candidate.feasible ? "" : " (INFEASIBLE)");
+    if (candidate.feasible && time < best_time) {
+      best = candidate.points_xy;
+      best_time = time;
+      best_weight = weight;
+    }
+  }
+  if (best.empty()) {
+    fail("no raceline satisfies the steering limits and the wall clearance; raise max-curvature "
+         "or reduce safety-width/boundary-margin.");
+  }
+  return {best, best_weight};
+}
+
+}  // namespace
+
 GenerationResult generate_trajectory(Args& args) {
   validate_args(args);
   auto [map_info, image] = load_map_image(args.map_yaml);
@@ -1412,29 +1513,35 @@ GenerationResult generate_trajectory(Args& args) {
   center_xy = filter_and_resample_closed(center_xy, args.optimizer_step, args);
   if (args.reverse) std::reverse(center_xy.begin(), center_xy.end());
 
-  auto [center_right, center_left] = track_widths(center_xy, free_mask, map_info, flip_y,
-                                                  args.max_width_distance, args.width_mode);
-  std::vector<cv::Point2d> optimized_xy =
-      optimize_raceline(center_xy, center_right, center_left, args);
-  optimized_xy = filter_and_resample_closed(optimized_xy, args.optimizer_step, args);
-  std::vector<cv::Point2d> global_xy =
-      filter_and_resample_closed(optimized_xy, args.waypoint_step, args);
-  if (args.raceline_smooth_sigma > 0.0 && global_xy.size() >= 5) {
-    // Remove the piecewise-linear vertex kinks left by the coarse optimizer
-    // grid (they read as phantom steering-limit violations at fine spacing).
-    global_xy = gaussian_wrap_points(global_xy, args.raceline_smooth_sigma);
-  }
-  bool straightened = false;
-  const std::vector<cv::Point2d> straightened_xy =
-      straighten_straight_segments(global_xy, free_mask, map_info, flip_y, args, straightened);
-  if (straightened) global_xy = resample_closed(straightened_xy, args.waypoint_step);
-  if (args.max_curvature > 0.0) {
-    global_xy = limit_curvature_spikes(global_xy, args.max_curvature);
+  GenerationResult result;
+  std::vector<cv::Point2d> global_xy;
+  if (args.optimizer == "feasible") {
+    // No post-processing: smoothing or straightening would break the constraints.
+    std::tie(global_xy, result.feasible_length_weight) =
+        feasible_raceline(center_xy, free_mask, map_info, flip_y, args);
+  } else {
+    auto [center_right, center_left] = track_widths(center_xy, free_mask, map_info, flip_y,
+                                                    args.max_width_distance, args.width_mode);
+    std::vector<cv::Point2d> optimized_xy =
+        optimize_raceline(center_xy, center_right, center_left, args);
+    optimized_xy = filter_and_resample_closed(optimized_xy, args.optimizer_step, args);
+    global_xy = filter_and_resample_closed(optimized_xy, args.waypoint_step, args);
+    if (args.raceline_smooth_sigma > 0.0 && global_xy.size() >= 5) {
+      // Remove the piecewise-linear vertex kinks left by the coarse optimizer
+      // grid (they read as phantom steering-limit violations at fine spacing).
+      global_xy = gaussian_wrap_points(global_xy, args.raceline_smooth_sigma);
+    }
+    bool straightened = false;
+    const std::vector<cv::Point2d> straightened_xy =
+        straighten_straight_segments(global_xy, free_mask, map_info, flip_y, args, straightened);
+    if (straightened) global_xy = resample_closed(straightened_xy, args.waypoint_step);
+    if (args.max_curvature > 0.0) {
+      global_xy = limit_curvature_spikes(global_xy, args.max_curvature);
+    }
   }
 
   const std::vector<cv::Point2d> center_output_xy =
       filter_and_resample_closed(center_xy, args.waypoint_step, args);
-  GenerationResult result;
   result.map_info = map_info;
   result.image = image;
   result.free_mask = free_mask;
@@ -1472,9 +1579,13 @@ GenerationResult generate_trajectory(Args& args) {
     result.max_abs_kappa = std::max(result.max_abs_kappa, std::abs(kappa));
   }
   if (args.max_curvature > 0.0) {
+    double limit_left = args.max_curvature, limit_right = args.max_curvature;
+    if (args.optimizer == "feasible") {
+      std::tie(limit_left, limit_right) = steering_curvature_limits(args);
+    }
     result.kappa_violations = static_cast<int>(std::count_if(
         result.global_traj.kappa_radpm.begin(), result.global_traj.kappa_radpm.end(),
-        [&](double kappa) { return std::abs(kappa) > args.max_curvature; }));
+        [&](double kappa) { return kappa > limit_left || -kappa > limit_right; }));
     if (result.kappa_violations) {
       std::fprintf(stderr,
                    "[WARN] %d/%zu waypoints exceed the steering limit --max-curvature %.2f rad/m "
@@ -1551,6 +1662,7 @@ void write_outputs(const fs::path& output_dir, const GenerationResult& result, c
       {"off_map_wpnts", result.off_map_wpnts},
       {"kappa_violations", result.kappa_violations},
       {"max_abs_kappa", result.max_abs_kappa},
+      {"feasible_length_weight", result.feasible_length_weight},
       {"args",
        {
            {"map_yaml", args.map_yaml.string()},
@@ -1565,6 +1677,10 @@ void write_outputs(const fs::path& output_dir, const GenerationResult& result, c
            {"min_speed", args.min_speed},
            {"velocity_limits_csv", args.velocity_limits_csv.string()},
            {"max_curvature", args.max_curvature},
+           {"wheelbase", args.wheelbase},
+           {"max_steer_left", args.max_steer_left},
+           {"max_steer_right", args.max_steer_right},
+           {"max_steer_rate", args.max_steer_rate},
            {"smooth_sigma", args.smooth_sigma},
            {"raceline_smooth_sigma", args.raceline_smooth_sigma},
            {"median_kernel", args.median_kernel},

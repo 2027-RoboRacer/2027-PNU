@@ -80,6 +80,9 @@ ros2 run tf2_tools view_frames
 ros2 run tf2_ros tf2_echo base_link laser
 ```
 
+신규 샤시의 실측값은 x=0.295, y=0.000 m입니다. 다르면 센서 bringup의 TF를 고칩니다
+([차량 제원](../vehicle/miru_2027.md)).
+
 ### 2.2 로컬 PC에서 SLAM 실행
 
 ```zsh
@@ -161,7 +164,7 @@ ros2 run tf2_tools view_frames
 cd ~/2026_IFAC
 source /opt/ros/humble/setup.zsh
 source install/setup.zsh
-ros2 launch kinematic_localization kinematic_localization.launch.py map_name:=map
+ros2 launch particle_filter_cpp mcl.launch.py map_name:=map
 ```
 
 ### 터미널 3 — Global planning

@@ -128,6 +128,17 @@ resources/raceline/<map_yaml_file_name>/
   smoothing the lateral offsets, followed by a clip back to the raw usable corridor so the
   line never overshoots toward a wall. With smoothing on, the final per-point ratio no longer
   exactly matches the target ratio.
+- `--optimizer feasible`: Finds the fastest line the car can actually steer. Left/right steering angle,
+  steering rate and wall clearance (`safety-width/2 + boundary-margin`) are constraints, not penalties.
+  Several length weights are tried and the one with the shortest profiled lap time wins. Fails without
+  writing files when no line satisfies the constraints.
+  **`--boundary-margin` must include the controller's tracking error**: in simulation on
+  `kinematic_localization/map` (`safety-width` 0.35, `max-speed` 4.0) `0.03`–`0.30` crashed and `0.40`
+  or more completed every lap. Start from `0.50`.
+- `--wheelbase`, `--max-steer-left`, `--max-steer-right`: Steering limits for `feasible` (defaults
+  `0.33` m, `0.410` rad, `0.361` rad). The curvature limit per side is the smaller of
+  `tan(steer)/wheelbase` and `--max-curvature`.
+- `--max-steer-rate`: Steering rate limit [rad/s] for `feasible` (default `7.0`), applied at `--max-speed`.
 - `--max-optimizer-iter`: The maximum number of iterations for the minimum-curvature optimization (L-BFGS-B). The default is `200`. With `optimizer-step` in a sensible range the optimizer normally converges within this limit. It only reaches the limit on hard maps or large variable counts, and even then the best raceline found so far is used directly, so no warning is printed. If the warning shows up often, raising `optimizer-step` is the proper fix.
 - `--no-straighten-straights`: Turns off the post-processing that corrects straight candidate sections into straight lines.
 - `--straight-kappa-threshold`: Absolute curvature smaller than this value is regarded as a straight candidate. The default is `0.2` rad/m.

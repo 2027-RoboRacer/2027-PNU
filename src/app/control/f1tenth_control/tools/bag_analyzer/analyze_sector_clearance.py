@@ -38,8 +38,8 @@ from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.utilities import get_message
 
 # ── 차량 상수 (control_map_node / CLAUDE.md와 동일 기준) ──────────────────────
-CAR_HALF_WIDTH = 0.155        # 차체 폭 0.31 m의 절반
-LASER_DX = 0.27               # base_link → laser (tf_static 실측, 회전 없음)
+CAR_HALF_WIDTH = 0.153        # 차체 폭 0.306 m의 절반
+LASER_DX = 0.295              # base_link → laser (2026-12-28 실측, 회전 없음으로 가정)
 DEG2RAD = math.pi / 180.0     # VESC IMU는 deg/s로 발행(sensor_msgs 규약 위반)
 
 # 이 s 창 안의 빔만 "지금 차 옆의 벽"으로 본다. 0.3 m면 차체 길이(0.58)의 절반 수준이라
@@ -361,7 +361,7 @@ def main() -> int:
               f"{(clr.min() if clr.size else float('nan')):5.3f}  "
               f"{gap:+10.3f}")
 
-    print("\n※ 벽여유 = 차체 옆면 ~ 벽 [m] (차체 반폭 0.155 제외 후). p5를 판정에, min은 참고로 쓴다"
+    print("\n※ 벽여유 = 차체 옆면 ~ 벽 [m] (차체 반폭 0.153 제외 후). p5를 판정에, min은 참고로 쓴다"
           " — min은 단일 샘플이라 이상 빔 하나에 흔들린다.")
     print("※ 주장−실측폭 = 플래너 `d_left+d_right`가 라이다 실측 폭보다 이만큼 낙관적(+) [m]")
 

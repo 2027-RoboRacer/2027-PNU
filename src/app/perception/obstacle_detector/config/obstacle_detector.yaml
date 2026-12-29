@@ -137,8 +137,8 @@ obstacle_detector:
     interference_time_horizon_sec: 1.0         # 등속 상대속도 예측 시간 [s]
     interference_min_closing_speed_mps: 0.2    # 이보다 작은 접근 속도는 예측에서 제외
     interference_lateral_margin_m: 0.10        # ego 차폭 밖 추가 횡 안전 여유 [m]
-    interference_ego_half_width_m: 0.16        # ego 차체 반폭 [m]
-    interference_ego_front_offset_m: 0.25      # ego 기준점부터 전면까지 거리 [m]
+    interference_ego_half_width_m: 0.153       # ego 차체 반폭 [m]
+    interference_ego_front_offset_m: 0.455     # ego 기준점부터 전면까지 거리 [m]
     # Deterministic record/replay audit companion stream. It only exposes the already-computed
     # per-scan detections/tracker state and is disabled in production.
     replay_diagnostics_enable: false
@@ -280,11 +280,11 @@ obstacle_detector:
       # 44 ms 만에 STATIC으로 확정돼 /confirmed_static_obs로 나갔습니다 (2026-08-20 2-agent 실측).
       #
       # 그래서 STATIC 진입에 시간 조건을 겁니다. 현재 motion status를 이 시간만큼 유지해야
-      # 하며, translation_window_sec(0.20)보다 커야 아래 two-edge 병진 증거가 창을 다 채운 뒤에
+      # 하며, translation_window_sec(0.30)보다 커야 아래 two-edge 병진 증거가 창을 다 채운 뒤에
       # 판정됩니다. 추가로 그 증거가 "병진하지 않았다"(< dynamic_min_translation_m)고 말해야
       # STATIC이 됩니다 — DYNAMIC 진입에 쓰는 증거를 반대 방향으로 읽는 것입니다.
       # 정적 장애물은 이 시간 동안 provisional로 /static_obs에 계속 실리므로 안전 측입니다.
-      static_min_observation_sec: 0.25
+      static_min_observation_sec: 0.35
 
       # 한 번 DYNAMIC이 된 track은 잠깐 멈춰도 곧바로 STATIC으로 돌아가지 않습니다.
       dynamic_to_static_min_observations: 20
@@ -313,8 +313,13 @@ obstacle_detector:
       # 추정량이라 cm급 edge 잡음에서 실제 속도를 25~50% 낮게 읽었고(저속일수록·스캔이
       # 빠를수록 악화), 재앵커링이 없는 순수 적분기라 pose 지터에 random walk로 표류했습니다.
       translation_corroboration_enable: true
-      translation_window_sec: 0.20        # 증명 구간 [s]. 스캔 주기에 따라 샘플 수가 정해짐
-      translation_history_max_samples: 64 # window 내 보관 AABB 최대 개수 (메모리 상한)
+      # 2026-12-28: 창 0.20 -> 0.30 s. 문턱 0.18 m는 그대로이고 요구 속도만 0.9 -> 0.6 m/s로 낮아집니다.
+      # 0.20 s 창에서는 스캔 간격 때문에 실제 비교 구간이 창보다 짧아 1.0 m/s 상대차도 경계에
+      # 걸렸고, STATIC으로 확정되기도 했습니다. 아래 두 시간은 항상 이 창보다 커야 합니다:
+      #   static_min_observation_sec, dynamic_translation_persistence_sec
+      # 아래 박스의 0.9 m/s와 초과율은 0.20 s 창 기준 기록입니다. 0.30 s 창은 실차 bag으로 재확인이 필요합니다.
+      translation_window_sec: 0.30        # 증명 구간 [s]. 스캔 주기에 따라 샘플 수가 정해짐
+      translation_history_max_samples: 128 # window 내 보관 AABB 최대 개수 (250 Hz x 0.3 s = 75)
       # 0.18 m / 0.2 s = 0.9 m/s. 0.30이던 시절(2026-08-20 이전, 08-22 포팅으로 잠시
       # 되돌아왔던 값)은 1.5 m/s를 요구해 코너 감속 중이거나 저속인 상대차가 원리적으로
       # DYNAMIC이 될 수 없었고, 그러면 /opp_obs가 비어 CRUISE 자체가 성립하지 않습니다.
@@ -342,15 +347,15 @@ obstacle_detector:
       # ║   run_0823_003748 n=1916  p99 0.133  최대 0.181  → 0.18 초과 0.05%      ║
       # ║   run_0822_073013 n=3678  p99 0.101  최대 0.458  → 0.18 초과 0.35%      ║
       # ║ 0.30 에서는 각각 0.00 / 0.00 / 0.14%. 0.18 의 오분류율은 최악 0.35% 이고  ║
-      # ║ 그마저 dynamic_translation_persistence_sec(0.30) 이 한 번 더 거른다.     ║
+      # ║ 그마저 dynamic_translation_persistence_sec(당시 0.30) 이 한 번 더 거른다.     ║
       # ║                                                                        ║
       # ║ ⚠️ 이 값은 CRUISE 활성화 3요소 중 하나다. 나머지 둘은 state_machine 의     ║
       # ║ allow_cruise_transition 과 f1tenth_control 런치의 cruise_enable 이며,    ║
       # ║ 셋은 항상 같이 켜고 같이 끈다(f1tenth_control test_cruise_contract.py).  ║
       # ╚════════════════════════════════════════════════════════════════════════╝
       dynamic_min_translation_m: 0.18     # window 내 증명된 병진이 이 값 미만이면 vote 보류
-      # translation_window_sec(0.20)보다 커야 1회성 점프를 걸러냅니다. 0이면 비활성.
-      dynamic_translation_persistence_sec: 0.30
+      # translation_window_sec(0.30)보다 커야 1회성 점프를 걸러냅니다. 0이면 비활성.
+      dynamic_translation_persistence_sec: 0.40
 
       # 급제동·런치킥 순간에는 위치추정 자체가 흔들려 모든 track이 map frame에서 병진한
       # 것처럼 보입니다(2026-08-12 21:11 run: 정지/재출발 시각마다 STATIC track이 DYNAMIC

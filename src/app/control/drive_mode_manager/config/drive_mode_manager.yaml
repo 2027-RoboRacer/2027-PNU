@@ -1,0 +1,19 @@
+drive_mode_manager:
+  ros__parameters:
+    # 🔴 버튼 번호는 조이스틱 모드에 따라 다르다. `ros2 topic echo /joy`로 반드시 확인할 것.
+    #   F710 X 모드: A=0, B=1, X=2   /   D 모드: X=0, A=1, B=2
+    button_autonomous: 0   # A
+    button_estop: 1        # B
+    button_manual: 2       # X
+
+    joy_topic: /joy
+    teleop_topic: /teleop
+    autonomous_topic: /drive
+    output_topic: /drive_gated            # config/mux.yaml 의 유일한 입력
+    brake_topic: /commands/motor/brake
+    drive_mode_topic: /drive_mode
+
+    publish_rate_hz: 50.0
+    joy_timeout_sec: 0.5       # 이 시간 넘게 /joy 가 없으면 estop 으로 래치
+    command_timeout_sec: 0.2   # 선택된 명령이 이 시간 넘게 없으면 속도 0
+    estop_brake_current: 8.0   # [A] estop 중 계속 거는 제동 전류
