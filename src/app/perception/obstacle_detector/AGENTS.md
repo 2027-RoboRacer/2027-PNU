@@ -89,7 +89,13 @@ Keep the scan-driven pipeline ordered as follows:
     later viewpoint drift and false Dynamic evidence must not move it. Tracks that never become
     Static fall back to their last associated measurement, never a prediction-only Kalman
     position. Re-identify dormant IDs when either the Frenet envelopes or measured map-frame AABBs
-    form the same configured spatial cluster. Clear this identity memory on CLCS rebuild. In parallel,
+    form the same configured spatial cluster. Clear this identity memory on CLCS rebuild.
+    A moving opponent leaves that cluster while hidden, so `reidentifyOpponents()` handles it
+    separately: once a newly numbered track is `Dynamic` (and has left its `Static` anchor, if it
+    had one), it takes the ID of the one lost Dynamic object, coasting or dormant, that could have
+    driven there within `opponent_reid_max_sec`. Reuse the ID only, never the old speed. Zero or
+    several candidates mean a new ID. Do not add a lower distance bound (cars brake while hidden)
+    and do not relax the anchor check (a jittering box must not take an opponent's ID). In parallel,
     maintain a classification-only map-frame CV Kalman state `[x, vx, y, vy]` from associated
     AABB centres.
 11. Keep existence and motion state machines separate. Existence uses
@@ -97,7 +103,8 @@ Keep the scan-driven pipeline ordered as follows:
     `Raw/Tentative` never publish. Only `Confirmed` tracks collect map-velocity chi-square
     evidence and transition among `Unknown`, `Static`, and `Dynamic`. Motion status only selects
     the output layer; the same public physical-object ID must be used on `/static_obs`,
-    `/confirmed_static_obs`, and `/opp_obs`.
+    `/confirmed_static_obs`, and `/opp_obs`. The one exception is the single switch from the new
+    number to the lost opponent's ID described in step 10.
 12. Compute `Tv=vᵀPv⁻¹v` from the map KF velocity and covariance through a regularized Eigen LDLT
     solve. Never form an inverse. Vote only on associated measurements; prediction-only frames add
     neither motion evidence nor map-position history. Require map-position RMS persistence for

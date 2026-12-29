@@ -125,6 +125,25 @@ map AABB의 Euclidean edge gap이 `physical_id_reassociation_gap_map` 이내이�
 아니므로 ID 기억을 유지한다. 기준 형상이 실제로 달라져 CLCS가 재생성될 때만 좌표계가
 바뀌므로 ID 기억도 함께 비운다.
 
+#### 가려졌던 상대차의 ID 잇기
+
+위 방식은 마지막 위치 근처에 다시 나타나는 물체에만 맞는다. 상대차는 가려진 동안에도 달리므로
+따로 처리한다(`reidentifyOpponents()`).
+
+1. 새 번호를 받은 track이 `DYNAMIC`으로 확인되면 한 번만 검사한다. 그 전에 `STATIC`이었다면
+   그 자리에서 `physical_id_reassociation_gap_s`(0.4 m) 넘게 벗어날 때까지 기다린다. 느린 차는
+   처음에 `STATIC`으로 보일 수 있고, 제자리에서 흔들리는 박스는 상대차 ID를 받으면 안 되기 때문이다.
+2. 놓친 상대차(예측만 하는 track과 폐기된 track 모두)가 그동안 갈 수 있었던 거리인지 본다.
+   `거리 ≤ opponent_reid_max_speed_ratio × max(마지막 속도, opponent_reid_min_speed_mps) × 시간 + 0.4 m`.
+   결승선을 넘은 경우도 계산한다.
+3. 후보가 정확히 1대면 그 ID를 이어받고, 예측만 하던 옛 track은 지운다. 속도는 새로 추정한 값을 쓴다.
+4. 후보가 없거나 2대 이상이거나 `opponent_reid_max_sec`(15초)를 넘었으면 새 ID를 유지한다.
+
+상대차로 확인되기 전 `/static_obs`에 잠깐 실린 새 번호는 이때 옛 ID로 바뀐다.
+
+**한계**: 상대차가 2대 이상이면, 한 대가 가려진 사이 처음 나타난 다른 차가 그 ID를 받을 수 있다.
+오래 가려질수록 허용 거리가 한 바퀴에 가까워져 구분하기 어렵다.
+
 motion 상태는 출력 레이어를 선택할 뿐 ID를 만들지 않는다. 따라서 같은 객체가 `UNKNOWN` 또는
 `STATIC`일 때 `/static_obs`에 실린 ID와, `STATIC` 확정 뒤 `/confirmed_static_obs`에 실린 ID,
 `DYNAMIC` 전환 뒤 `/opp_obs`에 실린 ID는 모두 같다.
@@ -458,6 +477,7 @@ record/replay 원인 분석용 출력일 뿐 planner 입력이 아니다. 일반
 | 측정 불확실성 | `meas_range_var_scale`, `meas_sparse_var_scale`, `meas_yaw_rate_var_scale`, `meas_reference_points`, `meas_variance_scale_max`, `meas_motion_timeout` | Detection별 adaptive Kalman `R` |
 | 추적 | `meas_var_s/d`, `process_var_vs/vd`, `assoc_gate`, `aggro_multi`, `assoc_use_mahalanobis`, `assoc_mahalanobis_gate` | Kalman 1차 association |
 | 물리 객체 ID 연속성 | `physical_id_reassociation_enable`, `physical_id_reassociation_gap_s/d/map`, `physical_id_memory_sec` | 안정 실측 anchor와 Frenet/map AABB 기반 track 폐기 뒤 ID 재식별 |
+| 상대차 ID 잇기 | `opponent_reid_max_sec`, `opponent_reid_max_speed_ratio`, `opponent_reid_min_speed_mps` | 가려졌다 나온 상대차에 이전 ID 부여. `opponent_reid_max_sec: 0`이면 끔 |
 | 수명 | `ttl_dynamic`, `ttl_static`, `static_lost_hold_sec`, `min_hits_confirm`, `confirmation_window`, `extent_shrink_alpha`, `envelope_stability_tolerance_m`, `envelope_stability_frames`, `static_publish_requires_visible` | 3-of-5 존재 확인, track/ID 유지, CONFIRMED STATIC 차폐 hold(초 단위), extent 완화와 연속 실측 기반 정적 레이어 gate |
 | 수명(반증) | `static_hold_freespace_refute_enable`, `static_hold_freespace_refute_frames`, `static_hold_freespace_refute_min_beams`, `static_hold_freespace_refute_margin_m`, `static_hold_freespace_refute_box_shrink_m` | 홀드 중인 envelope를 관통하는 빔이 연속 관측되면 즉시 회수(유령 5초 유지 방지) |
 | 수명(후방 사각) | `static_hold_rear_blind_retire_enable`, `static_hold_rear_blind_retire_frames`, `static_hold_rear_blind_retire_margin_deg` | 마지막 실측 AABB의 네 꼭짓점이 전부 스캐너 FOV 밖이면 즉시 회수. 반증이 원리적으로 닿지 못하는 영역(차 뒤)을 맡는다 |
