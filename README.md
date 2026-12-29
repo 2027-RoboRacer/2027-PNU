@@ -84,7 +84,7 @@ cmake --build src/app/planning/offline_trajectory_generator/build
 
 ```bash
 src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
-  --map-yaml resources/maps/kinematic_localization/map.yaml \
+  --map-yaml resources/maps/maps/map.yaml \
   --output-dir resources/raceline/map \
   --waypoint-step 0.25 --raceline-smooth-sigma 3 \
   --velocity-limits-csv \
@@ -124,9 +124,58 @@ launch가 차를 출발선으로 옮긴 뒤 출발하므로 초기 위치를 따
 [시뮬레이션 가이드](bringup/sim/README.md), 실차 실행은 [실차 가이드](bringup/real/README.md)를
 참고한다.
 
+### 상대차와 함께 실행
+
+gym 브리지의 `sim.yaml`이 `num_agent: 2`이면 `with_opponent:=true`를 붙인다. 2대 모드의 브리지는
+에고와 상대차 둘 다 주행 명령을 받아야 물리 계산을 진행하므로, 상대차 명령이 없으면 에고도 움직이지
+않는다. bash에서는 `setup.zsh` 대신 `setup.bash`를 쓴다.
+
+```bash
+# 터미널 1 — 시뮬레이터
+cd ~/sim_ws
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 launch f1tenth_gym_ros gym_bridge_launch.py
+
+# 터미널 2 — 주행 스택
+cd ~/2027-PNU-main
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map with_opponent:=true
+```
+
+- 직접 만든 경로로 달리려면 `raceline_dir:=$PWD/resources/raceline`을 붙인다. launch는
+  `<raceline_dir>/<map_name>/global_waypoints.json`을 읽고, 기본 `raceline_dir`은
+  `resources/raceline/sim_fast`다.
+- 새 경로를 처음 달릴 때는 `max_speed:=4.0`처럼 속도 상한을 낮춰 시작한다.
+
+### 차가 멈춘 것처럼 보일 때
+
+상대차가 앞에 있으면 에고는 추월하지 않고 `CRUISE`(추종) 상태로 뒤따른다. 상대차의 기본
+`speed_scale`이 `0.3`(전역 경로 속도의 30%, 약 1~2 m/s)이라 에고도 그 속도까지 내려간다. 빠르게
+달리다 상대차에 붙으면 급제동해 잠깐 거의 정지한다. 고장이 아니라 정상 동작이다.
+
+| 확인할 토픽 | 정상일 때 |
+|---|---|
+| `/state` | 추종 중이면 `2`(CRUISE) |
+| `/cruise_speed_limit` | 추종 중 속도 상한 [m/s]. 상대차 속도와 비슷하다 |
+| `/pf/pose/odom`, `/drive` | 끊기지 않고 계속 나온다 |
+
+관련 값은 `lattice_planner.yaml`의 `cruise_distance_m`(전방 이 거리 안에 상대차가 있으면 추종,
+기본 `8.0`)과 cruise 제어기의 `trailing_gap`(유지할 간격, 기본 `3.0`)이다.
+
+상대차를 빠르게 하려면 `with_opponent:=true`를 빼고 상대차를 별도 터미널에서 띄운다.
+
+```bash
+ros2 launch new_map_con opponent_simulator.launch.py speed_scale:=0.8
+```
+
+상대차 없이 달리려면 `sim.yaml`의 `num_agent`를 `1`로 바꾸고 `f1tenth_gym_ros`를 다시 빌드한 뒤
+`with_opponent:=true` 없이 실행한다.
+
 ## 데이터 규칙
 
-- 위치추정 원본 맵: `resources/maps/kinematic_localization/`
+- 위치추정 원본 맵: `resources/maps/maps/`
 - `new_map_con` 원본 맵·CSV: `resources/maps/new_map_con/`
 - 생성된 전역 경로: `resources/raceline/<map_name>/`
 - `third_party/`: 여러 패키지가 사용하거나 외부 프로젝트에서 들여온 소스
