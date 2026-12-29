@@ -1731,6 +1731,38 @@ f110_msgs::msg::WpntArray RacelineSplinePlanner::buildEmergencyStopPath(
   return path;
 }
 
+bool RacelineSplinePlanner::bodyHitsObstacle(
+  const f110_msgs::msg::Wpnt & waypoint, double forward_s,
+  const ExpandedObstacle & obstacle, double clearance, double horizon_m) const
+{
+  if (forward_s >= obstacle.start && forward_s <= obstacle.end &&
+    waypoint.d_m > obstacle.raw_d_right - clearance + 1.0e-6 &&
+    waypoint.d_m < obstacle.raw_d_left + clearance - 1.0e-6)
+  {
+    return true;
+  }
+  // 장애물의 실제 앞/뒤 면(padding 제외)과 종방향으로 겹치는 차체 구간
+  // [from, to] (base_link 기준, 앞이 +).
+  const double padding = parameters_.obstacle_longitudinal_padding_m;
+  const double from = std::max(
+    -parameters_.vehicleRearM(), obstacle.start + padding - forward_s);
+  const double to = std::min(
+    {parameters_.vehicleFrontM(), obstacle.end - padding - forward_s, horizon_m - forward_s});
+  if (from > to) {
+    return false;
+  }
+  // 곧은 차체 축의 d: 경로 헤딩만큼 기울고, 글로벌 라인이 휘는 만큼 바깥으로 벗어난다.
+  const auto & reference = reference_.wpnts[nearestReferenceIndex(waypoint.s_m)];
+  const double slope = std::sin(normalizeAngle(waypoint.psi_rad - reference.psi_rad));
+  const auto axis_d = [&](double x) {
+      return waypoint.d_m + slope * x - 0.5 * reference.kappa_radpm * x * x;
+    };
+  const double middle = std::clamp(0.0, from, to);
+  const auto range = std::minmax({axis_d(from), axis_d(middle), axis_d(to)});
+  return range.second > obstacle.raw_d_right - parameters_.vehicle_half_width_m + 1.0e-6 &&
+         range.first < obstacle.raw_d_left + parameters_.vehicle_half_width_m - 1.0e-6;
+}
+
 double RacelineSplinePlanner::firstCollisionForward(
   const EgoFrenetState & ego, const f110_msgs::msg::WpntArray & path,
   const std::vector<ExpandedObstacle> & visible, int * obstacle_id) const
@@ -1756,10 +1788,7 @@ double RacelineSplinePlanner::firstCollisionForward(
     const double clearance = parameters_.obstacleSafetyClearance(
       waypoint.vx_mps, waypoint.kappa_radpm);
     for (const auto & obstacle : visible) {
-      if (forward_s >= obstacle.start && forward_s <= obstacle.end &&
-        waypoint.d_m > obstacle.raw_d_right - clearance + kEpsilon &&
-        waypoint.d_m < obstacle.raw_d_left + clearance - kEpsilon)
-      {
+      if (bodyHitsObstacle(waypoint, forward_s, obstacle, clearance)) {
         if (obstacle_id != nullptr) {
           *obstacle_id = obstacle.id;
         }
@@ -2979,9 +3008,9 @@ bool RacelineSplinePlanner::validateCandidate(
       const double obstacle_test_d_left = obstacle.raw_d_left + obstacle_clearance;
       if ((!maximum_collision_forward_m.has_value() ||
         forward_s <= maximum_collision_forward_m.value() + kEpsilon) &&
-        forward_s >= obstacle.start && forward_s <= obstacle.end &&
-        waypoint.d_m > obstacle_test_d_right + 1.0e-6 &&
-        waypoint.d_m < obstacle_test_d_left - 1.0e-6)
+        bodyHitsObstacle(
+          waypoint, forward_s, obstacle, obstacle_clearance,
+          maximum_collision_forward_m.value_or(std::numeric_limits<double>::infinity())))
       {
         return reject(
           PathValidationFailureKind::kObstacleCollision,

@@ -111,6 +111,11 @@ YAML/C++/하니스를 같이 맞추십시오. control의 `base_max_accel`/`prebr
   sweep, scan-noise guard, or another boundary/commitment/fallback margin. The operational 0.04 m
   wall value is measurement-pending, not validated final authority; update it only after the user
   measures map-boundary error and actual-versus-planned footprint deviation.
+  Obstacle checks go through `bodyHitsObstacle()`: the base_link section needs the full obstacle
+  clearance, the rest of the body only rejects physical contact (half width, unpadded obstacle
+  faces) and is cut at the maneuver collision horizon. Requiring full clearance along the whole
+  body rejected previously recoverable scenes (`test_p3_production_parity`, `test_rule_property`).
+  `test/measure_clearance.py` measures the real body clearance in the simulator.
 - **One maneuver-scope collision horizon, used by every site that judges the same path**
   (2026-08-16). The obstacle check of a maneuver's geometry stops at
   `expanded cluster end + post_merge_lookahead_m`; track-bound and geometry checks always cover the

@@ -334,12 +334,13 @@ published Frenet bounds instead of reprojecting the Cartesian metadata.
 - `docs/obstacle_detector_node.md` — Korean operation documentation.
 - `docs/sim_test_commands.md` — Korean detector test procedure.
 - `test/synthetic_opponent_test.py` — synthetic layer-classification and merge harness.
+- `test/measure_opponent.py` — opponent detection rate, ID changes, and speed error in the simulator.
 - `test/test_aabb_frenet_projector.cpp` — independent AABB extent and curved-track projection
   tests.
 - `test/test_frenet_marker_builder.cpp` — Frenet-to-map interpolation and final-envelope marker
   tests.
 - `test/test_obstacle_tracker.cpp` — motion-state transition, spatial reassociation, retired-ID
-  reuse, and ID-continuity unit tests.
+  reuse, ID-continuity, and finish-line (s = L -> 0) unit tests.
 
 ## Verification
 

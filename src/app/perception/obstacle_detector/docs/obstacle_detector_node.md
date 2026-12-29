@@ -578,3 +578,8 @@ PASS 조건은 동적 상대차가 먼저 `/static_obs`에 provisional로 나타
 5포인트 미만 LiDAR 파편들이 tracking 전에 하나의 detection으로 복원되고, 별도 track으로 남은
 조각난 정적 물체도 layer merge에서 하나의 출력 객체로 병합되며, 모든 출력 Frenet 경계가
 유한하고 `d_right <= d_left`인 것이다. 폐루프 경계를 넘는 객체의 `s_start > s_end`는 정상이다.
+
+결승선(s = L → 0) 통과는 `ObstacleTrackerFinishLine` 단위 테스트로 확인한다. 1.0 / 3.0 / 6.0 m/s 상대차가
+선을 넘어도 ID, 속도, 동적 판정이 유지되고, 선 위에 선 장애물은 정적 track 하나로 남아야 한다.
+
+상대차 2대 시뮬에서 검출률, ID 유지, 속도 오차는 `test/measure_opponent.py --seconds 35`로 잰다.
