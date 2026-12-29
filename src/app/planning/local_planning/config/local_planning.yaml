@@ -22,8 +22,8 @@ local_planner_node:
     # safety_margin_m에는 현 localization+제어로 계획 경로를 추종한 횡오차와 detector 장애물
     # 면 오차를 합친 보수값을 넣되, 같은 오차를 localization_reserve/LUT에 다시 더하지 마십시오.
     # [2027-PNU] 2026-12-28 신규 샤시 실측: 전장 0.550 m, 전폭 0.306 m (docs/vehicle/miru_2027.md).
+    # base_link(뒤 차축 중앙)에서 전면 0.455 m, 후면 0.095 m이므로 차체 중심은 0.18 m 앞이다.
     vehicle_length_m: 0.55
-    # base_link(뒤 차축 중앙)에서 차체 중심까지의 전방 거리. 앞끝 0.455 m, 뒤끝 0.095 m가 된다.
     vehicle_center_offset_m: 0.18
     # (기존 차 기록) 2026-08-20: 0.1435 → 0.15 (전폭 0.287 → 0.300 m). 실측 차폭을 올림한 운영값이며,
     #    장애물·벽 여유가 좌우 각 6.5 mm 늘어난다. evaluator/하네스의 0.56 x 0.287 서술은

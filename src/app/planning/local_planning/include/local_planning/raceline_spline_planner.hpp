@@ -39,7 +39,7 @@ struct RacelineSplineParameters
   double obstacle_cluster_gap_m{0.8};
   double obstacle_longitudinal_padding_m{0.35};
   double vehicle_length_m{0.56};
-  // base_link(뒤 차축 중앙)에서 차체 중심까지의 전방 거리 [m]. 0이면 base_link가 차체 중심이다.
+  // Distance from base_link to the body centre, positive forward. 0 = body centred on base_link.
   double vehicle_center_offset_m{0.0};
   double vehicle_half_width_m{0.1435};
   // Obstacle bounds are raw detector geometry, so vehicle size, physical margin, and measured

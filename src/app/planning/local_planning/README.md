@@ -204,7 +204,7 @@ tail    = max(post_merge_lookahead_m, |v_ego| · post_merge_min_time_sec)   # 5 
 | 1 | 진입 연속성 | `\|d_entry − d_ego\| > entry_discontinuity_min_budget_m` **이고** `\|Δd\| / max(entry_forward, entry_continuity_baseline_m) > maximum_lateral_slope`이면 거부 | 0.20 m, 0.50 m, 0.8 |
 | 2 | 전방 길이 | ego 앞 waypoint가 `minimum_path_points` 이상 | 8 |
 | 3 | 중심선 트랙 경계 | `−(d_right − w) ≤ d ≤ d_left − w`, `w = wall_safety_margin_m` | 0.04 m |
-| 4 | 차체 footprint 트랙 경계 | `vehicle_length_m × 2·vehicle_half_width_m` 직사각형(중심은 base_link 앞 `vehicle_center_offset_m`)을 `psi_rad`로 회전시킨 네 모서리를 인접 글로벌 segment에 투영해 `d_left/d_right − w` 안에 있어야 함 | 0.55 m, 0.18 m, 0.153 m |
+| 4 | 차체 footprint 트랙 경계 | `vehicle_length_m × 2·vehicle_half_width_m` 직사각형을 `psi_rad`로 회전시킨 네 모서리를 인접 글로벌 segment에 투영해 `d_left/d_right − w` 안에 있어야 함 | 0.55 m, 0.153 m, 중심 0.18 m 앞 |
 | 5 | 장애물 충돌 | 기동 범위 안의 장애물에 대해 `forward_s ∈ [s_start, s_end]`이면서 `d`가 `[d_right − C_obs, d_left + C_obs]` 안이면 거부. 나머지 차체(앞 0.455 m, 뒤 0.095 m)는 장애물에 실제로 닿으면 거부 | `C_obs` = 0.23 m |
 | 6 | 순서 단조성 | 연속 waypoint 사이 `Δs > 0` | |
 | 7 | 횡기울기 | `\|Δd\| / Δs ≤ maximum_lateral_slope` | 0.8 |

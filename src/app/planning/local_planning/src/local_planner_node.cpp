@@ -696,8 +696,7 @@ void LocalPlannerNode::initializeParameters()
     !(safe_stop_blind_creep_speed_mps_ > 0.0) ||
     !std::isfinite(planner_parameters_.vehicle_length_m) ||
     !(planner_parameters_.vehicle_length_m > 0.0) ||
-    !(std::abs(planner_parameters_.vehicle_center_offset_m) <=
-    0.5 * planner_parameters_.vehicle_length_m) ||
+    !std::isfinite(planner_parameters_.vehicle_center_offset_m) ||
     !std::isfinite(planner_parameters_.vehicle_half_width_m) ||
     !(planner_parameters_.vehicle_half_width_m > 0.0) ||
     !std::isfinite(planner_parameters_.safety_margin_m) ||
