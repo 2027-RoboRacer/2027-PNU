@@ -49,9 +49,9 @@ def setup_font():
 
 # ── 차량/물리 상수 (control_map_node와 동일 기준) ────────────────────────────
 WHEELBASE = 0.33
-MAX_STEER = 0.41
+MAX_STEER = 0.436    # 2027 새 차. 예전 차의 bag은 0.41
 CAR_W, CAR_L = 0.306, 0.55
-R_MIN = WHEELBASE / math.tan(MAX_STEER)          # 최소 선회반경 ≈ 0.76 m
+R_MIN = WHEELBASE / math.tan(MAX_STEER)          # 최소 선회반경 ≈ 0.71 m
 DEG2RAD = math.pi / 180.0                          # VESC 자이로 deg/s → rad/s
 # 실측 요레이트 출처 라벨 (derive_measured_yaw_rate 참고)
 SRC_LABEL = {"imu": "IMU", "mcl": "MCL pose", "odom_kinematic": "⚠️명령값", "none": "없음"}

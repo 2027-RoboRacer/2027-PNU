@@ -173,8 +173,8 @@ NUMERIC_SPECS = [
     NumericSpec("length_weight", "Length wt", 0.002, 0.0, 0.02, 0.0005, group="Min-curvature"),
     # Feasible optimizer (vehicle steering geometry)
     NumericSpec("wheelbase", "Wheelbase", 0.33, 0.1, 1.0, 0.005, group="Feasible"),
-    NumericSpec("max_steer_left", "Max steer left", 0.41, 0.05, 0.8, 0.001, group="Feasible"),
-    NumericSpec("max_steer_right", "Max steer right", 0.361, 0.05, 0.8, 0.001, group="Feasible"),
+    NumericSpec("max_steer_left", "Max steer left", 0.436, 0.05, 0.8, 0.001, group="Feasible"),
+    NumericSpec("max_steer_right", "Max steer right", 0.439, 0.05, 0.8, 0.001, group="Feasible"),
     NumericSpec("max_steer_rate", "Max steer rate", 7.0, 0.5, 20.0, 0.1, group="Feasible"),
     # D-ratio offset optimizer (positive = toward d_right, negative = toward d_left)
     NumericSpec("d_ratio", "D ratio", 0.0, -1.0, 1.0, 0.05, group="D-ratio"),

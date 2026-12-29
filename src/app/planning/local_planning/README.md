@@ -209,7 +209,7 @@ tail    = max(post_merge_lookahead_m, |v_ego| · post_merge_min_time_sec)   # 5 
 | 6 | 순서 단조성 | 연속 waypoint 사이 `Δs > 0` | |
 | 7 | 횡기울기 | `\|Δd\| / Δs ≤ maximum_lateral_slope` | 0.8 |
 | 8 | 곡률 변화율 | `\|Δκ\| / Δs ≤ maximum_curvature_rate_radpm2` | 20 rad/m² |
-| 9 | 곡률 | `\|κ\| ≤ min(maximum_curvature_radpm, tan(δ_max,방향) / L)`. 좌·우 조향 한계가 달라 방향별로 상한이 다름 | 1.316, L = 0.33 m, δ = 0.410 / 0.361 rad |
+| 9 | 곡률 | `\|κ\| ≤ min(maximum_curvature_radpm, tan(δ_max,방향) / L)`. 좌·우 조향 한계가 달라 방향별로 상한이 다름 | 1.412, L = 0.33 m, δ = 0.436 / 0.439 rad (시뮬 1.316, 0.410) |
 
 장애물 충돌 검사(5번)만 **기동 범위**(군집 끝 + `post_merge_lookahead_m`와 다음 장애물
 시작 중 작은 값)까지 보고, 나머지는 경로 전체를 봅니다. 후보 선택·생성·커밋 재검증이 같은
@@ -326,8 +326,8 @@ vx(s) = min(v_global, √(2 · 1.8 · max(0, s_stop − s)))
 | 차체·마진 | `vehicle_length_m` 0.55, `vehicle_center_offset_m` 0.18, `vehicle_half_width_m` 0.153, `safety_margin_m` 0.08, `wall_safety_margin_m` 0.04, `fallback_track_half_width_m` 1.5 |
 | 검출·군집 | `detection_lookahead_m` 15, `obstacle_cluster_gap_m` 0.8, `initial_observation_count` 3, `initial_observation_min_duration_sec` 0.15, `initial_observation_max_wait_sec` 0.35 |
 | 목표·전환 | `minimum_target_offset_m` 0.15, `maximum_target_offset_m` 1.5, `target_d_candidate_count` 5, `pre_apex_distances_m`, `post_apex_distances_m`, `entry_transition_fractions`, `transition_distance_scales`, `outside_line_transition_scale`, `post_merge_lookahead_m` 5, `post_merge_min_time_sec` 1.0 |
-| 기하 한계 | `maximum_lateral_slope` 0.8, `maximum_curvature_radpm` 1.316, `maximum_curvature_rate_radpm2` 20, `entry_discontinuity_min_budget_m` 0.20, `entry_continuity_baseline_m` 0.50, `minimum_path_points` 8 |
-| control 계약 미러 | `control_wheelbase_m` 0.33, `control_max_steering_left_rad` 0.410, `control_max_steering_right_rad` 0.361, `control_understeer_gradient_*`, `control_max_steering_rate_radps` 20 |
+| 기하 한계 | `maximum_lateral_slope` 0.8, `maximum_curvature_radpm` 1.412, `maximum_curvature_rate_radpm2` 20, `entry_discontinuity_min_budget_m` 0.20, `entry_continuity_baseline_m` 0.50, `minimum_path_points` 8 |
+| control 계약 미러 | `control_wheelbase_m` 0.33, `control_max_steering_left_rad` 0.436, `control_max_steering_right_rad` 0.439, `control_understeer_gradient_*`, `control_max_steering_rate_radps` 20 |
 | 속도 | `avoidance_velocity_limit_speed_bins_mps`, `avoidance_velocity_limit_lateral_accel_mps2`, `avoidance_velocity_limit_accel_mps2`, `avoidance_velocity_limit_decel_mps2`, `avoidance_minimum_speed_mps` 1.0, `margin_pass_speed_cap_mps` 2.0, `approach_feasibility_decel_mps2` 2.0, `confirmed_speed_post_hold_distance_m` 1.0, `confirmed_speed_response_delay_sec` 0.15, `longitudinal_launch_speed_floor_mps` 1.0, `state_handoff_speed_cap_mps` 6.0 |
 | 감속 힌트 | `raw_slowdown_enable` true, `raw_slowdown_trigger_distance_m` 12, `raw_slowdown_speed_cap_mps` 2.8, `raw_slowdown_lateral_margin_m` 0.25, `raw_slowdown_post_hold_distance_m` 1.0, `raw_slowdown_skip_committed` true |
 | 커밋·복귀 | `commitment_soft_violation_confirm_cycles` 3, `commitment_lock_lateral_threshold_m` 0.10, `commitment_lock_longitudinal_m` 0.50, `chain_release_distance_m`, `handoff_latch_commit_distance_m` 8, `state_handoff_tail_distance_m` 6, `merge_lateral_tolerance_m` 0.15, `merge_confirm_cycles` 15, `maneuver_memory_clear_frames` 3, `maneuver_memory_max_ahead_m` 15 |

@@ -361,7 +361,7 @@ local_planner_node:
     maximum_curvature_radpm: 1.316266519079011
     maximum_curvature_rate_radpm2: 20.0
     # 🔴 control_sim.launch.py/공용 제어 모델 mirror. control 변경 시 C++/운영 YAML/문서와
-    # 함께 반드시 동기화한다. 시뮬 차량은 좌우 대칭 ±0.410 rad이다.
+    # 함께 반드시 동기화한다. 시뮬 차량은 0.4189 rad까지만 꺾여 실차(0.436 / 0.439)와 달리 ±0.410 rad이다.
     control_wheelbase_m: 0.33
     control_max_steering_left_rad: 0.410
     control_max_steering_right_rad: 0.410

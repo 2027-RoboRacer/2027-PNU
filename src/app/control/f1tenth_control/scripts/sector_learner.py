@@ -93,7 +93,7 @@ SENSOR = QoSProfile(depth=10,
 
 # ── 차량·컨트롤러 상수 (CLAUDE.md / control_map_node와 동일 기준) ────────────
 WHEELBASE       = 0.33
-MAX_STEER       = 0.410     # 좌우 공통 실제 바퀴각 [rad]
+MAX_STEER       = 0.436     # 좌우 중 작은 쪽의 실제 바퀴각 [rad] (2026-12-29 실측)
 STEERING_REACH  = 0.85      # steering_reach_ratio
 CAR_HALF_WIDTH  = 0.153     # 차폭 0.306의 절반 (2026-12-28 실측)
 LASER_DX        = 0.295     # base_link → laser (2026-12-28 실측)

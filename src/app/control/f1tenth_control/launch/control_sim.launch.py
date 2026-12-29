@@ -39,9 +39,8 @@ def generate_launch_description():
         max_speed=LaunchConfiguration('max_speed'),
         max_lateral_accel=LaunchConfiguration('max_lateral_accel'),
         base_max_accel=LaunchConfiguration('base_max_accel'),
-        # 시뮬 차량 모델은 좌우 대칭이라 ±0.41 그대로. 실차의 서보 트림 중심 어긋남
-        # (좌 +0.441 / 우 -0.379, control_real.launch.py 주석 참고)은 하드웨어 특성이므로
-        # 시뮬로 옮기지 않는다 — 옮기면 시뮬 랩타임 기준선이 하드웨어 결함을 따라 흔들린다.
+        # 시뮬 차량은 좌우 0.4189 rad까지만 꺾인다. 실차 한계(0.436 / 0.439)를 쓰면 시뮬 차가
+        # 못 도는 경로를 계획하므로 0.41을 유지한다.
         max_steering_left=0.41,
         max_steering_right=0.41,
         # 시뮬 브릿지는 linear_acceleration을 채우지 않아(0) 보정 불필요.

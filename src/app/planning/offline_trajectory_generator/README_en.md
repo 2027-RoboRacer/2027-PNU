@@ -136,7 +136,7 @@ resources/raceline/<map_yaml_file_name>/
   `kinematic_localization/map` (`safety-width` 0.35, `max-speed` 4.0) `0.03`–`0.30` crashed and `0.40`
   or more completed every lap. Start from `0.50`.
 - `--wheelbase`, `--max-steer-left`, `--max-steer-right`: Steering limits for `feasible` (defaults
-  `0.33` m, `0.410` rad, `0.361` rad). The curvature limit per side is the smaller of
+  `0.33` m, `0.436` rad, `0.439` rad). The curvature limit per side is the smaller of
   `tan(steer)/wheelbase` and `--max-curvature`.
 - `--max-steer-rate`: Steering rate limit [rad/s] for `feasible` (default `7.0`), applied at `--max-speed`.
 - `--max-optimizer-iter`: The maximum number of iterations for the minimum-curvature optimization (L-BFGS-B). The default is `200`. With `optimizer-step` in a sensible range the optimizer normally converges within this limit. It only reaches the limit on hard maps or large variable counts, and even then the best raceline found so far is used directly, so no warning is printed. If the warning shows up often, raising `optimizer-step` is the proper fix.

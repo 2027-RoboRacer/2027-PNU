@@ -463,9 +463,9 @@ void LocalPlannerNode::initializeParameters()
   planner_parameters_.control_wheelbase_m =
     declare_parameter<double>("control_wheelbase_m", 0.33);
   planner_parameters_.control_max_steering_left_rad =
-    declare_parameter<double>("control_max_steering_left_rad", 0.410);
+    declare_parameter<double>("control_max_steering_left_rad", 0.436);
   planner_parameters_.control_max_steering_right_rad =
-    declare_parameter<double>("control_max_steering_right_rad", 0.361);
+    declare_parameter<double>("control_max_steering_right_rad", 0.439);
   planner_parameters_.control_understeer_gradient_left_rad_per_mps2 =
     declare_parameter<double>("control_understeer_gradient_left_rad_per_mps2", 0.014);
   planner_parameters_.control_understeer_gradient_right_rad_per_mps2 =

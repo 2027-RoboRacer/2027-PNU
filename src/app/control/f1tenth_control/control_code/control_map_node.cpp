@@ -34,7 +34,7 @@
 
 namespace {
 
-constexpr double MAX_STEERING_ANGLE = 0.41;
+constexpr double MAX_STEERING_ANGLE = 0.436;
 
 // 전 구간 최근접 웨이포인트 스캔. 반환 {최단거리, 인덱스}.
 std::pair<double, size_t> scan_closest(const std::vector<Waypoint>& wps, double x, double y) {
