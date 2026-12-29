@@ -54,7 +54,7 @@ ament_target_dependencies(mapping_node rosbag2_cpp rosbag2_storage)
 
 install(TARGETS localization_node mapping_node RUNTIME DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../../../resources/maps/kinematic_localization/
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../../../resources/maps/maps/
         DESTINATION share/${PROJECT_NAME}/maps)
 install(DIRECTORY docs DESTINATION share/${PROJECT_NAME})
 install(PROGRAMS scripts/pgm_to_kissmap.py scripts/compare_trajectory.py scripts/wall_rate.py
