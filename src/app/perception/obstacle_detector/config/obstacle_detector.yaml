@@ -171,6 +171,13 @@ obstacle_detector:
     physical_id_reassociation_gap_d: 0.3       # lateral AABB edge gap [m]
     physical_id_reassociation_gap_map: 0.4     # Euclidean map-frame AABB edge gap [m]
     physical_id_memory_sec: 30.0               # dormant confirmed-object ID memory [s]
+    # 가려졌던 상대차의 ID 잇기. 새 물체가 DYNAMIC으로 확인되면, 놓친 상대차가 그 시간 동안
+    # 갈 수 있는 거리에 있고 후보가 하나뿐이면 이전 ID를 준다. 거리 상한 = 마지막 속도 x 배율 x
+    # 시간. map 레이싱 라인에서 계산한 "가려진 동안의 평균 속도 / 마지막 속도"는 최대 2.6,
+    # 95%가 1.65 이하다. 가려진 동안 멈출 수 있으므로 하한은 두지 않는다.
+    opponent_reid_max_sec: 15.0                # 이보다 오래 안 보이면 새 ID [s]. 0이면 끔
+    opponent_reid_max_speed_ratio: 2.5
+    opponent_reid_min_speed_mps: 1.0           # 마지막 속도가 이보다 낮으면 이 값으로 계산 (코너 탈출 가속)
     # 🔴 TTL은 frame 단위라 250 Hz 시뮬에서 아주 짧습니다. 40 frame = 0.16 s였고, 코너에서
     # 상대차가 그보다 조금만 가려져도 dynamic track이 죽어 /opp_obs가 비었습니다. 그러면
     # cruise_controller가 clear_confirm_sec(1.0) 뒤 속도 상한을 maximum_speed로 완전히 풀어
