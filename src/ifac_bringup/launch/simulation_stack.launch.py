@@ -98,18 +98,32 @@ def generate_launch_description():
         "IFAC_RACELINE_DIR", str(workspace_root / "resources" / "raceline" / "sim_fast")
     )
 
-    localization = package_launch(
+    localization_args = {
+        "map_name": map_name,
+        "use_sim_time": use_sim_time,
+        "odom_topic": LaunchConfiguration("localization_odom_topic"),
+        "base_frame": LaunchConfiguration("localization_base_frame"),
+    }
+    mcl = package_launch(
+        "particle_filter_cpp",
+        "mcl.launch.py",
+        {
+            **localization_args,
+            "laser_frame": LaunchConfiguration("localization_laser_frame"),
+            "scan_match_enabled": "false",  # gym publishes no IMU
+        },
+        condition=LaunchConfigurationEquals("localization", "mcl"),
+    )
+    kicp = package_launch(
         "kinematic_localization",
         "kinematic_localization.launch.py",
         {
-            "map_name": map_name,
-            "use_sim_time": use_sim_time,
-            "odom_topic": LaunchConfiguration("localization_odom_topic"),
-            "base_frame": LaunchConfiguration("localization_base_frame"),
+            **localization_args,
             # 기본 대응 거리(약 1 m)는 맵에 없는 장애물까지 벽에 맞춰 헤딩이 최대 29도 틀어진다.
             "use_adaptive_threshold": "false",
             "fixed_threshold": LaunchConfiguration("localization_match_distance"),
         },
+        condition=LaunchConfigurationEquals("localization", "kicp"),
     )
     global_planning = package_launch(
         "global_planning",
@@ -175,6 +189,17 @@ def generate_launch_description():
             description="Use /clock; the installed gym bridge uses wall time",
         ),
         DeclareLaunchArgument(
+            "localization",
+            default_value="mcl",
+            choices=["mcl", "kicp"],
+            description="Localizer: particle filter (mcl) or Kinematic-ICP (kicp)",
+        ),
+        DeclareLaunchArgument(
+            "localization_laser_frame",
+            default_value="ego_racecar/laser",
+            description="Simulator LiDAR TF frame for the particle filter",
+        ),
+        DeclareLaunchArgument(
             "localization_odom_topic",
             default_value="/ego_racecar/odom",
             description="Simulator odometry input for localization",
@@ -192,7 +217,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "localization_match_distance",
             default_value="0.5",
-            description="Scan-to-map match distance [m]; keeps unmapped obstacles out of ICP",
+            description="kicp only: scan-to-map match distance [m]; keeps unmapped obstacles out of ICP",
         ),
         DeclareLaunchArgument(
             "max_speed",
@@ -214,7 +239,8 @@ def generate_launch_description():
         DeclareLaunchArgument("start_control", default_value="true"),
         DeclareLaunchArgument("with_opponent", default_value="false"),
         OpaqueFunction(function=lock_single_instance),
-        localization,
+        mcl,
+        kicp,
         OpaqueFunction(function=start_from_raceline, args=[[
             global_planning,
             TimerAction(period=2.0, actions=[local_planning]),

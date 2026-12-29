@@ -19,6 +19,9 @@ gym은 차를 (0, 0)에 만들지만 위치추정은 출발선으로 자동 초�
 그래서 launch가 `/drive`를 0으로 덮고 `/initialpose`로 차를 출발선에 옮긴 뒤에만 나머지를 켠다.
 gym 브리지가 없으면 여기서 기다린다. 같은 `ROS_DOMAIN_ID`에서 스택을 또 켜면 오류로 종료된다.
 
+위치추정은 `localization:=mcl`(기본, `particle_filter_cpp`) 또는 `localization:=kicp`(`kinematic_localization`)다.
+둘 중 하나만 켜진다.
+
 `planner`는 `lattice`(기본, `lattice_planner`) 또는 `p3`(`local_planning` + `state_machine`)다.
 
 주요 인자는 `map_name`, `planner`, `use_sim_time`, `start_obstacle_detector`, `start_control`,
@@ -36,7 +39,7 @@ gym 브리지가 없으면 여기서 기다린다. 같은 `ROS_DOMAIN_ID`에서 
 | `raceline_dir` | `resources/raceline/sim_fast` | launch 인자 | 목표 속도 최대 8.7 m/s인 시뮬 전용 라인. 실차는 `resources/raceline`을 읽으므로 섞이지 않는다 |
 | `max_speed` | `9.0` m/s | launch 인자 | 40초 주행 2회에서 접촉은 없었으나 헤어핀 장애물과의 간격이 4~13 cm이고, 6번 중 1번은 그 앞에서 거의 멈췄다. 여유가 필요하면 `1.5`(14 cm) |
 | `min_speed` | `2.0` m/s | launch 인자 | 코너 감속의 하한. 3 이상이면 헤어핀 장애물 앞에서 거의 멈추거나 갇힌다 |
-| `localization_match_distance` | `0.5` m | launch 인자 | 맵에 없는 장애물이 정합에 섞여 위치가 1 m 이상 틀어지는 것을 막는다 |
+| `localization_match_distance` | `0.5` m | launch 인자 | `kicp`에서만 쓴다. 맵에 없는 장애물이 정합에 섞여 위치가 1 m 이상 틀어지는 것을 막는다 |
 | `safety_margin_m` (`planner:=p3`) | `0.15` m | `config/sim_local_planning.yaml` | 0.08에서는 장애물 여유가 1~7 cm뿐이거나 접촉한다 |
 
 `start_control:=false`로 띄우고 제어를 따로 실행할 때는 속도를 직접 넘긴다. `planner:=p3`는 이 속도로

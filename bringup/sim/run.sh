@@ -96,7 +96,9 @@ kill_pattern() {                          # <pattern> [pattern ...]
 
 typeset -a PAT_SIM PAT_MCL PAT_GLOBAL PAT_LOCAL PAT_STATE PAT_CONTROL PAT_OPP PAT_OPPDET
 PAT_SIM=('ros2 launch f1tenth_gym_ros' 'gym_bridge')
-PAT_MCL=('ros2 launch kinematic_localization' 'localization_node')
+PAT_MCL=('ros2 launch kinematic_localization' 'localization_node'
+         'ros2 launch particle_filter_cpp' 'particle_filter_cpp_node' 'mcl_map_server'
+         'lifecycle_manager_mcl')
 PAT_GLOBAL=('ros2 launch global_planning' 'global_planning_node'
             'global_trajectory_publisher_node' 'frenet_odom_node')
 PAT_LOCAL=('ros2 launch local_planning' 'local_planner_node')
@@ -116,17 +118,28 @@ case "$role" in
     kill_pattern "${PAT_SIM[@]}"
     cmd=(ros2 launch f1tenth_gym_ros gym_bridge_launch.py)
     ;;
-  mcl|localization)                        # Terminal 2 — Kinematic-ICP localization -> /pf/pose/odom
+  mcl|localization)                        # Terminal 2 — localization (MCL or Kinematic-ICP) -> /pf/pose/odom
     source "$IFAC/install/setup.zsh" 2>/dev/null
     kill_pattern "${PAT_MCL[@]}"
     # EVERY downstream node depends on /pf/pose/odom — without localization the whole stack stalls.
-    # 2026-08-20: particle_filter_cpp (MCL) -> kinematic_localization (KICP). The frozen map is
-    # maps/<map>.kissmap, NOT the <map>.yaml occupancy grid the other nodes read, and the node
-    # ships no RViz of its own (MCL_RVIZ no longer applies) — it publishes /map itself so the
-    # f1sim RViz "2D Pose Estimate" still initializes it.
-    cmd=(ros2 launch kinematic_localization kinematic_localization.launch.py
-         map_name:="$MAP_NAME" use_sim_time:=false
-         odom_topic:=/ego_racecar/odom base_frame:=ego_racecar/base_link)
+    # Default: particle filter (reads <map>.yaml; gym has no IMU, so slip detection is off).
+    # F1_LOCALIZATION=kicp: Kinematic-ICP (reads <map>.kissmap). Same topics/TF — never run both.
+    case "${F1_LOCALIZATION:-mcl}" in
+      mcl)
+        cmd=(ros2 launch particle_filter_cpp mcl.launch.py
+             map_name:="$MAP_NAME" use_sim_time:=false
+             odom_topic:=/ego_racecar/odom base_frame:=ego_racecar/base_link
+             laser_frame:=ego_racecar/laser scan_match_enabled:=false)
+        ;;
+      kicp)
+        cmd=(ros2 launch kinematic_localization kinematic_localization.launch.py
+             map_name:="$MAP_NAME" use_sim_time:=false
+             odom_topic:=/ego_racecar/odom base_frame:=ego_racecar/base_link)
+        ;;
+      *)
+        print -P "%F{red}[run.sh] F1_LOCALIZATION must be mcl or kicp%f"; exit 2
+        ;;
+    esac
     delay=3
     ;;
   global|frenet)                           # Terminal 3 — /global_waypoints + /car_state/frenet/odom

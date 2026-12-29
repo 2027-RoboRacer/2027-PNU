@@ -63,7 +63,7 @@ YAML/C++/하니스를 같이 맞추십시오. control의 `base_max_accel`/`prebr
   gate has to be flipped to `"lut"` by hand and that shows up in `--show-args` and the bag.
   An unrecognised string falls back to `"lut"`, never to `"none"`: a typo must not silently
   remove obstacle margin. With the gate off, obstacle clearance is
-  `vehicle_half_width_m + safety_margin_m` (currently 0.15 + 0.00) and `safety_margin_m` is the
+  `vehicle_half_width_m + safety_margin_m` (currently 0.153 + 0.08) and `safety_margin_m` is the
   **only** margin knob left. The 0.00 is explicitly a measurement-pending placeholder, not a
   validated safe margin; update it only from the user's obstacle-face/tracking measurement.
   `gapLimitedAvoidanceSpeed` becomes the identity, so a narrow gap is a

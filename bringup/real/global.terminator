@@ -65,7 +65,7 @@
       order = 0
       profile = default
       command = @REALDIR@/run_real.sh mcl
-      title = 2 · localization · kinematic_localization
+      title = 2 · localization · particle_filter_cpp
     [[[t_glob]]]
       type = Terminal
       parent = lcolb

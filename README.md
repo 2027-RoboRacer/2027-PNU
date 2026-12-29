@@ -38,7 +38,8 @@ F1TENTH 차량의 위치추정, 전역·로컬 계획, 장애물 인지, 상태 
 
 | 패키지 | 위치 | 역할 |
 |---|---|---|
-| `kinematic_localization` | `src/app/localization/` | Kinematic-ICP 위치추정, `/pf/pose/odom`, TF, `/map` |
+| `kinematic_localization` | `src/app/localization/` | Kinematic-ICP 위치추정(선택, `F1_LOCALIZATION=kicp`), `/pf/pose/odom`, TF, `/map` |
+| `particle_filter_cpp` | `src/app/localization/` | 파티클 필터(MCL) 위치추정(기본), `/pf/pose/odom`, TF, `/map` |
 | `obstacle_detector` | `src/app/perception/` | 정적 장애물·상대차 검출 |
 | `global_planning` | `src/app/planning/` | `/global_waypoints`, Frenet odometry |
 | `local_planning` | `src/app/planning/` | 정적 장애물 회피 경로 |
