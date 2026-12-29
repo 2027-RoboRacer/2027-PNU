@@ -1029,6 +1029,105 @@ TEST(ObstacleTrackerGeometry, ForwardWindowRejectsOpponentBehindEgoAcrossWrap)
     EXPECT_GE(forward_distance(98.5, 99.5), 0.5 * L);    // 1 m behind across the wrap: rejected
 }
 
+// A 40 m circular track whose finish line (s = 0 = L) is at angle 0.
+constexpr double kLapLength = 40.0;
+
+FrenetProjector makeCircularTrack()
+{
+    std::vector<FrenetProjector::Waypoint> wpnts(400);
+    const double radius = kLapLength / (2.0 * M_PI);
+    for (std::size_t i = 0; i < wpnts.size(); ++i)
+    {
+        wpnts[i].s = kLapLength * i / wpnts.size();
+        wpnts[i].x = radius * std::cos(wpnts[i].s / radius);
+        wpnts[i].y = radius * std::sin(wpnts[i].s / radius);
+    }
+    FrenetProjector frenet;
+    frenet.build(wpnts, true, kLapLength);
+    return frenet;
+}
+
+// `distance` keeps growing past the finish line; the detection reports s in [0, L) like the node.
+Detection makeLapDetection(const FrenetProjector &frenet, double distance)
+{
+    double x = 0.0;
+    double y = 0.0;
+    double yaw = 0.0;
+    EXPECT_TRUE(frenet.toCartesian(distance, 0.0, x, y, yaw));
+    const double half_x = 0.28 * std::abs(std::cos(yaw)) + 0.14 * std::abs(std::sin(yaw));
+    const double half_y = 0.28 * std::abs(std::sin(yaw)) + 0.14 * std::abs(std::cos(yaw));
+
+    Detection detection = makeCarDetection(0.0);
+    detection.s = std::fmod(distance + kLapLength, kLapLength);
+    detection.x_min = x - half_x;
+    detection.x_max = x + half_x;
+    detection.y_min = y - half_y;
+    detection.y_max = y + half_y;
+    return detection;
+}
+
+TEST(ObstacleTrackerFinishLine, OpponentKeepsIdSpeedAndDynamicStateAcrossTheLine)
+{
+    const FrenetProjector frenet = makeCircularTrack();
+    constexpr double dt = 0.025;  // 40 Hz LiDAR
+    for (const double speed : {1.0, 3.0, 6.0})
+    {
+        SCOPED_TRACE(speed);
+        ObstacleTracker tracker;
+        tracker.configure(shippedParams(), &frenet);
+
+        // Reach the line after 2 s, then keep driving for 1 s.
+        const double start = kLapLength - 2.0 * speed;
+        int id = -1;
+        for (int i = 0; i * dt <= 3.0; ++i)
+        {
+            const double noise = (i % 2 == 0) ? 0.01 : -0.01;
+            const double distance = start + speed * dt * i;
+            tracker.update({makeLapDetection(frenet, distance + noise)}, dt * i);
+            ASSERT_EQ(tracker.tracks().size(), 1U) << "frame " << i;
+            const Track &track = tracker.tracks().front();
+            if (i == 0)
+            {
+                id = track.id;
+            }
+            EXPECT_EQ(track.id, id) << "frame " << i;
+            if (i * dt >= 1.5)
+            {
+                EXPECT_EQ(track.motion_status, MotionStatus::Dynamic) << "frame " << i;
+                EXPECT_NEAR(track.vs(), speed, 0.3) << "frame " << i;
+                EXPECT_GE(track.s(), 0.0);
+                EXPECT_LT(track.s(), kLapLength);
+                EXPECT_NEAR(frenet.wrapDelta(track.s(), distance), 0.0, 0.1) << "frame " << i;
+            }
+        }
+    }
+}
+
+// Measurement noise makes s flip between ~0 and ~L; that must not look like a 40 m movement.
+TEST(ObstacleTrackerFinishLine, ObstacleParkedOnTheLineStaysOneStaticTrack)
+{
+    const FrenetProjector frenet = makeCircularTrack();
+    ObstacleTracker tracker;
+    tracker.configure(shippedParams(), &frenet);
+
+    constexpr double dt = 0.025;
+    int id = -1;
+    for (int i = 0; i * dt <= 3.0; ++i)
+    {
+        const double noise = (i % 2 == 0) ? 0.01 : -0.01;
+        tracker.update({makeLapDetection(frenet, noise)}, dt * i);
+        ASSERT_EQ(tracker.tracks().size(), 1U) << "frame " << i;
+        const Track &track = tracker.tracks().front();
+        if (i == 0)
+        {
+            id = track.id;
+        }
+        EXPECT_EQ(track.id, id) << "frame " << i;
+        EXPECT_NE(track.motion_status, MotionStatus::Dynamic) << "frame " << i;
+    }
+    EXPECT_EQ(tracker.tracks().front().motion_status, MotionStatus::Static);
+}
+
 TEST(ObstacleTrackerLifetime, ConfirmedStaticTrackHeldThroughOcclusionForHoldSeconds)
 {
     TrackerParams params = testParams();

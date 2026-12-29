@@ -339,7 +339,7 @@ published Frenet bounds instead of reprojecting the Cartesian metadata.
 - `test/test_frenet_marker_builder.cpp` — Frenet-to-map interpolation and final-envelope marker
   tests.
 - `test/test_obstacle_tracker.cpp` — motion-state transition, spatial reassociation, retired-ID
-  reuse, and ID-continuity unit tests.
+  reuse, ID-continuity, and finish-line (s = L -> 0) unit tests.
 
 ## Verification
 
