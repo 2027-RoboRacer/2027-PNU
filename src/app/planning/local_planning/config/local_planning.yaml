@@ -596,11 +596,12 @@ local_planner_node:
     # test_control_contract_match.py가 control_real.launch.py/_control_common.py와 직접 대조합니다.
     # maximum_curvature 단일값은 legacy 절대 상한이고, 실제 검증은 좌(+kappa)/우(-kappa)
     # 각각 min(legacy, tan(max_steering_side)/wheelbase)를 씁니다.
-    maximum_curvature_radpm: 1.316266519079011
+    # 1.2103 = tan(0.38) / 0.33 (내림)
+    maximum_curvature_radpm: 1.2103
     maximum_curvature_rate_radpm2: 20.0
     control_wheelbase_m: 0.33
-    control_max_steering_left_rad: 0.410
-    control_max_steering_right_rad: 0.361
+    control_max_steering_left_rad: 0.38
+    control_max_steering_right_rad: 0.31
     control_understeer_gradient_left_rad_per_mps2: 0.014
     control_understeer_gradient_right_rad_per_mps2: 0.019
     control_max_steering_rate_radps: 20.0

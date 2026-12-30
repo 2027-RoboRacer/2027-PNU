@@ -163,11 +163,11 @@ RacelineSplineParameters operationalParameters()
   p.maximum_lateral_slope = 0.8;
   p.entry_discontinuity_min_budget_m = 0.20;
   p.entry_continuity_baseline_m = 0.50;   // 2026-08-23: 진입 기울기 분모 바닥 (YAML 과 동기)
-  p.maximum_curvature_radpm = 1.316266519079011;
+  p.maximum_curvature_radpm = 1.2103;
   p.maximum_curvature_rate_radpm2 = 20.0;
   p.control_wheelbase_m = 0.33;
-  p.control_max_steering_left_rad = 0.410;
-  p.control_max_steering_right_rad = 0.361;
+  p.control_max_steering_left_rad = 0.38;
+  p.control_max_steering_right_rad = 0.31;
   p.control_understeer_gradient_left_rad_per_mps2 = 0.014;
   p.control_understeer_gradient_right_rad_per_mps2 = 0.019;
   p.control_max_steering_rate_radps = 20.0;

@@ -34,8 +34,8 @@ curvature_weight: 0.6000000000000001
 smooth_weight: 0.095
 length_weight: 0.002
 wheelbase: 0.33
-max_steer_left: 0.41
-max_steer_right: 0.361
+max_steer_left: 0.38
+max_steer_right: 0.31
 max_steer_rate: 7.0
 d_ratio: 0.7000000000000002
 d_ratio_alpha_smooth_sigma: 8.5

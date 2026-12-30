@@ -34,7 +34,9 @@
 
 namespace {
 
-constexpr double MAX_STEERING_ANGLE = 0.41;
+// 실차 기본값. control_real.launch.py와 같아야 한다.
+constexpr double MAX_STEERING_LEFT = 0.38;
+constexpr double MAX_STEERING_RIGHT = 0.31;
 
 // 전 구간 최근접 웨이포인트 스캔. 반환 {최단거리, 인덱스}.
 std::pair<double, size_t> scan_closest(const std::vector<Waypoint>& wps, double x, double y) {
@@ -472,9 +474,9 @@ public:
 
         // 좌우 조향 한계. 둘 다 같으면 기존 대칭 거동과 100% 동일.
         max_steering_left_ =
-            std::max(0.05, std::abs(declare_parameter<double>("max_steering_left", MAX_STEERING_ANGLE)));
+            std::max(0.05, std::abs(declare_parameter<double>("max_steering_left", MAX_STEERING_LEFT)));
         max_steering_right_ =
-            std::max(0.05, std::abs(declare_parameter<double>("max_steering_right", MAX_STEERING_ANGLE)));
+            std::max(0.05, std::abs(declare_parameter<double>("max_steering_right", MAX_STEERING_RIGHT)));
         // 조향 권한 캡·갭팔로워는 **작은 쪽**을 쓴다 — 큰 쪽을 쓰면 우선회에서 8% 낙관이 된다.
         steer_limit_min_ = std::min(max_steering_left_, max_steering_right_);
         if (std::abs(max_steering_left_ - max_steering_right_) > 1e-6) {
@@ -2519,9 +2521,9 @@ private:
     double steer_authority_ratio_ = 0.85;
 
     // 좌우 조향 한계 [rad]. 둘 다 같으면 기존 대칭 거동과 동일.
-    double max_steering_left_ = MAX_STEERING_ANGLE;
-    double max_steering_right_ = MAX_STEERING_ANGLE;
-    double steer_limit_min_ = MAX_STEERING_ANGLE;   // 속도 캡용 보수값
+    double max_steering_left_ = MAX_STEERING_LEFT;
+    double max_steering_right_ = MAX_STEERING_RIGHT;
+    double steer_limit_min_ = MAX_STEERING_RIGHT;   // 속도 캡용 보수값
 
 
     // 차량 상태 / 출력 이력

@@ -33,23 +33,18 @@ def generate_launch_description():
 
     )
 
+    # 2027 차 추정값(2026-12-30). 젯슨 vesc.yaml(offset 0.609, 조향 게인 -0.785, servo 0.310~0.870)과
+    # 한 쌍이라 그중 하나라도 바꾸면 다시 계산한다. 11도 원 실측의 좌/우 실제 게인은 -0.728 / -0.843.
+    #   좌 = 명령이 servo_min에 걸리는 각: (0.609 - 0.310) / 0.785 = 0.381
+    #   우 = servo_max에서 실제로 꺾이는 각: (0.870 - 0.609) / 0.843 = 0.310
+    # 최대 각도로 돌려 확인한 값은 아니다. local_planning.yaml, 레이싱 라인 생성 설정과 같아야 한다.
     max_steering_left_arg = DeclareLaunchArgument(
-        'max_steering_left', default_value='0.410',
-        description='좌조향(δ>0) 명령 한계 [rad] = 실제 바퀴 각. 젯슨 vesc.yaml 의 '
-                    'steering_angle_to_servo_gain_left(-0.5785) + offset(0.4672) 과 한 쌍'
+        'max_steering_left', default_value='0.38',
+        description='좌조향(δ>0) 명령 한계 [rad]. 젯슨 vesc.yaml과 한 쌍'
     )
     max_steering_right_arg = DeclareLaunchArgument(
-        'max_steering_right', default_value='0.410',
-        description='우조향(δ<0) 명령 한계 [rad] = 실제 바퀴 각. 젯슨 vesc.yaml 의 '
-                    'steering_angle_to_servo_gain_right(-0.4702) + offset 과 한 쌍. '
-                    '2026-08-19: 젯슨 offset이 0.4672 -> 0.49로 바뀌어 우조향이 '
-                    '(0.66-0.49)/0.4702 = 0.3615 rad(20.72도)에서 servo_max에 걸린다. '
-                    '컨트롤러가 0.410을 계획하면 낼 수 없는 각을 계획하는 것이라 0.361로 맞췄다. '
-                    '이 트랙 랩타임 영향 0(조향 권한 캡이 0.410/0.361 어느 쪽에서도 172점 중 '
-                    '0점만 구속, 실측 최대 명령각 0.287~0.291 = 여유 19.5%). '
-                    '⚠️ **젯슨 offset을 바꾸면 이 값을 반드시 같이 고칠 것**: '
-                    'max_steering_right = (servo_max 0.66 - offset) / gain_right 0.4702. '
-                    'offset 0.4672 -> 0.410 / 0.48 -> 0.383 / 0.49 -> 0.361'
+        'max_steering_right', default_value='0.31',
+        description='우조향(δ<0) 명령 한계 [rad]. 젯슨 vesc.yaml과 한 쌍'
     )
 
     base_max_accel_arg = DeclareLaunchArgument(
