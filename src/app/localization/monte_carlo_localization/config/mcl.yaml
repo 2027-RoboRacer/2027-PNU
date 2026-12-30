@@ -93,8 +93,12 @@ particle_filter:
     # motion all agree that the car is stationary. VESC raw units are deg/s and
     # g; these scales convert them to rad/s and m/s^2 inside the PF.
     freeze_stationary_filter: true
-    # The production C++ path uses the raw scan timestamp. The earlier Python
-    # deskew path regressed the 0809 bag and is no longer part of the runtime.
+    # [2027-PNU] Match the scan at its middle ray: header stamp + (rays - 1) * time_increment / 2.
+    # Needs a header stamped at the first ray (team agreement 01-1). Set false while the LiDAR
+    # driver still stamps late, or the error grows. No effect in the gym (time_increment is 0).
+    use_scan_center_time: true
+    # Rays are not deskewed. The earlier Python deskew path regressed the 0809
+    # bag and is no longer part of the runtime.
     deskew_enabled: false
     deskew_max_scan_duration_sec: 0.05
     deskew_slip_translation_scale: 0.0

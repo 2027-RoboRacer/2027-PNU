@@ -31,6 +31,7 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/srv/get_map.hpp"
 #include "particle_filter_cpp/mcl_core.hpp"
+#include "particle_filter_cpp/scan_time.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
@@ -286,6 +287,7 @@ private:
     initial_accepted_topic_ = declare_parameter<std::string>(
       "initialpose_accepted_topic", "/pf/initialpose_accepted");
     freeze_stationary_filter_ = declare_parameter<bool>("freeze_stationary_filter", true);
+    use_scan_center_time_ = declare_parameter<bool>("use_scan_center_time", true);
     deskew_enabled_ = declare_parameter<bool>("deskew_enabled", true);
     ground_filter_enabled_ = declare_parameter<bool>("ground_filter_enabled", true);
     scan_match_enabled_ = declare_parameter<bool>("scan_match_enabled", true);
@@ -535,6 +537,17 @@ private:
     int64_t timestamp = stamp_ns(message->header.stamp);
     if (timestamp <= 0) {
       timestamp = now().nanoseconds();
+    } else if (use_scan_center_time_) {
+      // The whole scan is matched as one instant, so use the middle ray, not the first one.
+      const int64_t center_offset =
+        scan_center_offset_ns(message->ranges.size(), message->time_increment);
+      if (center_offset > 0 && now().nanoseconds() - timestamp < 2 * center_offset) {
+        RCLCPP_WARN_THROTTLE(
+          get_logger(), *get_clock(), 5000,
+          "Scan arrived before its last ray: the header stamp is later than the first ray. "
+          "Fix the LiDAR driver stamp or set use_scan_center_time:=false");
+      }
+      timestamp += center_offset;
     }
     if (timestamp <= last_received_scan_stamp_ns_) {
       if (last_received_scan_stamp_ns_ - timestamp < 1000000000LL) {
@@ -1321,6 +1334,7 @@ private:
   std::string initial_received_topic_;
   std::string initial_accepted_topic_;
   bool freeze_stationary_filter_{true};
+  bool use_scan_center_time_{true};
   bool deskew_enabled_{true};
   bool ground_filter_enabled_{true};
   bool scan_match_enabled_{true};

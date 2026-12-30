@@ -7,7 +7,9 @@ planning·control 노드를 고치지 않고 바꿔 켤 수 있다.
 
 ## 2. 동작 원리
 
-1. 스캔 시각에 맞춰 odom을 보간한다. 0.1초 넘게 밀린 스캔은 버린다.
+1. 스캔 가운데 광선을 잰 시각에 맞춰 odom을 보간한다. 0.1초 넘게 밀린 스캔은 버린다.
+   스캔 하나를 한 순간에 잰 것으로 다루기 때문에 첫 광선보다 가운데 시각이 알맞다.
+   계산식은 `헤더 시각 + (광선 수 - 1) × time_increment / 2`이고, UST-10LX에서는 헤더 + 9.375 ms다.
 2. 유효 파티클이 50% 아래면 재추출한다.
 3. odom 이동량만큼 파티클 2,000개를 옮기고, 이동량에 비례한 노이즈를 더한다.
 4. 빔 73개의 예상 거리를 미리 계산한 표(range_libc GiantLUT)에서 읽는다.
@@ -49,9 +51,24 @@ planning·control 노드를 고치지 않고 바꿔 켤 수 있다.
 | `max_particles` | 2000 | 파티클 수 |
 | `sigma_hit` | 8.0 | 거리 허용 오차. **픽셀 단위**라 맵 해상도가 바뀌면 같이 바꾼다 (0.025 m 맵에서 0.20 m) |
 | `max_update_rate_hz` | 15.0 | 보정 주기 상한 |
+| `use_scan_center_time` | true | 스캔 가운데 시각 사용. false면 헤더 시각을 그대로 쓴다. 아래 주의 참고 |
 | `auto_init_from_waypoints` | true | 스타트라인 자동 초기화 |
 | `quality_gate_enabled` | true | LOST일 때 포즈 발행 중단 |
 | `scan_match_enabled` | true | 미끄러짐 감지. IMU가 없으면 회복 판정을 못 하므로 시뮬에서는 false |
+
+⚠️ `use_scan_center_time`은 `/scan` 헤더가 **첫 광선 시각**일 때만 맞다. 라이다 드라이버의
+`default_user_latency`를 보정하기 전의 실차에서는 false로 둔다. 헤더가 늦은 상태에서 켜면 오차가 커지고,
+`Scan arrived before its last ray` 경고가 5초마다 나온다. gym 시뮬은 `time_increment`가 0이라 값에 관계없이
+결과가 같다.
+
+광선마다 시각이 다른 가상 스캔으로 트랙을 평균 4.3 m/s, 최고 6.0 m/s로 돌린 결과다(odom 오차 없음).
+
+| `/scan` 헤더 | `use_scan_center_time` | 진행 방향 평균 오차 | 위치 오차 RMS | yaw 오차 RMS |
+|---|---|---|---|---|
+| 첫 광선 시각 | **true** | -0.3 cm | 3.0 cm | 0.45° |
+| 첫 광선 시각 | false | +4.1 cm | 5.3 cm | 1.15° |
+| 22.5 ms 늦음 (보정 전 실차 추정) | true | -9.8 cm | 10.3 cm | 1.89° |
+| 22.5 ms 늦음 (보정 전 실차 추정) | false | -5.9 cm | 6.5 cm | 1.10° |
 
 ## 6. 실행
 
@@ -76,6 +93,7 @@ ros2 topic hz /pf/pose/odom                       # odom 주기
 - 센서 구독을 best-effort로 바꿔 발행 측 QoS와 관계없이 받는다.
 - 맵 서버 이름을 `mcl_map_server`로 바꿔 gym 시뮬의 `map_server`와 겹치지 않게 했다.
 - `sigma_hit` 4 → 8, `quality_gate_enabled` false → true.
+- 스캔 시각으로 헤더 대신 가운데 광선 시각을 쓴다(`use_scan_center_time`).
 
 ## 8. 새 차에 올리기 전 실측할 항목
 
@@ -86,6 +104,7 @@ ros2 topic hz /pf/pose/odom                       # odom 주기
 |---|---|---|
 | 라이다 TF 입력 | 센서 bringup의 `base_link -> laser` TF (이 저장소 밖 `~/f1tenth_ws`) | 실측값 **x=0.295, y=0.000**을 넣고 `ros2 run tf2_ros tf2_echo base_link laser`로 확인한다 |
 | 라이다 yaw·높이 | 위와 같은 TF | 미측정. 직선 벽과 나란히 세우고 RViz에서 `/scan`이 벽과 평행한지 본다 |
+| 라이다 헤더 시각 | `sensors.yaml`의 `default_user_latency` (저장소 밖) | 첫 광선 시각으로 맞춘 뒤 `use_scan_center_time`을 켠다. [합의안](../../../../../인터페이스_통일항목_합의안.md) 8.3절 |
 | 라이다 빔 수 | `mcl.yaml`의 `angle_step` | 15는 1,081빔 기준이다. 빔 수 ÷ `angle_step`이 약 70이 되게 한다. `ros2 topic echo /scan --once --no-arr` |
 | 라이다 유효 거리 | `mcl.yaml`의 `max_range` (정수 m) | 센서 사양이 10 m보다 짧으면 줄인다 |
 | 속도 환산 | VESC 설정의 `speed_to_erpm_gain` (저장소 밖) | 정해진 직선 거리를 밀거나 저속 주행해 `/odom` 이동 거리와 비교한다 |
