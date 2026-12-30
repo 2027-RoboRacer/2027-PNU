@@ -9,11 +9,11 @@ from launch_ros.actions import Node
 
 sys.path.insert(0, os.path.join(
     get_package_prefix('drive_calibration'), 'lib', 'drive_calibration'))
-import update_vesc  # noqa: E402
+import tape_calc  # noqa: E402
 
 
 def _node(context):
-    path = update_vesc.find_vesc_yaml(LaunchConfiguration('vesc_config').perform(context))
+    path = tape_calc.find_vesc_yaml(LaunchConfiguration('vesc_config').perform(context))
     print(f'기준값을 읽은 파일: {path}')
     return [Node(
         package='drive_calibration',
@@ -22,7 +22,7 @@ def _node(context):
         output='screen',
         parameters=[
             LaunchConfiguration('params_file'),
-            update_vesc.read_vesc(path),
+            tape_calc.read_vesc(path),
             {'mode': LaunchConfiguration('mode')},
         ],
     )]

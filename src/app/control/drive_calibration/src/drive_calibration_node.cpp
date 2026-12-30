@@ -1,5 +1,5 @@
 // drive_calibration_node: 직진 중립·거리 스케일·좌우 조향 게인을 실차 주행으로 측정한다.
-// 자율 체결 한 번에 측정 한 번. 값은 화면과 파일로 추천만 하고, vesc.yaml은 scripts/update_vesc.py가 고친다.
+// 자율 체결 한 번에 측정 한 번. 값은 화면과 파일로 알려 주기만 하고 vesc.yaml은 고치지 않는다.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -525,7 +525,9 @@ private:
     out << "steering_angle_to_servo_gain_left: " << corrected.gain_left << "  # 기존 " <<
       map_.gain_left << "\n";
     out << "steering_angle_to_servo_gain_right: " << corrected.gain_right << "  # 기존 " <<
-      map_.gain_right << "\n" << limits_report(corrected);
+      map_.gain_right << "\n";
+    out << "# vesc.yaml에 공용 steering_angle_to_servo_gain 하나만 있으면 평균: " <<
+      0.5 * (corrected.gain_left + corrected.gain_right) << "\n" << limits_report(corrected);
     out << "# 주의: 제어기의 steering_reach_ratio도 같은 도달각 손실을 보상한다. 게인을 고쳤으면\n"
       "#   steering_reach_ratio를 그대로 두지 말고 저속에서 다시 확인할 것(이중 보상)\n";
     return out.str();

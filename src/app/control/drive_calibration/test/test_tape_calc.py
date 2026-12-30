@@ -5,7 +5,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
-import update_vesc as uv  # noqa: E402
+import tape_calc as uv  # noqa: E402
 
 CAR = {'wheelbase': 0.33, 'speed': 1.0,
        'understeer_gradient_left': 0.014, 'understeer_gradient_right': 0.019}
@@ -33,7 +33,7 @@ def write(tmp_path, text):
 
 
 def run(path, *args):
-    return uv.main(['--vesc-config', str(path), '--params-file', PARAMS, '--yes', *args])
+    return uv.main(['--vesc-config', str(path), '--params-file', PARAMS, *args])
 
 
 def test_reads_pair_and_single_gain(tmp_path):
@@ -50,13 +50,14 @@ def test_missing_or_conflicting_values_are_rejected(tmp_path):
         uv.read_vesc(write(tmp_path, PAIR + '    servo_min: 0.15\n'))
 
 
-def test_distance_changes_only_the_value(tmp_path):
-    path = write(tmp_path, PAIR)
-    assert run(path, '--distance', '7.50:7.30', '--distance', '7.50:7.30') == 0
-    expected = f'{4420 * 7.5 / 7.3:.1f}'
-    assert path.read_text() == PAIR.replace('gain: 4420.0', f'gain: {expected}')
-    backup, = tmp_path.glob('vesc.yaml.bak.*')
-    assert backup.read_text() == PAIR
+def test_prints_values_without_touching_the_file(tmp_path, capsys):
+    path = write(tmp_path, SINGLE)
+    assert run(path, '--distance', '7.50:7.30', '--circle', 'L0.25:2.7', '--circle', 'R0.25:2.7') == 0
+    out = capsys.readouterr().out
+    assert f'{uv.ERPM}: {4420 * 7.5 / 7.3:.1f}  # 기존 4420.0' in out
+    assert '평균' in out
+    assert path.read_text() == SINGLE
+    assert list(tmp_path.iterdir()) == [path]
 
 
 def test_measurements_recover_true_map(tmp_path):
@@ -91,39 +92,11 @@ def test_drift_direction():
     assert uv.compute(vesc, CAR, [], [right], [])[uv.OFFSET] < 0.49
 
 
-def test_single_gain_needs_both_sides(tmp_path):
-    path = write(tmp_path, SINGLE)
-    assert run(path, '--circle', 'L0.25:2.7') == 1
-    assert path.read_text() == SINGLE
-    assert run(path, '--circle', 'L0.25:2.7', '--circle', 'R0.25:2.7') == 0
-    assert '_left' not in path.read_text()
-
-
 @pytest.mark.parametrize('args', [
     ['--distance', '7.5:0.73'],    # 소수점 오타
     ['--drift', '1.0:L0.9'],
     ['--circle', 'L0.25:26.1'],
 ])
-def test_implausible_input_changes_nothing(tmp_path, args):
+def test_implausible_input_is_rejected(tmp_path, args):
     path = write(tmp_path, PAIR)
     assert run(path, *args) == 1
-    assert path.read_text() == PAIR
-    assert not list(tmp_path.glob('*.bak.*'))
-
-
-def test_result_file_applies_once(tmp_path):
-    path = write(tmp_path, PAIR)
-    result = tmp_path / 'straight.yaml'
-    result.write_text('# 설명\nsteering_angle_to_servo_offset: 0.5047  # 기존 0.4900\n'
-                      'speed_to_erpm_gain: 4561.3  # 기존 4420.0\n')
-    assert run(path, '--result', str(result)) == 0
-    assert uv.read_vesc(path)[uv.OFFSET] == 0.5047
-    assert run(path, '--result', str(result)) == 1
-
-
-def test_answering_no_changes_nothing(tmp_path, monkeypatch):
-    path = write(tmp_path, PAIR)
-    monkeypatch.setattr('builtins.input', lambda _: '')
-    assert uv.main(['--vesc-config', str(path), '--params-file', PARAMS,
-                    '--distance', '7.5:7.3']) == 0
-    assert path.read_text() == PAIR

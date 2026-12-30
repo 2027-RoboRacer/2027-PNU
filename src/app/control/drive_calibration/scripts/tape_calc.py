@@ -1,19 +1,16 @@
 #!/usr/bin/env python3
-"""직접 잰 값이나 측정 결과 파일로 새 값을 계산해 vesc.yaml을 고친다.
+"""줄자로 잰 값으로 vesc.yaml에 넣을 새 값을 계산해 보여 준다. 파일은 읽기만 하고 고치지 않는다.
 
   --distance ODOM:실측       출발~정지 거리 [m].          예) --distance 7.52:7.30
   --drift 전진:L|R옆         조향 0으로 갔을 때 쏠린 거리. 예) --drift 7.30:L0.21
   --circle L|R각도:지름      뒤 차축 중앙이 그린 원 [m].   예) --circle L0.25:2.61
-  --result 파일              drive_calibration_node 결과 파일
 
-각 옵션은 여러 번 써도 되고, 여러 번 잰 값은 함께 평균한다. 바꾸기 전에 물어보고 백업을 남긴다.
+각 옵션은 여러 번 써도 되고, 여러 번 잰 값은 함께 평균한다.
 """
 import argparse
-from datetime import datetime
 import math
 import os
 import re
-import shutil
 import sys
 
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
@@ -137,23 +134,6 @@ def compute(vesc, car, distances, drifts, circles):
     return new
 
 
-def read_result(path, vesc):
-    """노드 결과 파일. 측정 뒤 vesc.yaml이 바뀌었으면 옛 결과이므로 거부한다."""
-    new = {}
-    with open(path, encoding='utf-8') as f:
-        for m in re.finditer(r'^(\w+): (\S+)  # 기존 (\S+)$', f.read(), re.M):
-            key, value, old = m.group(1), float(m.group(2)), float(m.group(3))
-            # 파일에는 반올림된 값이 적힌다.
-            if key not in vesc or abs(vesc[key] - old) > (0.1 if key == ERPM else 1e-4):
-                raise CalibrationError(
-                    f'측정 때의 {key}({old})가 지금 vesc.yaml({vesc.get(key)})과 다릅니다. '
-                    '이미 적용했거나 오래된 결과입니다')
-            new[key] = value
-    if not new:
-        raise CalibrationError(f'적용할 값이 없는 결과 파일입니다: {path}')
-    return new
-
-
 def check(vesc, new):
     merged = {**vesc, **new}
     if not vesc['servo_min'] < merged[OFFSET] < vesc['servo_max']:
@@ -166,35 +146,6 @@ def check(vesc, new):
     return merged
 
 
-def edit_text(text, new):
-    """값만 바꾸고 주석과 배치는 그대로 둔다. [(항목, 기존, 새 값)]도 함께 돌려준다."""
-    new = dict(new)
-    if read_value(text, GAIN_LEFT) is None and (GAIN_LEFT in new or GAIN_RIGHT in new):
-        sides = [new.pop(k) for k in (GAIN_LEFT, GAIN_RIGHT) if k in new]
-        if len(sides) < 2:
-            raise CalibrationError(
-                f'이 파일은 좌우 공용 {GAIN} 하나만 씁니다. 좌우 원을 모두 재서 함께 입력하세요')
-        new[GAIN] = sum(sides) / 2.0
-    changes = []
-    for key, value in new.items():
-        shown = f'{value:.1f}' if key == ERPM else f'{value:.4f}'
-        changes.append((key, read_value(text, key), float(shown)))
-        text = _pattern(key).sub(lambda m: m.group(1) + shown, text)
-    yaml.safe_load(text)
-    return text, changes
-
-
-def write_with_backup(path, text):
-    backup = f'{path}.bak.{datetime.now():%Y%m%d_%H%M%S_%f}'
-    shutil.copy2(path, backup)
-    temporary = path + '.tmp'
-    shutil.copy2(path, temporary)
-    with open(temporary, 'w', encoding='utf-8') as f:
-        f.write(text)
-    os.replace(temporary, path)
-    return backup
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -203,50 +154,36 @@ def main(argv=None):
     parser.add_argument('--distance', action='append', default=[], type=pair(positive, positive))
     parser.add_argument('--drift', action='append', default=[], type=pair(positive, signed))
     parser.add_argument('--circle', action='append', default=[], type=pair(signed, positive))
-    parser.add_argument('--result', default='')
-    parser.add_argument('--yes', action='store_true', help='묻지 않고 적용')
     args = parser.parse_args(argv)
-    measured = args.distance or args.drift or args.circle
-    if bool(measured) == bool(args.result):
-        parser.error('직접 잰 값(--distance/--drift/--circle)이나 --result 중 하나를 주세요')
+    if not (args.distance or args.drift or args.circle):
+        parser.error('--distance, --drift, --circle 중 하나 이상을 주세요')
 
     try:
         path = find_vesc_yaml(args.vesc_config)
         vesc = read_vesc(path)
-        if args.result:
-            new = read_result(os.path.expanduser(args.result), vesc)
-        else:
-            params = args.params_file or os.path.join(
-                get_package_share_directory('drive_calibration'),
-                'config', 'drive_calibration.yaml')
-            with open(params, encoding='utf-8') as f:
-                car = yaml.safe_load(f)['drive_calibration_node']['ros__parameters']
-            new = compute(vesc, car, args.distance, args.drift, args.circle)
+        params = args.params_file or os.path.join(
+            get_package_share_directory('drive_calibration'), 'config', 'drive_calibration.yaml')
+        with open(params, encoding='utf-8') as f:
+            car = yaml.safe_load(f)['drive_calibration_node']['ros__parameters']
+        new = compute(vesc, car, args.distance, args.drift, args.circle)
         merged = check(vesc, new)
-        with open(path, encoding='utf-8') as f:
-            text, changes = edit_text(f.read(), new)
     except (CalibrationError, OSError) as e:
         print(f'오류: {e}', file=sys.stderr)
         return 1
 
-    print(f'파일: {path}')
-    for key, old, value in changes:
-        print(f'  {key}: {old} -> {value}')
+    print(f'현재 값을 읽은 파일: {path}')
+    for key, value in new.items():
+        digits = 1 if key == ERPM else 4
+        print(f'{key}: {value:.{digits}f}  # 기존 {vesc[key]:.{digits}f}')
+    if GAIN_LEFT in new and GAIN_RIGHT in new:
+        print(f'# vesc.yaml에 공용 {GAIN} 하나만 있으면 평균: '
+              f'{(new[GAIN_LEFT] + new[GAIN_RIGHT]) / 2.0:.4f}')
     if OFFSET in new or GAIN_LEFT in new or GAIN_RIGHT in new:
         limits = {}
         for name, key, sign in (('좌', GAIN_LEFT, 1), ('우', GAIN_RIGHT, -1)):
             bound = 'servo_min' if merged[key] * sign < 0 else 'servo_max'
             limits[name] = sign * (vesc[bound] - merged[OFFSET]) / merged[key]
-        print(f'  낼 수 있는 최대 조향각: 좌 {limits["좌"]:.3f} / 우 {limits["우"]:.3f} rad')
-    if not args.yes and input('적용할까요? [y/N]: ').strip().lower() != 'y':
-        print('바꾸지 않았습니다.')
-        return 0
-
-    print(f'백업: {write_with_backup(path, text)}')
-    print('적용했습니다. 차량 bringup을 다시 켜야 반영됩니다.')
-    if f'{os.sep}install{os.sep}' in path:
-        print('주의: 설치 폴더의 사본을 고쳤습니다. f1tenth_ws를 다시 빌드하면 사라지니 '
-              'src의 vesc.yaml도 같은 값으로 고치세요.')
+        print(f'# 낼 수 있는 최대 조향각: 좌 {limits["좌"]:.3f} / 우 {limits["우"]:.3f} rad')
     return 0
 
 

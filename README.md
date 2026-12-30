@@ -82,7 +82,7 @@ flowchart LR
 | Local planning | `state_machine` | 주행 상태를 정하고 `/local_waypoints` 선택 | [문서](src/app/planning/state_machine/docs/state_machine_node.md) |
 | Control | `f1tenth_control` | 조향·속도 제어, 상대차 추종, `/drive` 발행 | [문서](src/app/control/f1tenth_control/README.md) |
 | Control | `drive_mode_manager` | 실차 조이스틱의 수동·자율·비상정지 전환 | [문서](src/app/control/drive_mode_manager/docs/drive_mode_manager.md) |
-| Control | `drive_calibration` | 직진 중립·속도 게인·좌우 조향 게인을 실차로 재서 `vesc.yaml`에 적용 | [문서](src/app/control/drive_calibration/docs/drive_calibration_node.md) |
+| Control | `drive_calibration` | 직진 중립·속도 게인·좌우 조향 게인을 실차로 재서 `vesc.yaml`에 넣을 값을 계산 | [문서](src/app/control/drive_calibration/docs/drive_calibration_node.md) |
 | Control | `new_map_con` | 시뮬 상대차 주행, 이전 제어기 | [문서](src/app/control/new_map_con/docs/map_controller_node.md) |
 | 공통 | `f110_msgs` | 공용 메시지 | [정의](src/rte/f110_msgs/) |
 | 공통 | `ifac_bringup` | 시뮬 통합 launch | [문서](src/ifac_bringup/README.md) |
