@@ -1,6 +1,7 @@
 drive_calibration_node:
   ros__parameters:
-    # straight: 직진 중립(offset)과 거리 스케일 / steering: 좌우 조향 게인
+    # straight: 직진 중립(offset)과 거리 스케일 / steering: 좌우 조향 게인 (센서로 자동 측정)
+    # tape_straight / tape_steering: 한 번만 달린다. calibrate.py가 골라 넘긴다.
     mode: straight
 
     # servo offset·게인·한계와 speed_to_erpm_gain은 여기 적지 않는다.
@@ -30,6 +31,10 @@ drive_calibration_node:
     straight_runs: 4                  # 왕복 2회. 방향을 번갈아 바닥 기울기를 상쇄한다
     steering_angles: [0.15, 0.25, 0.35]  # [rad] 각도마다 좌·우 한 번씩
     circle_turns: 1.0                 # 각도별 측정 바퀴 수
+    target_distance: 5.0              # [m] tape_straight 총거리. calibrate.py가 입력값으로 덮어쓴다
+    target_angle: 0.25                # [rad] tape_steering 조향각, 좌 +. 위와 같음
+    brake_deceleration: 2.0           # [m/s^2] 총거리에 맞춰 멈추기 시작할 때 쓰는 예상 감속도
+    stop_hold: 1.0                    # [s] 느려진 뒤 완전히 설 때까지 거리를 더 세는 시간
     settle_time: 1.0                  # [s] 목표 속도 도달 후 측정 시작까지
 
     # ── 자이로 영점 / 정지 판정 ──

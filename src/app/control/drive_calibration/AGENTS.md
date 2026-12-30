@@ -7,8 +7,9 @@ Package-specific rules for `src/app/control/drive_calibration`.
 - `drive_calibration_node` drives short test runs and recommends `steering_angle_to_servo_offset`,
   `steering_angle_to_servo_gain_left/right`, and `speed_to_erpm_gain`. Nothing in this
   package may write `vesc.yaml`: the user edits it by hand.
-- `scripts/tape_calc.py` prints the same values computed from tape measurements, and holds the
-  `vesc.yaml` reader used by the launch file.
+- `scripts/calibrate.py` is the interactive front end: it asks for a target, runs the node once in
+  `tape_straight`/`tape_steering` mode, asks for the tape measurement, and prints the values. It also
+  holds the `vesc.yaml` reader used by the launch file. Driving stays in the C++ node.
 - Current servo and ERPM values come from `vesc.yaml` through the launch file. Do not copy them into
   `config/drive_calibration.yaml` or give them defaults in the node.
 - It publishes `/drive` directly, so it must not run together with `f1tenth_control`. The node
@@ -33,5 +34,5 @@ Package-specific rules for `src/app/control/drive_calibration`.
 - Messages: `ackermann_msgs`, `nav_msgs`, `sensor_msgs`, `std_msgs/String` only.
 - Parameters: `config/drive_calibration.yaml`. Launch: `launch/drive_calibration.launch.py`.
 - Keep `docs/drive_calibration_node.md` (Korean) in sync with behavior.
-- Tests: `test/test_calibration_math.cpp`, `test/test_tape_calc.py`, and `test/test_virtual_car.py`, which runs the real node
+- Tests: `test/test_calibration_math.cpp`, `test/test_calibrate.py`, and `test/test_virtual_car.py`, which runs the real node
   against a simulated car with known true values.

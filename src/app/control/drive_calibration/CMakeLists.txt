@@ -30,7 +30,7 @@ install(TARGETS drive_calibration_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
-install(PROGRAMS scripts/tape_calc.py
+install(PROGRAMS scripts/calibrate.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -46,7 +46,7 @@ if(BUILD_TESTING)
   endif()
 
   find_package(ament_cmake_pytest REQUIRED)
-  ament_add_pytest_test(test_tape_calc test/test_tape_calc.py)
+  ament_add_pytest_test(test_calibrate test/test_calibrate.py)
   ament_add_pytest_test(test_virtual_car test/test_virtual_car.py
     TIMEOUT 180
     ENV NODE_BINARY=$<TARGET_FILE:drive_calibration_node>

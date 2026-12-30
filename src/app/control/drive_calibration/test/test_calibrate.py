@@ -5,11 +5,10 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
-import tape_calc as uv  # noqa: E402
+import calibrate as uv  # noqa: E402
 
 CAR = {'wheelbase': 0.33, 'speed': 1.0,
        'understeer_gradient_left': 0.014, 'understeer_gradient_right': 0.019}
-PARAMS = str(Path(__file__).parents[1] / 'config' / 'drive_calibration.yaml')
 
 PAIR = """/**:
   ros__parameters:
@@ -32,10 +31,6 @@ def write(tmp_path, text):
     return path
 
 
-def run(path, *args):
-    return uv.main(['--vesc-config', str(path), '--params-file', PARAMS, *args])
-
-
 def test_reads_pair_and_single_gain(tmp_path):
     values = uv.read_vesc(write(tmp_path, PAIR))
     assert (values[uv.GAIN_LEFT], values[uv.GAIN_RIGHT], values[uv.ERPM]) == (-0.5785, -0.4702, 4420)
@@ -50,14 +45,16 @@ def test_missing_or_conflicting_values_are_rejected(tmp_path):
         uv.read_vesc(write(tmp_path, PAIR + '    servo_min: 0.15\n'))
 
 
-def test_prints_values_without_touching_the_file(tmp_path, capsys):
-    path = write(tmp_path, SINGLE)
-    assert run(path, '--distance', '7.50:7.30', '--circle', 'L0.25:2.7', '--circle', 'R0.25:2.7') == 0
-    out = capsys.readouterr().out
-    assert f'{uv.ERPM}: {4420 * 7.5 / 7.3:.1f}  # 기존 4420.0' in out
-    assert '평균' in out
-    assert path.read_text() == SINGLE
-    assert list(tmp_path.iterdir()) == [path]
+def test_result_text_for_pair_and_shared_gain():
+    vesc = {uv.OFFSET: 0.49, uv.GAIN_LEFT: -0.5, uv.GAIN_RIGHT: -0.5, uv.ERPM: 4420.0,
+            'servo_min': 0.23, 'servo_max': 0.66}
+    new = {uv.ERPM: 4500.04, uv.GAIN_LEFT: -0.6, uv.GAIN_RIGHT: -0.5}
+    text = uv.format_result(vesc, new, shared_gain=False)
+    assert f'{uv.ERPM}: 4500.0  # 기존 4420.0' in text
+    assert f'{uv.GAIN_LEFT}: -0.6000  # 기존 -0.5000' in text
+    text = uv.format_result(vesc, new, shared_gain=True)
+    assert f'{uv.GAIN}: -0.5500  # 기존 -0.5000' in text
+    assert uv.GAIN_LEFT not in text
 
 
 def test_measurements_recover_true_map(tmp_path):
@@ -86,17 +83,17 @@ def test_measurements_recover_true_map(tmp_path):
 
 def test_drift_direction():
     vesc = {uv.OFFSET: 0.49, uv.GAIN_LEFT: -0.5, uv.GAIN_RIGHT: -0.5}
-    left = uv.pair(uv.positive, uv.signed)('7.0:L0.2')
-    right = uv.pair(uv.positive, uv.signed)('7.0:R0.2')
+    left, right = (7.0, uv.signed('L0.2')), (7.0, uv.signed('R0.2'))
     assert uv.compute(vesc, CAR, [], [left], [])[uv.OFFSET] > 0.49
     assert uv.compute(vesc, CAR, [], [right], [])[uv.OFFSET] < 0.49
 
 
-@pytest.mark.parametrize('args', [
-    ['--distance', '7.5:0.73'],    # 소수점 오타
-    ['--drift', '1.0:L0.9'],
-    ['--circle', 'L0.25:26.1'],
+@pytest.mark.parametrize('measured', [
+    ([(7.5, 0.73)], [], []),    # 소수점 오타
+    ([], [(1.0, 0.9)], []),
+    ([], [], [(0.25, 26.1)]),
 ])
-def test_implausible_input_is_rejected(tmp_path, args):
-    path = write(tmp_path, PAIR)
-    assert run(path, *args) == 1
+def test_implausible_input_is_rejected(tmp_path, measured):
+    vesc = uv.read_vesc(write(tmp_path, PAIR))
+    with pytest.raises(uv.CalibrationError):
+        uv.check(vesc, uv.compute(vesc, CAR, *measured))

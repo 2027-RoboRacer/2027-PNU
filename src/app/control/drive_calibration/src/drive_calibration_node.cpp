@@ -83,6 +83,13 @@ public:
     const auto straight_runs = declare_parameter<int>("straight_runs", 4);
     const auto angles =
       declare_parameter<std::vector<double>>("steering_angles", {0.15, 0.25, 0.35});
+    const double target_distance = declare_parameter<double>("target_distance", 5.0);
+    const double target_angle = declare_parameter<double>("target_angle", 0.25);
+    target_distance_ = target_distance;
+    brake_deceleration_ = declare_parameter<double>("brake_deceleration", 2.0);
+    stop_hold_ = declare_parameter<double>("stop_hold", 1.0);
+    straight_ = mode_ == "straight" || mode_ == "tape_straight";
+    tape_ = mode_ == "tape_straight" || mode_ == "tape_steering";
     circle_turns_ = declare_parameter<double>("circle_turns", 1.0);
     settle_time_ = declare_parameter<double>("settle_time", 1.0);
 
@@ -108,13 +115,20 @@ public:
     require(launch_speed_ > launch_exit_speed_ && launch_exit_speed_ > still_speed_,
       "launch_speed > launch_exit_speed > still_speed 이어야 합니다");
     require(straight_distance_ > 0.0 && straight_runs > 0 && circle_turns_ > 0.0 &&
-      loop_rate > 0.0 && wheelbase_ > 0.0 && erpm_gain_ > 0.0,
+      loop_rate > 0.0 && brake_deceleration_ > 0.0 && wheelbase_ > 0.0 && erpm_gain_ > 0.0,
       "거리·횟수·주기·축거·erpm 게인은 양수여야 합니다");
     require(map_.gain_left * map_.gain_right > 0.0, "좌우 servo 게인은 0이 아니고 부호가 같아야 합니다");
     require(map_.servo_min < map_.offset && map_.offset < map_.servo_max,
       "offset이 servo_min~servo_max 밖입니다");
 
-    if (mode_ == "straight") {
+    if (mode_ == "tape_straight") {
+      require(target_distance > 0.0, "target_distance는 양수여야 합니다");
+      commands_ = {0.0};
+    } else if (mode_ == "tape_steering") {
+      require(target_angle != 0.0 && target_angle <= map_.max_left() &&
+        -target_angle <= map_.max_right(), "target_angle이 0이거나 servo 한계를 넘습니다");
+      commands_ = {target_angle};
+    } else if (mode_ == "straight") {
       commands_.assign(static_cast<size_t>(straight_runs), 0.0);
     } else if (mode_ == "steering") {
       require(!angles.empty(), "steering_angles가 비어 있습니다");
@@ -125,7 +139,7 @@ public:
         commands_.push_back(-angle);
       }
     } else {
-      require(false, "mode는 straight 또는 steering 이어야 합니다");
+      require(false, "mode는 straight, steering, tape_straight, tape_steering 중 하나여야 합니다");
     }
 
     if (result_dir_.empty()) {
@@ -257,10 +271,18 @@ private:
     if (phase_ == Phase::Stop) {
       publish(0.0, stop_steering_);
       total_distance_ += velocity_ * dt;
-      if (std::abs(velocity_) < still_speed_) {
-        RCLCPP_INFO(get_logger(), "출발부터 정지까지 휠 거리: %.3f m (줄자와 비교할 값)",
-          total_distance_);
+      // 저속에서는 제동 없이 굴러가므로, 느려진 뒤에도 잠시 더 거리를 센다.
+      if (std::abs(velocity_) >= still_speed_) {
+        phase_start_ = Clock::now();
+      } else if (age(phase_start_) >= stop_hold_) {
+        if (completed_) {
+          RCLCPP_INFO(get_logger(), "출발부터 정지까지 휠 거리: %.3f m", total_distance_);
+        }
         phase_ = Phase::Wait;
+        if (tape_ && completed_) {
+          rclcpp::shutdown();
+          return;
+        }
         announce_next();
       }
       return;
@@ -273,6 +295,13 @@ private:
     }
 
     total_distance_ += velocity_ * dt;
+    // 줄자 직진: 지금 멈추기 시작하면 목표 총거리에 닿는 순간 끝낸다.
+    if (mode_ == "tape_straight" && phase_ != Phase::Still && total_distance_ +
+      velocity_ * velocity_ / (2.0 * brake_deceleration_) >= target_distance_)
+    {
+      finish_run(steering);
+      return;
+    }
     switch (phase_) {
       case Phase::Still:
         total_distance_ = 0.0;
@@ -298,7 +327,7 @@ private:
         distance_ += velocity_ * dt;
         heading_ += (yaw_rate_ - bias_) * dt;
         duration_ += dt;
-        if (mode_ == "straight" ? distance_ >= straight_distance_ :
+        if (straight_ ? !tape_ && distance_ >= straight_distance_ :
           std::abs(heading_) >= 2.0 * kPi * circle_turns_)
         {
           finish_run(steering);
@@ -329,6 +358,7 @@ private:
     phase_start_ = Clock::now();
     if (phase == Phase::Still) {
       bias_samples_.clear();
+      completed_ = false;
     } else if (phase == Phase::Accel) {
       launched_ = false;
       settle_start_ = Clock::now();
@@ -377,7 +407,7 @@ private:
       RCLCPP_INFO(get_logger(), "모든 측정이 끝났습니다. 자율을 해제하고 Ctrl-C로 종료하세요.");
       return;
     }
-    if (mode_ == "straight") {
+    if (straight_) {
       RCLCPP_INFO(get_logger(),
         "[%zu/%zu] 직진 측정. %s 세우고, 자율 해제 상태에서 다시 체결하면 출발합니다.",
         index_ + 1, commands_.size(), index_ % 2 == 0 ? "정방향으로" : "반대 방향으로 돌려");
@@ -393,11 +423,18 @@ private:
   // ── 결과 ──────────────────────────────────────────────────────────────────
   void finish_run(double command)
   {
+    completed_ = true;
+    if (tape_) {   // 계산은 줄자 값을 받은 calibrate.py가 한다
+      enter(Phase::Stop);
+      ++index_;
+      return;
+    }
     const double actual = dc::actual_steering(
       heading_, distance_, distance_ / duration_, wheelbase_, understeer_left_, understeer_right_);
-    const bool plausible = mode_ == "straight" ? std::abs(actual) <= max_straight_error_ :
+    const bool plausible = straight_ ? std::abs(actual) <= max_straight_error_ :
       std::abs(actual / command - 1.0) <= max_ratio_error_;
     if (!plausible) {
+      completed_ = false;
       std::ostringstream why;
       why << std::fixed << std::setprecision(3) << "명령 " << command << " rad에 실제 " << actual <<
         " rad로 계산됐습니다. imu_angular_scale 단위·부호와 서보암을 확인하세요";
@@ -411,7 +448,7 @@ private:
     RCLCPP_INFO(get_logger(), "측정 완료: 명령 %+.3f rad, 실제 %+.4f rad (%+.2f도), 휠 거리 %.3f m",
       command, actual, actual * kDeg, distance_);
 
-    if (mode_ == "straight") {
+    if (straight_) {
       // 측정 구간의 대부분에서 포즈가 들어온 주행만 거리 기준으로 쓴다.
       if (pose_first_ && pose_last_->distance - pose_first_->distance > 0.8 * distance_) {
         const double wheel = pose_last_->distance - pose_first_->distance;
@@ -440,7 +477,7 @@ private:
       out << "#   명령 " << std::showpos << s.command << " rad -> 실제 " << s.actual <<
         " rad\n" << std::noshowpos;
     }
-    out << (mode_ == "straight" ? straight_report() : steering_report());
+    out << (straight_ ? straight_report() : steering_report());
 
     RCLCPP_INFO(get_logger(), "\n%s", out.str().c_str());
 
@@ -541,6 +578,8 @@ private:
   double still_time_, still_speed_, still_tolerance_, stop_distance_, stop_half_angle_;
   double sensor_timeout_, mode_timeout_, accel_timeout_, measure_timeout_;
   double max_straight_error_, max_ratio_error_;
+  double target_distance_, brake_deceleration_, stop_hold_;
+  bool straight_, tape_;
 
   // 센서 최신값
   double velocity_{0.0}, yaw_rate_{0.0}, front_range_{0.0};
@@ -549,7 +588,7 @@ private:
 
   // 진행 상태
   Phase phase_{Phase::Wait};
-  bool armed_{false}, launched_{false};
+  bool armed_{false}, launched_{false}, completed_{false};
   std::optional<Clock::time_point> phase_start_, settle_start_;
   std::vector<double> commands_;
   size_t index_{0};

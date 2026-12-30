@@ -1,9 +1,11 @@
 """참값을 아는 가상 차량을 노드에 물려, 추천값이 참값으로 돌아오는지와 안전 정지를 확인한다."""
 import math
 import os
+from pathlib import Path
 import random
 import re
 import subprocess
+import sys
 import time
 
 from ackermann_msgs.msg import AckermannDriveStamped
@@ -97,7 +99,7 @@ class VirtualCar:
         self.engaged = False
         self.spin(0.3)
         self.engaged = True
-        assert self.spin_until(lambda: self.v > 1.0, 10), '출발하지 않음'
+        assert self.spin_until(lambda: self.v > 0.95, 10), '출발하지 않음'
         assert self.spin_until(lambda: self.v < 0.01, 30), '정지하지 않음'
 
 
@@ -184,3 +186,68 @@ def test_does_not_move_with_another_drive_publisher(session):
     car.engaged = True
     car.spin(2.5)
     assert car.max_v == 0.0
+
+
+def test_interactive_tape_calibration(tmp_path):
+    """calibrate.py에 사람처럼 입력한다: 직진 -> 줄자 값 -> 좌 조향 -> 지름 -> 종료."""
+    true_map = {**CONFIG, 'offset': 0.500, 1: -0.68}
+    vesc = tmp_path / 'vesc.yaml'
+    vesc.write_text('speed_to_erpm_gain: 4420.0\nsteering_angle_to_servo_offset: 0.49\n'
+                    'steering_angle_to_servo_gain_left: -0.5785\n'
+                    'steering_angle_to_servo_gain_right: -0.4702\n'
+                    'servo_min: 0.23\nservo_max: 0.66\n')
+    before = vesc.read_text()
+    os.environ['ROS_DOMAIN_ID'] = str(100 + os.getpid() % 100)
+    rclpy.init()
+    car = VirtualCar(true_map=true_map, distance_ratio=1.03)
+    log = open(tmp_path / 'log', 'w+')
+    process = subprocess.Popen(
+        [sys.executable, '-u', str(Path(__file__).parents[1] / 'scripts' / 'calibrate.py'),
+         '--vesc-config', str(vesc)], stdin=subprocess.PIPE, stdout=log, stderr=log, text=True)
+
+    def type_line(text):
+        process.stdin.write(text + '\n')
+        process.stdin.flush()
+
+    def shown(text):
+        return text in Path(log.name).read_text()
+
+    try:
+        type_line('1')
+        type_line('5')
+        assert car.spin_until(lambda: car.node.count_publishers('/drive') == 1, 15)
+        car.spin(0.5)
+        car.one_run()
+        assert car.spin_until(lambda: shown('줄자로 잰 직진 거리'), 10), Path(log.name).read_text()
+        assert math.hypot(car.x, car.y) == pytest.approx(5.0 / 1.03, abs=0.25)
+        type_line(f'{car.x:.3f}')
+        type_line(f'L{car.y:.3f}')
+
+        car.engaged = False
+        type_line('2')
+        type_line('L')
+        type_line('99')    # 한계를 넘는 각은 다시 묻는다
+        type_line('20')
+        assert car.spin_until(lambda: car.node.count_publishers('/drive') == 1, 15)
+        car.spin(0.5)
+        car.one_run()
+        assert car.spin_until(lambda: shown('줄자로 잰 원의 지름'), 10)
+        car.cmd = (1.0, math.radians(20))
+        type_line(f'{2.0 / car.curvature(1.0 / 1.03):.3f}')
+        type_line('q')
+        assert process.wait(10) == 0
+        text = Path(log.name).read_text()
+        print(text)
+        final = text[text.rindex('── vesc.yaml'):]
+
+        def value(key):
+            return float(re.search(rf'^{key}: (\S+)', final, re.M).group(1))
+        assert value('speed_to_erpm_gain') == pytest.approx(4420 * 1.03, rel=0.005)
+        assert value('steering_angle_to_servo_offset') == pytest.approx(0.500, abs=0.001)
+        assert value('steering_angle_to_servo_gain_left') == pytest.approx(-0.68, rel=0.015)
+        assert vesc.read_text() == before
+    finally:
+        process.kill()
+        log.close()
+        car.node.destroy_node()
+        rclpy.shutdown()
