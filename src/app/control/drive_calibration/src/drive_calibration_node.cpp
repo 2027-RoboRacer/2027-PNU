@@ -81,6 +81,7 @@ public:
     engaged_value_ = declare_parameter<std::string>("engaged_mode_value", "autonomous");
     imu_scale_ = declare_parameter<double>("imu_angular_scale", kPi / 180.0);
 
+    odom_speed_sign_ = declare_parameter<double>("odom_speed_sign", 1.0);
     speed_ = declare_parameter<double>("speed", 1.0);
     launch_speed_ = declare_parameter<double>("launch_speed", 0.9);
     launch_exit_speed_ = declare_parameter<double>("launch_exit_speed", 0.5);
@@ -106,6 +107,7 @@ public:
     stop_half_angle_ = declare_parameter<double>("obstacle_half_angle", 0.35);
     sensor_timeout_ = declare_parameter<double>("sensor_timeout", 0.3);
     mode_timeout_ = declare_parameter<double>("drive_mode_timeout", 1.0);
+    launch_timeout_ = declare_parameter<double>("launch_timeout", 2.0);
     accel_timeout_ = declare_parameter<double>("accel_timeout", 8.0);
     measure_timeout_ = declare_parameter<double>("measure_timeout", 40.0);
     max_straight_error_ = declare_parameter<double>("max_straight_error", 0.15);
@@ -115,6 +117,8 @@ public:
     result_dir_ = declare_parameter<std::string>("result_directory", "");
 
     // 정지로 보는 속도에서는 출발 판정이 나면 안 되므로 launch_exit_speed > still_speed.
+    require(std::abs(odom_speed_sign_) == 1.0, "odom_speed_sign은 1.0 또는 -1.0이어야 합니다");
+    require(launch_timeout_ > 0.0, "launch_timeout은 양수여야 합니다");
     require(deadman_timeout_ > 0.0 && deadman_release_time_ > deadman_timeout_,
       "deadman_release_time > deadman_timeout > 0 이어야 합니다");
     require(speed_ > launch_exit_speed_ && speed_ <= 2.0,
@@ -204,7 +208,7 @@ private:
   void on_odom(const nav_msgs::msg::Odometry::ConstSharedPtr msg)
   {
     if (!std::isfinite(msg->twist.twist.linear.x)) {return;}
-    velocity_ = msg->twist.twist.linear.x;
+    velocity_ = odom_speed_sign_ * msg->twist.twist.linear.x;
     odom_time_ = Clock::now();
   }
 
@@ -346,6 +350,21 @@ private:
       return;
     }
 
+    // 전진 속도를 읽지 못하면 거리를 모르는 채 달리게 되므로 바로 멈춘다.
+    if (phase_ != Phase::Still) {
+      if (velocity_ < -launch_exit_speed_) {
+        abort("휠 속도가 음수입니다. 바퀴가 앞으로 돌았으면 odom_speed_sign을, "
+          "뒤로 돌았으면 모터 방향을 확인하세요");
+        return;
+      }
+      if (velocity_ > launch_exit_speed_) {
+        moving_time_ = Clock::now();
+      } else if (age(moving_time_) > launch_timeout_) {
+        abort("속도 명령을 냈는데 휠 속도가 오르지 않습니다");
+        return;
+      }
+    }
+
     total_distance_ += velocity_ * dt;
     // 줄자 직진: 지금 멈추기 시작하면 목표 총거리에 닿는 순간 끝낸다.
     if (mode_ == "tape_straight" && phase_ != Phase::Still && total_distance_ +
@@ -413,7 +432,7 @@ private:
       completed_ = false;
     } else if (phase == Phase::Accel) {
       launched_ = false;
-      settle_start_ = Clock::now();
+      settle_start_ = moving_time_ = Clock::now();
     } else if (phase == Phase::Stop) {
       stop_steering_ = index_ < commands_.size() ? commands_[index_] : 0.0;
     }
@@ -628,6 +647,7 @@ private:
   double erpm_gain_, wheelbase_, understeer_left_, understeer_right_, imu_scale_;
   double speed_, launch_speed_, launch_exit_speed_, straight_distance_, circle_turns_, settle_time_;
   double still_time_, still_speed_, still_tolerance_, stop_distance_, stop_half_angle_;
+  double odom_speed_sign_, launch_timeout_;
   double deadman_timeout_, deadman_release_time_;
   double sensor_timeout_, mode_timeout_, accel_timeout_, measure_timeout_;
   double max_straight_error_, max_ratio_error_;
@@ -638,7 +658,7 @@ private:
   double velocity_{0.0}, yaw_rate_{0.0}, front_range_{0.0};
   bool engaged_{false};
   std::optional<Clock::time_point> odom_time_, imu_time_, scan_time_, mode_time_, tick_time_;
-  std::optional<Clock::time_point> unlock_time_, deadman_seen_;
+  std::optional<Clock::time_point> unlock_time_, deadman_seen_, moving_time_;
 
   // 진행 상태
   Phase phase_{Phase::Wait};

@@ -16,6 +16,8 @@ drive_calibration_node:
     # ── 토픽 ──
     drive_topic: /drive
     odom_topic: /odom                 # VESC 휠 속도
+    # 2027 차는 바퀴가 앞으로 돌 때 /odom 속도가 음수로 나온다(2026-12-30 바퀴를 띄워 확인). 정상이면 1.0.
+    odom_speed_sign: -1.0
     pose_topic: /pf/pose/odom         # 거리 기준. 없으면 거리 스케일만 생략한다
     imu_topic: /sensors/imu/raw
     scan_topic: /scan
@@ -51,6 +53,7 @@ drive_calibration_node:
     drive_mode_timeout: 1.0           # [s]
     deadman_timeout: 0.25             # [s] RB 신호가 이만큼 끊기면 뗀 것으로 본다(mux.yaml의 락과 같은 값)
     deadman_release_time: 0.5         # [s] 이만큼 떼고 있어야 다음 누름으로 출발한다
+    launch_timeout: 2.0               # [s] 달리는 중 휠 속도가 launch_exit_speed 이하로 이만큼 이어지면 정지
     accel_timeout: 8.0                # [s]
     measure_timeout: 40.0             # [s]
 

@@ -28,8 +28,9 @@ class VirtualCar:
     stock이면 순정 bringup처럼 RB(engaged)를 누른 동안만 잠금 해제를 보내고, 아니면 /drive_mode를 보낸다.
     """
 
-    def __init__(self, true_map=None, distance_ratio=1.0, engaged=False, stock=True):
+    def __init__(self, true_map=None, distance_ratio=1.0, engaged=False, stock=True, odom_sign=1.0):
         self.true_map = true_map or CONFIG
+        self.odom_sign = odom_sign    # 0이면 속도 피드백이 죽은 차
         self.distance_ratio = distance_ratio  # 휠 odom / 실제 거리
         self.rng = random.Random(1)
         self.x = self.y = self.yaw = self.v = 0.0
@@ -73,7 +74,7 @@ class VirtualCar:
         self.y += v_true * math.sin(self.yaw) * DT
 
         odom = Odometry()
-        odom.twist.twist.linear.x = self.v
+        odom.twist.twist.linear.x = self.odom_sign * self.v
         self.odom.publish(odom)
         pose = Odometry()
         pose.pose.pose.position.x = self.x + self.rng.gauss(0, 0.005)
@@ -117,7 +118,7 @@ def session(tmp_path):
     rclpy.init()
     started = []
 
-    def start(mode, **car_args):
+    def start(mode, extra=None, **car_args):
         params = {
             'mode': mode, 'speed': 2.0, 'straight_distance': 4.0, 'straight_runs': 2,
             'steering_angles': '[0.15, 0.35]', 'circle_turns': 0.5, 'still_time': 0.6,
@@ -126,6 +127,7 @@ def session(tmp_path):
             'steering_angle_to_servo_gain_left': CONFIG[1],
             'steering_angle_to_servo_gain_right': CONFIG[-1],
             'servo_min': 0.23, 'servo_max': 0.66, 'speed_to_erpm_gain': 4420.0,
+            **(extra or {}),
         }
         args = [os.environ['NODE_BINARY'], '--ros-args']
         for key, value in params.items():
@@ -157,6 +159,26 @@ def test_straight_recovers_offset_and_distance_scale(session, tmp_path):
     car.one_run()
     assert result(tmp_path, 'steering_angle_to_servo_offset') == pytest.approx(0.505, abs=0.001)
     assert result(tmp_path, 'speed_to_erpm_gain') == pytest.approx(4420 * 1.03, rel=0.01)
+
+
+def test_reversed_odom_with_sign_parameter(session, tmp_path):
+    car = session('straight', extra={'odom_speed_sign': -1.0}, odom_sign=-1.0,
+                  true_map={**CONFIG, 'offset': 0.505}, distance_ratio=1.03)
+    car.one_run()
+    car.one_run()
+    assert result(tmp_path, 'steering_angle_to_servo_offset') == pytest.approx(0.505, abs=0.001)
+    assert result(tmp_path, 'speed_to_erpm_gain') == pytest.approx(4420 * 1.03, rel=0.01)
+
+
+@pytest.mark.parametrize('odom_sign, limit', [(-1.0, 0.6), (0.0, 2.5)])
+def test_stops_soon_without_forward_speed_feedback(session, odom_sign, limit):
+    """속도가 음수이거나 0으로 읽히면 목표 거리와 상관없이 곧 멈춘다."""
+    car = session('tape_straight', extra={'target_distance': 5.0, 'speed': 1.0},
+                  odom_sign=odom_sign)
+    car.engaged = True
+    assert car.spin_until(lambda: car.v > 0.4, 10)
+    assert car.spin_until(lambda: car.v < 0.01, 5)
+    assert 0.0 < car.x < limit
 
 
 def test_steering_recovers_left_and_right_gains(session, tmp_path):
@@ -232,7 +254,8 @@ def test_interactive_tape_calibration(tmp_path):
     before = vesc.read_text()
     os.environ['ROS_DOMAIN_ID'] = str(100 + os.getpid() % 100)
     rclpy.init()
-    car = VirtualCar(true_map=true_map, distance_ratio=1.03)
+    # 기본 설정 파일(odom_speed_sign: -1.0)을 그대로 쓰므로 실차처럼 속도가 음수로 나온다.
+    car = VirtualCar(true_map=true_map, distance_ratio=1.03, odom_sign=-1.0)
     log = open(tmp_path / 'log', 'w+')
     process = subprocess.Popen(
         [sys.executable, '-u', str(Path(__file__).parents[1] / 'scripts' / 'calibrate.py'),

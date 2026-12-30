@@ -152,6 +152,8 @@ ros2 launch drive_calibration drive_calibration.launch.py mode:=steering   # 0.1
 | `circle_turns` | 1.0 | 원을 도는 바퀴 수 |
 | `target_distance` / `target_angle` | 5.0 / 0.25 | `calibrate.py`가 입력값으로 덮어쓴다 |
 | `imu_angular_scale` | 0.01745 | IMU가 rad/s로 나오면 1.0 |
+| `odom_speed_sign` | -1.0 | 2027 차는 앞으로 돌 때 `/odom` 속도가 음수라 뒤집어 읽는다. `/odom` 자체를 고치면 1.0으로 바꾼다. 바퀴가 뒤로 돌면 이 값이 아니라 모터 방향을 고친다 |
+| `launch_timeout` | 2.0 | 휠 속도가 오르지 않을 때 멈추기까지의 시간 [s] |
 | `obstacle_stop_distance` | 1.0 | 전방 정지 거리 [m]. 전방 ±20°만 본다 |
 
 ## 9. 멈추거나 출발하지 않을 때
@@ -163,6 +165,8 @@ ros2 launch drive_calibration drive_calibration.launch.py mode:=steering   # 0.1
 | 아무 반응이 없음 | RB를 누른 채 `ros2 topic hz /autonomous_unlock`이 약 20 Hz인지 확인한다 |
 | `IMU` / `odom` / `scan이 끊겼습니다` | `ros2 topic hz`로 해당 토픽을 확인한다 |
 | `전방 장애물이 가깝습니다` | 공간을 더 확보한다 |
+| `휠 속도가 음수입니다` | 바퀴가 도는 방향을 보고 `odom_speed_sign`(앞) 또는 모터 방향(뒤)을 확인한다 |
+| `휠 속도가 오르지 않습니다` | 바퀴가 도는지, `/odom` 속도가 바뀌는지 확인한다 |
 | `목표 속도에 도달하지 못했습니다` | 모터 출발 상태와 배터리를 확인한다 |
 | `명령 … rad에 실제 … rad로 계산됐습니다` | `imu_angular_scale`의 단위와 부호, 서보암을 확인한다 |
 
