@@ -1,0 +1,66 @@
+drive_calibration_node:
+  ros__parameters:
+    # straight: 직진 중립(offset)과 거리 스케일 / steering: 좌우 조향 게인 (센서로 자동 측정)
+    # tape_straight / tape_steering: 한 번만 달린다. calibrate.py가 골라 넘긴다.
+    mode: straight
+
+    # servo offset·게인·한계와 speed_to_erpm_gain은 여기 적지 않는다.
+    # launch가 젯슨 f1tenth_stack의 vesc.yaml에서 직접 읽어 넘긴다.
+
+    # ── 차량 모델 (control_map_node 와 같은 값) ──
+    wheelbase: 0.33
+    # 언더스티어는 2026 차에서 잰 값이다. 2027 차 실측 전이며 1.0 m/s, 0.35 rad에서 결과를 약 4~6% 좌우한다.
+    understeer_gradient_left: 0.014   # [rad/(m/s^2)]
+    understeer_gradient_right: 0.019
+
+    # ── 토픽 ──
+    drive_topic: /drive
+    odom_topic: /odom                 # VESC 휠 속도
+    # 바퀴가 앞으로 도는데 /odom 속도가 음수로 나오는 차만 -1.0. 2027 차는 2026-12-30에 vesc_to_odom을
+    # 고쳐 양수로 나온다.
+    odom_speed_sign: 1.0
+    pose_topic: /pf/pose/odom         # 거리 기준. 없으면 거리 스케일만 생략한다
+    imu_topic: /sensors/imu/raw
+    scan_topic: /scan
+    # 출발 허가: drive_mode_topic이 발행되면 그 모드를, 없으면(순정 bringup) RB 잠금을 따른다.
+    drive_mode_topic: /drive_mode
+    engaged_mode_value: autonomous
+    deadman_topic: /autonomous_unlock # joy_teleop이 RB를 누른 동안만 false를 20 Hz로 보낸다
+    imu_angular_scale: 0.017453293    # VESC 자이로는 deg/s 로 나온다. rad/s 면 1.0
+
+    # ── 주행 ──
+    speed: 1.0                        # [m/s] 2.0 이하. 센서리스 데드존(~0.5)보다 위
+    launch_speed: 0.9                 # [m/s] 출발이 확인될 때까지의 명령 상한
+    launch_exit_speed: 0.5            # [m/s] 이 속도를 넘으면 출발한 것으로 본다
+    straight_distance: 5.0            # [m] 측정 구간. 가속·정지에 2~3 m 더 필요하다
+    straight_runs: 4                  # 왕복 2회. 방향을 번갈아 바닥 기울기를 상쇄한다
+    steering_angles: [0.15, 0.25, 0.35]  # [rad] 각도마다 좌·우 한 번씩
+    circle_turns: 1.0                 # 각도별 측정 바퀴 수
+    target_distance: 5.0              # [m] tape_straight 총거리. calibrate.py가 입력값으로 덮어쓴다
+    target_angle: 0.25                # [rad] tape_steering 조향각, 좌 +. 위와 같음
+    brake_deceleration: 2.0           # [m/s^2] 총거리에 맞춰 멈추기 시작할 때 쓰는 예상 감속도
+    stop_hold: 1.0                    # [s] 느려진 뒤 완전히 설 때까지 거리를 더 세는 시간
+    settle_time: 1.0                  # [s] 목표 속도 도달 후 측정 시작까지
+
+    # ── 자이로 영점 / 정지 판정 ──
+    still_time: 2.0                   # [s]
+    still_speed: 0.2                  # [m/s] 정지 중 VESC odom 노이즈가 0.15 까지 나온다
+    still_yaw_rate_tolerance: 0.01    # [rad/s]
+
+    # ── 안전 ──
+    obstacle_stop_distance: 1.0       # [m] 전방에 이보다 가까운 것이 있으면 정지
+    obstacle_half_angle: 0.35         # [rad]
+    sensor_timeout: 0.3               # [s] odom·IMU·scan
+    drive_mode_timeout: 1.0           # [s]
+    deadman_timeout: 0.25             # [s] RB 신호가 이만큼 끊기면 뗀 것으로 본다(mux.yaml의 락과 같은 값)
+    deadman_release_time: 0.5         # [s] 이만큼 떼고 있어야 다음 누름으로 출발한다
+    launch_timeout: 2.0               # [s] 달리는 중 휠 속도가 launch_exit_speed 이하로 이만큼 이어지면 정지
+    accel_timeout: 8.0                # [s]
+    measure_timeout: 40.0             # [s]
+
+    # 이보다 큰 오차는 배선·단위·서보암 문제로 보고 표본을 버린다.
+    max_straight_error: 0.15          # [rad]
+    max_steering_ratio_error: 0.5     # |실제/명령 - 1|
+
+    loop_rate: 50.0                   # [Hz]
+    result_directory: ""              # 비우면 ~/.f1tenth/calibration
