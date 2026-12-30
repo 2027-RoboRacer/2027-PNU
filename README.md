@@ -24,7 +24,7 @@ F1TENTH 차량의 위치추정, 전역·로컬 계획, 장애물 인지, 상태 
 │   │   ├── localization/          # kinematic_localization
 │   │   ├── perception/            # obstacle_detector
 │   │   ├── planning/              # global/local planning, state machine, 경로 생성기
-│   │   └── control/               # f1tenth_control, new_map_con
+│   │   └── control/               # f1tenth_control, new_map_con, drive_calibration
 │   ├── rte/                       # f110_msgs 공용 인터페이스
 │   └── tools/                     # lap_referee, lap_timer
 ├── third_party/                   # 외부 소스·라이브러리
@@ -45,6 +45,7 @@ F1TENTH 차량의 위치추정, 전역·로컬 계획, 장애물 인지, 상태 
 | `state_machine` | `src/app/planning/` | 주행 상태와 `/local_waypoints` 선택 |
 | `f1tenth_control` | `src/app/control/` | 조향·속도 제어와 `/drive` 전달 |
 | `new_map_con` | `src/app/control/` | 시뮬레이션 상대차와 레거시 컨트롤러 |
+| `drive_calibration` | `src/app/control/` | 직진 중립·거리 스케일·좌우 조향 게인 실차 측정 |
 | `f110_msgs` | `src/rte/` | 공용 메시지 정의 |
 | `lap_referee`, `lap_timer` | `src/tools/` | 랩 판정과 계측 |
 

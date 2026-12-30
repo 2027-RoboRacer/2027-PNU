@@ -1,0 +1,182 @@
+"""참값을 아는 가상 차량을 노드에 물려, 추천값이 참값으로 돌아오는지와 안전 정지를 확인한다."""
+import math
+import os
+import random
+import re
+import subprocess
+import time
+
+from ackermann_msgs.msg import AckermannDriveStamped
+from nav_msgs.msg import Odometry
+import pytest
+import rclpy
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Imu, LaserScan
+from std_msgs.msg import String
+
+L = 0.33
+K_US = {1: 0.014, -1: 0.019}
+CONFIG = {'offset': 0.49, 1: -0.5785, -1: -0.4702}
+DT = 0.02
+
+
+class VirtualCar:
+    """f1tenth_stack + 차량. servo 변환은 CONFIG로, 실제 바퀴는 true_map으로 움직인다."""
+
+    def __init__(self, true_map=None, distance_ratio=1.0, engaged=False):
+        self.true_map = true_map or CONFIG
+        self.distance_ratio = distance_ratio  # 휠 odom / 실제 거리
+        self.rng = random.Random(1)
+        self.x = self.y = self.yaw = self.v = 0.0
+        self.max_v = 0.0
+        self.cmd = (0.0, 0.0)
+        self.engaged = engaged
+        self.front = 20.0
+        self.tick = 0
+        self.node = rclpy.create_node('virtual_car')
+        qos = qos_profile_sensor_data
+        self.odom = self.node.create_publisher(Odometry, '/odom', qos)
+        self.pose = self.node.create_publisher(Odometry, '/pf/pose/odom', qos)
+        self.imu = self.node.create_publisher(Imu, '/sensors/imu/raw', qos)
+        self.scan = self.node.create_publisher(LaserScan, '/scan', qos)
+        self.mode = self.node.create_publisher(String, '/drive_mode', 10)
+        self.node.create_subscription(AckermannDriveStamped, '/drive', self.on_drive, 10)
+        self.node.create_timer(DT, self.step)
+
+    def on_drive(self, msg):
+        self.cmd = (msg.drive.speed, msg.drive.steering_angle)
+
+    def curvature(self, v):
+        side = 1 if self.cmd[1] >= 0 else -1
+        servo = min(0.66, max(0.23, CONFIG['offset'] + CONFIG[side] * self.cmd[1]))
+        true_side = 1 if servo <= self.true_map['offset'] else -1
+        delta = (servo - self.true_map['offset']) / self.true_map[true_side]
+        kappa = 0.0
+        for _ in range(20):
+            kappa = math.tan(delta - K_US[true_side] * v * v * kappa) / L
+        return kappa
+
+    def step(self):
+        target = self.cmd[0] if self.engaged else 0.0
+        self.v += max(-4.0 * DT, min(4.0 * DT, target - self.v))
+        self.max_v = max(self.max_v, self.v)
+        v_true = self.v / self.distance_ratio
+        rate = self.curvature(v_true) * v_true
+        self.yaw += rate * DT
+        self.x += v_true * math.cos(self.yaw) * DT
+        self.y += v_true * math.sin(self.yaw) * DT
+
+        odom = Odometry()
+        odom.twist.twist.linear.x = self.v
+        self.odom.publish(odom)
+        pose = Odometry()
+        pose.pose.pose.position.x = self.x + self.rng.gauss(0, 0.005)
+        pose.pose.pose.position.y = self.y + self.rng.gauss(0, 0.005)
+        self.pose.publish(pose)
+        imu = Imu()
+        imu.angular_velocity.z = math.degrees(rate) + 0.5 + self.rng.gauss(0, 0.058)
+        self.imu.publish(imu)
+        scan = LaserScan(angle_min=-1.0, angle_max=1.0, angle_increment=0.1, range_min=0.02,
+                         range_max=30.0, ranges=[self.front] * 21)
+        self.scan.publish(scan)
+        self.mode.publish(String(data='autonomous' if self.engaged else 'manual'))
+
+    def spin(self, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.01)
+
+    def spin_until(self, condition, timeout):
+        end = time.monotonic() + timeout
+        while not condition() and time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.01)
+        return condition()
+
+    def one_run(self):
+        """해제 -> 체결 -> 출발 -> 정지까지."""
+        self.engaged = False
+        self.spin(0.3)
+        self.engaged = True
+        assert self.spin_until(lambda: self.v > 1.0, 10), '출발하지 않음'
+        assert self.spin_until(lambda: self.v < 0.01, 30), '정지하지 않음'
+
+
+@pytest.fixture
+def session(tmp_path):
+    os.environ['ROS_DOMAIN_ID'] = str(100 + os.getpid() % 100)
+    rclpy.init()
+    started = []
+
+    def start(mode, **car_args):
+        params = {
+            'mode': mode, 'speed': 2.0, 'straight_distance': 4.0, 'straight_runs': 2,
+            'steering_angles': '[0.15, 0.35]', 'circle_turns': 0.5, 'still_time': 0.6,
+            'settle_time': 0.4, 'result_directory': tmp_path,
+        }
+        args = [os.environ['NODE_BINARY'], '--ros-args']
+        for key, value in params.items():
+            args += ['-p', f'{key}:={value}']
+        car = VirtualCar(**car_args)
+        started.append((subprocess.Popen(args), car))
+        assert car.spin_until(lambda: car.node.count_publishers('/drive') == 1, 10)
+        car.spin(0.5)
+        return car
+
+    yield start
+    for process, car in started:
+        process.terminate()
+        process.wait(10)
+        car.node.destroy_node()
+    rclpy.shutdown()
+
+
+def result(tmp_path, key):
+    files = list(tmp_path.glob('*.yaml'))
+    assert len(files) == 1
+    return float(re.search(rf'^{key}: (\S+)', files[0].read_text(), re.M).group(1))
+
+
+def test_straight_recovers_offset_and_distance_scale(session, tmp_path):
+    true_map = {**CONFIG, 'offset': 0.505}
+    car = session('straight', true_map=true_map, distance_ratio=1.03)
+    car.one_run()
+    car.one_run()
+    assert result(tmp_path, 'steering_angle_to_servo_offset') == pytest.approx(0.505, abs=0.001)
+    assert result(tmp_path, 'speed_to_erpm_gain') == pytest.approx(4420 * 1.03, rel=0.01)
+
+
+def test_steering_recovers_left_and_right_gains(session, tmp_path):
+    car = session('steering', true_map={**CONFIG, 1: -0.68, -1: -0.43})
+    for _ in range(4):
+        car.one_run()
+    assert result(tmp_path, 'steering_angle_to_servo_gain_left') == pytest.approx(-0.68, rel=0.015)
+    assert result(tmp_path, 'steering_angle_to_servo_gain_right') == pytest.approx(-0.43, rel=0.015)
+
+
+def test_stops_for_obstacle_and_needs_reengage(session, tmp_path):
+    car = session('straight')
+    car.spin(0.3)
+    car.engaged = True
+    assert car.spin_until(lambda: car.v > 1.0, 10)
+    car.front = 0.5
+    assert car.spin_until(lambda: car.v < 0.01, 2)
+    car.front = 20.0
+    car.max_v = 0.0
+    car.spin(2.0)
+    assert car.max_v == 0.0
+    assert not list(tmp_path.glob('*.yaml'))
+
+
+def test_does_not_move_if_already_engaged_at_startup(session):
+    car = session('straight', engaged=True)
+    car.spin(2.5)
+    assert car.max_v == 0.0
+
+
+def test_does_not_move_with_another_drive_publisher(session):
+    car = session('straight')
+    car.node.create_publisher(AckermannDriveStamped, '/drive', 10)
+    car.spin(0.5)
+    car.engaged = True
+    car.spin(2.5)
+    assert car.max_v == 0.0

@@ -1,0 +1,132 @@
+# drive_calibration_node 사용법
+
+차를 직접 짧게 주행시켜 직진 중립, 거리 스케일, 좌우 조향 게인을 재고, 젯슨 `vesc.yaml`에 넣을
+값을 추천하는 노드다. 값은 화면과 파일로 알려 주기만 하고 `vesc.yaml`은 고치지 않는다.
+
+| 모드 | 주행 | 추천하는 값 |
+|---|---|---|
+| `straight` | 조향 0으로 5 m 직진 4회(왕복 2회) | `steering_angle_to_servo_offset`, `speed_to_erpm_gain` |
+| `steering` | 0.15 / 0.25 / 0.35 rad로 좌우 원 주행 | `steering_angle_to_servo_gain_left`, `_right` |
+
+**`straight`를 먼저 하고 값을 적용한 뒤 `steering`을 한다.** 조향 계산은 offset과 휠 속도가 맞다고
+가정하므로 순서를 바꾸면 게인이 틀어진다.
+
+## 1. 준비
+
+1. 서보암과 타이로드가 풀리지 않았는지, 바퀴가 눈으로 보기에 곧은지 확인한다. 크게 틀어졌으면
+   offset이 아니라 서보암 위치부터 고친다. offset을 옮긴 만큼 한쪽 최대 조향각이 줄어든다.
+2. `config/drive_calibration.yaml`의 offset, 좌우 게인, `servo_min/max`, `speed_to_erpm_gain`을
+   젯슨 `f1tenth_stack/config/vesc.yaml`의 현재 값과 똑같이 맞춘다. 추천값은 이 값에서 출발해 계산한다.
+3. 공간을 확보한다. `straight`는 앞으로 약 9 m, `steering`은 가장 큰 원의 지름이 약 4.4 m이므로
+   여유를 포함해 약 7 m × 7 m가 필요하다. 좁으면 `steering_angles`에서 0.15를 빼거나 키운다.
+4. E-stop을 바로 누를 수 있는 사람이 옆에 있어야 한다.
+
+## 2. 빌드
+
+```bash
+cd ~/2026_IFAC
+source /opt/ros/humble/setup.zsh
+colcon build --symlink-install --packages-select drive_calibration
+source install/setup.zsh
+```
+
+## 3. 직진 측정
+
+1. `f110` bringup을 켠다. **`f1tenth_control`은 끈다.** `/drive` 발행자가 둘이면 출발하지 않는다.
+2. 거리 스케일도 재려면 `kinematic_localization`을 켜고 초기 위치를 맞춘다. 없으면 offset만 나온다.
+3. 수동(자율 해제) 상태에서 실행한다.
+
+   ```bash
+   ros2 launch drive_calibration drive_calibration.launch.py mode:=straight
+   ```
+
+4. 차를 세우고 자율을 체결한다. 2초 동안 자이로 영점을 잡은 뒤 출발해 스스로 멈춘다.
+   **체결 한 번에 한 번만 달린다.**
+5. 자율을 해제하고 차를 반대 방향으로 돌려 놓은 뒤 다시 체결한다. 화면의 안내대로 4회 반복한다.
+6. 추천값을 `vesc.yaml`에 적용하고 bringup을 다시 켠다. 이 패키지의 YAML도 같은 값으로 고친다.
+7. 한 번 더 재서 쏠림이 주행 간 편차 수준으로 줄었는지 확인한다.
+
+## 4. 조향 측정
+
+```bash
+ros2 launch drive_calibration drive_calibration.launch.py mode:=steering
+```
+
+각도마다 좌, 우 순서로 한 바퀴씩 총 6회 달린다. 매번 자율을 해제했다가 다시 체결한다.
+
+## 5. 결과 적용
+
+결과는 `~/.f1tenth/calibration/<모드>_<시각>.yaml`에 저장된다. 아래는 가상 차량 시험 출력의 일부다.
+
+```yaml
+# 직진 쏠림: 좌 0.0254 rad (1.4531도), 주행 간 편차 0.0001 rad
+steering_angle_to_servo_offset: 0.5047  # 기존 0.4900
+# 이 값을 적용했을 때 낼 수 있는 최대 조향각: 좌 0.475 / 우 0.330 rad
+speed_to_erpm_gain: 4561.3  # 기존 4420.0
+```
+
+값을 적용했으면 다음도 함께 처리한다.
+
+- 출력된 최대 조향각이 `control_real.launch.py`의 `max_steering_left/right`,
+  `local_planning.yaml`의 `control_max_steering_left/right_rad`보다 작으면 두 곳을 그 값 이하로 낮춘다.
+  최대 조향각이 더 크게 나와도 기계 간섭 한계(약 0.41 rad)를 넘겨 올리지 않는다.
+- offset이나 게인을 바꿨으면 학습된 트림을 지운다: `rm ~/.f1tenth/steering_trim.yaml`
+- 조향 게인을 바꿨으면 제어기의 `steering_reach_ratio`(현재 0.85)도 다시 본다. 둘 다 도달각 손실을
+  보상하므로 같이 두면 과조향이 될 수 있다.
+- `speed_to_erpm_gain`이 커지면 같은 명령에 실제로 더 빨라진다. `max_speed`를 낮춰 다시 확인한다.
+
+## 6. 동작 원리
+
+- 정지 상태에서 자이로 평균을 영점으로 뺀 뒤, 측정 구간의 회전량과 휠 거리를 적분한다.
+- 곡률 `κ = 회전량 / 거리`에서 실제 조향각 `atan(L·κ) + K_us·v²·κ`를 구한다. `control_map_node`와
+  같은 모델이다.
+- offset은 조향 0에서 나온 실제 조향각만큼 옮기고, 게인은 좌우 각각 최소제곱으로 맞춘다.
+- 거리 스케일은 같은 구간의 휠 거리와 위치추정 이동거리의 비율이다. 가속과 정지 구간은 제외한다.
+- 요레이트는 `/odom`이 아닌 IMU 원본을 쓴다. `/odom`은 IMU가 끊기면 조향 명령으로 요레이트를
+  합성하므로 잴 대상을 기준으로 쓰는 셈이 된다.
+
+## 7. 토픽
+
+| 방향 | 토픽 | 메시지 | 용도 |
+|---|---|---|---|
+| 발행 | `/drive` | `ackermann_msgs/AckermannDriveStamped` | 시험 주행 명령(자율 체결 중에만) |
+| 구독 | `/odom` | `nav_msgs/Odometry` | 휠 속도 |
+| 구독 | `/sensors/imu/raw` | `sensor_msgs/Imu` | 요레이트(deg/s) |
+| 구독 | `/pf/pose/odom` | `nav_msgs/Odometry` | 거리 기준(선택) |
+| 구독 | `/scan` | `sensor_msgs/LaserScan` | 전방 장애물 정지 |
+| 구독 | `/drive_mode` | `std_msgs/String` | 자율 체결 상태 |
+
+## 8. 주요 파라미터
+
+전체 목록과 설명은 `config/drive_calibration.yaml`에 있다. 다른 파일을 쓰려면
+`params_file:=<경로>`를 준다.
+
+| 파라미터 | 기본값 | 설명 |
+|---|---|---|
+| `speed` | 1.0 | 측정 속도 [m/s], 최대 2.0 |
+| `straight_distance` / `straight_runs` | 5.0 / 4 | 직진 측정 거리 [m]와 횟수 |
+| `steering_angles` | 0.15, 0.25, 0.35 | 조향 측정각 [rad] |
+| `imu_angular_scale` | 0.01745 | IMU가 rad/s로 나오면 1.0 |
+| `obstacle_stop_distance` | 1.0 | 전방 정지 거리 [m]. 전방 ±20°만 본다 |
+
+## 9. 멈추거나 출발하지 않을 때
+
+| 메시지 | 조치 |
+|---|---|
+| `/drive에 다른 발행자가 있습니다` | `f1tenth_control`을 끈다 |
+| 아무 반응이 없음 | `/drive_mode`가 발행되는지 확인하고, 자율을 한 번 해제했다가 체결한다 |
+| `IMU` / `odom` / `scan이 끊겼습니다` | `ros2 topic hz`로 해당 토픽을 확인한다 |
+| `전방 장애물이 가깝습니다` | 공간을 더 확보한다 |
+| `목표 속도에 도달하지 못했습니다` | 모터 출발 상태와 배터리를 확인한다 |
+| `명령 … rad에 실제 … rad로 계산됐습니다` | `imu_angular_scale`의 단위와 부호, 서보암을 확인한다 |
+
+어떤 이유로든 멈춘 측정은 버려지고, 다시 체결하면 같은 측정부터 이어서 한다.
+
+## 10. 시험
+
+```bash
+colcon test --packages-select drive_calibration && colcon test-result --verbose
+```
+
+`test_virtual_car.py`는 참값을 아는 가상 차량으로 실제 노드를 끝까지 돌려, 추천값이 참값으로
+돌아오는지와 안전 정지를 확인한다.
