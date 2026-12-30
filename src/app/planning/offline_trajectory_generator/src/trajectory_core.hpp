@@ -49,8 +49,8 @@ struct Args {
   // Steering geometry (feasible optimizer only). Per side, the curvature limit is
   // min(max_curvature, tan(max_steer) / wheelbase), as in local_planning.
   double wheelbase = 0.33;
-  double max_steer_left = 0.410;
-  double max_steer_right = 0.361;
+  double max_steer_left = 0.38;
+  double max_steer_right = 0.31;
   double max_steer_rate = 7.0;  // servo speed [rad/s], applied at max_speed
   double smooth_sigma = 2.0;
   double raceline_smooth_sigma = 1.0;
