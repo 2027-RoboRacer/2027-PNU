@@ -26,7 +26,7 @@
 ## 2. 빌드
 
 ```bash
-cd <저장소 경로>
+cd ~/2027-PNU
 source /opt/ros/humble/setup.zsh
 colcon build --symlink-install --packages-select drive_calibration
 source install/setup.zsh
