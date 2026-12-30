@@ -31,7 +31,7 @@ Terminator가 없으면 먼저 설치합니다: `sudo apt install terminator`
 | # | role | 실행 내용 | 대기(초) |
 |---|---|---|---|
 | 1 | `f1sim` | `ros2 launch f1tenth_gym_ros gym_bridge_launch.py` (`sim_ws` 우선 탐색) | 0 |
-| 2 | `mcl` | `ros2 launch kinematic_localization kinematic_localization.launch.py map_name:=<맵> use_sim_time:=false odom_topic:=/ego_racecar/odom base_frame:=ego_racecar/base_link` | 3 |
+| 2 | `mcl` | `ros2 launch particle_filter_cpp mcl.launch.py map_name:=<맵> use_sim_time:=false odom_topic:=/ego_racecar/odom base_frame:=ego_racecar/base_link laser_frame:=ego_racecar/laser scan_match_enabled:=false` | 3 |
 | 3 | `global` | `ros2 launch global_planning global_planning.launch.py` | 6 |
 | 4 | `local` | `ros2 launch local_planning local_planning.launch.py` | 8 |
 | 5 | `state` | `ros2 launch state_machine state_machine.launch.py` (`/state` + `/local_waypoints`) | 9 |

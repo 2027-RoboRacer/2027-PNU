@@ -142,6 +142,18 @@ resources/raceline/<map_yaml_file_name>/
 - `--d-ratio-alpha-smooth-sigma`: d_ratio 횡 이동량을 순환 가우시안으로 완화하는 폭(샘플 단위,
   기본 `0.0`=끔)이다. 완화 후 원시 가용 폭 범위로 다시 잘라내므로(clip) 벽 쪽으로는 절대
   넘치지 않는다. 켜면 각 점의 최종 비율이 목표 비율과 정확히 일치하지는 않게 된다.
+- `--optimizer feasible`: 차가 실제로 조향할 수 있는 범위에서 가장 빠른 라인을 찾는다. 좌우 조향각,
+  조향 속도, 벽 여유(`safety-width/2 + boundary-margin`)를 페널티가 아닌 **제약**으로 지키면서
+  곡률과 경로 길이를 함께 줄인다. 길이 가중치는 여러 값을 시도해 속도 프로파일의 랩타임이 가장 짧은
+  것을 자동 선택한다(`metadata.json`의 `feasible_length_weight`). 제약을 만족하는 경로가 없으면
+  파일을 쓰지 않고 오류로 끝난다. 평활·직선 보정 후처리는 적용하지 않는다.
+  - **`--boundary-margin`에 제어기 추종 오차를 반드시 포함한다.** 기본값 `0.03`으로는 코너 안쪽
+    벽에 닿는다. `kinematic_localization/map` 시뮬(`safety-width` 0.35, `max-speed` 4.0)에서
+    `0.03`~`0.30`은 충돌했고 `0.40` 이상은 완주했다. `0.50`부터 시작하는 것을 권장한다.
+- `--wheelbase`, `--max-steer-left`, `--max-steer-right`: `feasible`의 조향 한계이다(기본 `0.33` m,
+  `0.410` rad, `0.361` rad). 방향별 곡률 한계는 `tan(조향각)/wheelbase`와 `--max-curvature` 중 작은 값이다.
+- `--max-steer-rate`: `feasible`의 조향 속도 한계[rad/s]이다(기본 `7.0`). `--max-speed`로 달릴 때를
+  기준으로 적용하므로 느린 코너에서는 보수적이다.
 - `--max-optimizer-iter`: 최소 곡률 최적화(L-BFGS-B)의 최대 반복 횟수이다. 기본값은 `200`이다. `optimizer-step`을 적정 범위로 두면 보통 이 한도 안에서 정상 수렴한다. 변수가 많거나 map이 어려운 경우에만 한도에 도달하는데, 이때도 그때까지 찾은 최적 경로를 그대로 사용하므로 별도 경고를 출력하지 않는다. 경고가 자주 보인다면 `optimizer-step`을 키우는 것이 정석적인 해결책이다.
 - `--no-straighten-straights`: 직선 후보 구간을 직선으로 보정하는 후처리를 끈다.
 - `--straight-kappa-threshold`: 이 값보다 작은 절대 곡률을 직선 후보로 본다. 기본값은 `0.2` rad/m이다.

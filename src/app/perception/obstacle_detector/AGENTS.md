@@ -19,7 +19,7 @@ must not weaken the repository-root `AGENTS.md`.
 
 | 파라미터 | 값 | 왜 |
 |---|---|---|
-| `dynamic_min_translation_m` | **0.18** (양쪽 동일) | 0.18 = 0.2 s 창에서 0.9 m/s, 0.30 = 1.5 m/s. 0.30 이면 감속하며 코너에 진입하는 상대차가 DYNAMIC 이 되지 못해 `/opp_obs` 가 비고 CRUISE 가 걸리지 않는다. 반대 위험(정적 박스가 위치추정 지터로 DYNAMIC 표를 받아 `/confirmed_static_obs` 에서 이탈, run_0814_010624 t=317 id42)은 실측으로 마진 확인: 2026-08-23 백 3개에서 정적 박스 two-edge 병진 증명 p99 0.10~0.14, 0.18 초과 0.00~0.35%. 남는 오분류는 `dynamic_translation_persistence_sec`(0.30)이 한 번 더 거른다. |
+| `dynamic_min_translation_m` | **0.18** (양쪽 동일) | **2026-12-28 부터 창이 0.30 s 라 0.18 = 0.6 m/s.** 이하 수치는 옛 0.2 s 창 기준: 0.18 = 0.9 m/s, 0.30 = 1.5 m/s. 0.30 이면 감속하며 코너에 진입하는 상대차가 DYNAMIC 이 되지 못해 `/opp_obs` 가 비고 CRUISE 가 걸리지 않는다. 반대 위험(정적 박스가 위치추정 지터로 DYNAMIC 표를 받아 `/confirmed_static_obs` 에서 이탈, run_0814_010624 t=317 id42)은 실측으로 마진 확인: 2026-08-23 백 3개에서 정적 박스 two-edge 병진 증명 p99 0.10~0.14, 0.18 초과 0.00~0.35%. 남는 오분류는 `dynamic_translation_persistence_sec`(현재 0.40)이 한 번 더 거른다. |
 
 ⚠️ 이 값은 **CRUISE 활성화 3요소** 중 하나다. 나머지 둘은 `state_machine` 의
 `allow_cruise_transition` 과 `f1tenth_control` 런치의 `cruise_enable` 이며, 셋은 항상 같이
@@ -89,7 +89,20 @@ Keep the scan-driven pipeline ordered as follows:
     later viewpoint drift and false Dynamic evidence must not move it. Tracks that never become
     Static fall back to their last associated measurement, never a prediction-only Kalman
     position. Re-identify dormant IDs when either the Frenet envelopes or measured map-frame AABBs
-    form the same configured spatial cluster. Clear this identity memory on CLCS rebuild. In parallel,
+    form the same configured spatial cluster. Clear this identity memory on CLCS rebuild.
+    A moving opponent leaves that cluster while hidden, so `reidentifyOpponents()` handles it
+    separately: once a newly numbered track is `Dynamic` (and has left its `Static` anchor, if it
+    had one), it takes the ID of the one lost Dynamic object, coasting or dormant, that could have
+    driven there within `opponent_reid_max_sec`. Reuse the ID only, never the old speed. Zero or
+    several candidates mean a new ID. Do not add a lower distance bound (cars brake while hidden)
+    and do not relax the anchor check (a jittering box must not take an opponent's ID). A new track
+    that such a lost object could have driven to is confirmed after
+    `opponent_reacquire_persistence_sec`; keep that shortcut limited to `Unknown` tracks. A car passing
+    a box can inherit the box's ID at spawn (or the reverse); `separateSharedIds()` gives one of
+    them a new ID as soon as one is `Dynamic` and the other `Static`. Once a track is `Dynamic`,
+    predict `vs` with `process_var_vs_dynamic`; raising `process_var_vs` itself also changes the
+    motion votes and lost most detections in the simulator. Keep `ttl_dynamic` near 1 s of scans: a
+    longer coasting prediction grabs a box first seen near it and publishes the box as the opponent. In parallel,
     maintain a classification-only map-frame CV Kalman state `[x, vx, y, vy]` from associated
     AABB centres.
 11. Keep existence and motion state machines separate. Existence uses
@@ -97,7 +110,8 @@ Keep the scan-driven pipeline ordered as follows:
     `Raw/Tentative` never publish. Only `Confirmed` tracks collect map-velocity chi-square
     evidence and transition among `Unknown`, `Static`, and `Dynamic`. Motion status only selects
     the output layer; the same public physical-object ID must be used on `/static_obs`,
-    `/confirmed_static_obs`, and `/opp_obs`.
+    `/confirmed_static_obs`, and `/opp_obs`. The one exception is the single switch from the new
+    number to the lost opponent's ID, or the split of a shared ID, described in step 10.
 12. Compute `Tv=vᵀPv⁻¹v` from the map KF velocity and covariance through a regularized Eigen LDLT
     solve. Never form an inverse. Vote only on associated measurements; prediction-only frames add
     neither motion evidence nor map-position history. Require map-position RMS persistence for
@@ -261,11 +275,13 @@ published Frenet bounds instead of reprojecting the Cartesian metadata.
   `HoldFallsBackToPermissiveWhenCorroborationDisabled` in `test/test_obstacle_tracker.cpp`.
   Residual gap (accepted): an opponent occluded before it accumulates
   `dynamic_min_translation_m` of provable translation still gets the hold. The threshold is
-  0.18 m (= 0.9 m/s over the 0.20 s window), restored 2026-08-22 to the real-car-validated value.
+  0.18 m (= 0.6 m/s over the 0.30 s window; the window was 0.20 s until 2026-12-28, which left a
+  1.0 m/s opponent on the edge and sometimes confirmed it `Static`). Keep
+  `static_min_observation_sec` and `dynamic_translation_persistence_sec` above the window.
   Do NOT raise it back to 0.30: that demands 1.5 m/s, so an opponent decelerating into a corner
   can never become `Dynamic`, `/opp_obs` stays empty, and CRUISE cannot engage at all. The
   one-shot MCL jump this threshold used to guard against (run_0814_010624) is handled instead by
-  `dynamic_translation_persistence_sec` (0.30 s > `translation_window_sec`), which a jump cannot
+  `dynamic_translation_persistence_sec` (0.40 s > `translation_window_sec`), which a jump cannot
   satisfy because its proof collapses once the pre-jump samples age out of the window.
 - **Held tracks freeze their Kalman filters**: during the hold's prediction-only frames both the
   Frenet and map filters are NOT propagated (first miss frame still predicts). Propagating a CV
@@ -332,12 +348,19 @@ published Frenet bounds instead of reprojecting the Cartesian metadata.
 - `docs/obstacle_detector_node.md` — Korean operation documentation.
 - `docs/sim_test_commands.md` — Korean detector test procedure.
 - `test/synthetic_opponent_test.py` — synthetic layer-classification and merge harness.
+- `test/measure_opponent.py` — opponent detection rate, ID changes, and speed error in the simulator.
+- `test/sim/run_sim.py`, `test/sim/layouts.yaml` — headless closed-loop simulator runs over box
+  layouts, opponent speeds, and injected outliers, scored against ground truth. `--outlier real` adds
+  localization error and scan-sweep distortion. The script must start the reference-map server and
+  fail when the detector logs no map: without it the wall filter is silently off.
+  Compare detector settings with `--record` once and `--replay` per setting: identical runs differ
+  by up to 9 %p. Do not build or run anything heavy meanwhile; the detector drops scans.
 - `test/test_aabb_frenet_projector.cpp` — independent AABB extent and curved-track projection
   tests.
 - `test/test_frenet_marker_builder.cpp` — Frenet-to-map interpolation and final-envelope marker
   tests.
 - `test/test_obstacle_tracker.cpp` — motion-state transition, spatial reassociation, retired-ID
-  reuse, and ID-continuity unit tests.
+  reuse, ID-continuity, and finish-line (s = L -> 0) unit tests.
 
 ## Verification
 

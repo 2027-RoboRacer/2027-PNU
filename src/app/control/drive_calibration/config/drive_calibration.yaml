@@ -8,6 +8,7 @@ drive_calibration_node:
 
     # ── 차량 모델 (control_map_node 와 같은 값) ──
     wheelbase: 0.33
+    # 언더스티어는 2026 차에서 잰 값이다. 2027 차 실측 전이며 1.0 m/s, 0.35 rad에서 결과를 약 4~6% 좌우한다.
     understeer_gradient_left: 0.014   # [rad/(m/s^2)]
     understeer_gradient_right: 0.019
 

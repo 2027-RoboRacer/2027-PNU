@@ -26,7 +26,7 @@
 ## 2. 빌드
 
 ```bash
-cd ~/2026_IFAC
+cd <저장소 경로>
 source /opt/ros/humble/setup.zsh
 colcon build --symlink-install --packages-select drive_calibration
 source install/setup.zsh
@@ -34,7 +34,8 @@ source install/setup.zsh
 
 ## 3. 직진 측정
 
-1. `f110` bringup을 켠다. **`f1tenth_control`은 끈다.** `/drive` 발행자가 둘이면 출발하지 않는다.
+1. `ros2 launch drive_mode_manager bringup_with_modes.launch.py`로 차량과 조이스틱을 켠다(`f110` 대신).
+   **`f1tenth_control`은 끈다.** `/drive` 발행자가 둘이면 출발하지 않는다.
 2. 거리 스케일도 재려면 위치추정(MCL)을 켜고 초기 위치를 맞춘다. 없으면 offset만 나온다.
 3. 수동(자율 해제) 상태에서 실행한다.
 
@@ -42,7 +43,7 @@ source install/setup.zsh
    ros2 launch drive_calibration drive_calibration.launch.py mode:=straight
    ```
 
-4. 차를 세우고 자율을 체결한다. 2초 동안 자이로 영점을 잡은 뒤 출발해 스스로 멈춘다.
+4. 차를 세우고 X(수동), A(자율) 순서로 눌러 자율을 체결한다. B는 비상정지다. 2초 동안 자이로 영점을 잡은 뒤 출발해 스스로 멈춘다.
    **체결 한 번에 한 번만 달린다.**
 5. 자율을 해제하고 차를 반대 방향으로 돌려 놓은 뒤 다시 체결한다. 화면의 안내대로 4회 반복한다.
 6. 5번의 방법으로 값을 적용하고 bringup을 다시 켠다.
@@ -121,7 +122,8 @@ ros2 run drive_calibration update_vesc.py --circle L0.25:2.61 --circle R0.25:2.7
 
 - 정지 상태에서 자이로 평균을 영점으로 뺀 뒤, 측정 구간의 회전량과 휠 거리를 적분한다.
 - 곡률 `κ = 회전량 / 거리`에서 실제 조향각 `atan(L·κ) + K_us·v²·κ`를 구한다. `control_map_node`와
-  같은 모델이다.
+  같은 모델이다. `K_us`(0.014 / 0.019)는 2026 차에서 잰 값이고 2027 차에서는 아직 재지 않았다. 1.0 m/s,
+  0.35 rad에서 조향 게인을 약 4~6% 좌우하며, `speed`를 낮추면 속도의 제곱으로 줄어든다.
 - offset은 조향 0에서 나온 실제 조향각만큼 옮기고, 게인은 좌우 각각 최소제곱으로 맞춘다.
 - 거리 스케일은 같은 구간의 휠 거리와 위치추정 이동거리의 비율이다. 가속과 정지 구간은 제외한다.
 - 요레이트는 `/odom`이 아닌 IMU 원본을 쓴다. `/odom`은 IMU가 끊기면 조향 명령으로 요레이트를

@@ -95,8 +95,8 @@ SENSOR = QoSProfile(depth=10,
 WHEELBASE       = 0.33
 MAX_STEER       = 0.410     # 좌우 공통 실제 바퀴각 [rad]
 STEERING_REACH  = 0.85      # steering_reach_ratio
-CAR_HALF_WIDTH  = 0.155     # 차폭 0.31의 절반
-LASER_DX        = 0.27      # base_link → laser (tf_static 실측)
+CAR_HALF_WIDTH  = 0.153     # 차폭 0.306의 절반 (2026-12-28 실측)
+LASER_DX        = 0.295     # base_link → laser (2026-12-28 실측)
 DEG2RAD         = math.pi / 180.0   # ⚠️ VESC IMU는 deg/s로 발행(sensor_msgs 규약 위반)
 
 # ── 게이트 임계 (analyze_sector_clearance.py와 동일 근거) ────────────────────

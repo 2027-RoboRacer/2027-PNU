@@ -191,6 +191,57 @@ TEST(RacelineSplinePlanner, RejectsRotatedFootprintWhenCenterlineRemainsInsideLe
   EXPECT_NEAR(failure.heading_relative_to_reference, 0.40, 1.0e-12);
 }
 
+// 실측 차체: base_link(뒤 차축)에서 앞 0.455 m, 뒤 0.095 m (docs/vehicle/miru_2027.md).
+RacelineSplineParameters measuredBodyParameters()
+{
+  auto parameters = testParameters();
+  parameters.vehicle_length_m = 0.55;
+  parameters.vehicle_center_offset_m = 0.18;
+  parameters.vehicle_half_width_m = 0.153;
+  return parameters;
+}
+
+TEST(RacelineSplinePlanner, WallCheckCoversTheRealFrontOverhang)
+{
+  // 왼쪽으로 0.3 rad 튼 차. 앞 왼쪽 모서리 d = 0.10 + L sin(0.3) + 0.153 cos(0.3).
+  // 앞 0.275 m로 보면 0.327, 실제 0.455 m면 0.381이라 0.35 m 벽을 넘는다.
+  const auto reference = makeStraightReference(100, 0.1, 0.35, 0.60);
+  const EgoFrenetState ego{0.0, 0.10, 2.0};
+  const auto path = makeStraightCandidate(reference, 0.10, 0.30);
+  auto parameters = measuredBodyParameters();
+  parameters.wall_safety_margin_m = 0.0;
+
+  RacelineSplinePlanner measured(parameters);
+  ASSERT_TRUE(measured.setReference(reference));
+  std::string reason;
+  EXPECT_FALSE(measured.validatePath(ego, path, {}, &reason));
+  EXPECT_EQ(reason, "footprint_track_bound");
+
+  parameters.vehicle_center_offset_m = 0.0;
+  RacelineSplinePlanner centred(parameters);
+  ASSERT_TRUE(centred.setReference(reference));
+  EXPECT_TRUE(centred.validatePath(ego, path, {}, &reason)) << reason;
+}
+
+TEST(RacelineSplinePlanner, ObstacleCheckCoversTheFrontOverhang)
+{
+  // base_link는 장애물 앞면(s=4.8) 0.3 m 전에 멈추지만 앞범퍼는 이미 장애물 안이다.
+  const auto reference = makeStraightReference(200, 0.1, 1.5, 1.5);
+  RacelineSplinePlanner planner(measuredBodyParameters());
+  ASSERT_TRUE(planner.setReference(reference));
+  const EgoFrenetState ego{0.0, 0.0, 2.0};
+  const auto path = makeStraightCandidate(reference, 0.0, 0.0, 46U);
+  ASSERT_NEAR(path.wpnts.back().s_m, 4.5, 1.0e-9);
+
+  PathValidationFailure failure;
+  EXPECT_FALSE(planner.validatePath(ego, path, {makeObstacle(1, 5.0)}, nullptr, &failure));
+  EXPECT_EQ(failure.kind, PathValidationFailureKind::kObstacleCollision);
+  // 앞범퍼가 닿지 않는 거리면 통과한다.
+  EXPECT_TRUE(planner.validatePath(ego, path, {makeObstacle(1, 5.2)}));
+  // 옆으로 충분히 비켜난 장애물은 막지 않는다.
+  EXPECT_TRUE(planner.validatePath(ego, path, {makeObstacle(1, 5.0, 0.20, 0.60)}));
+}
+
 TEST(RacelineSplinePlanner, AcceptsHeadingAlignedFootprintAtSameCenterline)
 {
   const auto reference = makeStraightReference(100, 0.1, 0.30, 0.30);
@@ -297,6 +348,32 @@ TEST(RacelineSplinePlanner, DetectsBothLeftAndRightFootprintViolations)
     EXPECT_EQ(failure.footprint_violation_side, test.second);
     EXPECT_GT(failure.centerline_wall_clearance, 0.0);
     EXPECT_LT(failure.rectangular_footprint_wall_clearance, 0.0);
+  }
+}
+
+// base_link is the rear axle on the car, so the nose reaches 0.18 m further than a centred body.
+TEST(RacelineSplinePlanner, CenterOffsetMovesFootprintForward)
+{
+  const auto reference = makeStraightReference(100, 0.1, 0.30, 0.30);
+  auto parameters = testParameters();
+  parameters.vehicle_half_width_m = 0.153;
+  for (const auto & test : std::vector<std::pair<double, std::string>>{
+        {0.40, "left"}, {-0.40, "right"}})
+  {
+    const auto rotated = makeStraightCandidate(reference, 0.0, test.first);
+    parameters.vehicle_center_offset_m = 0.0;
+    RacelineSplinePlanner centred(parameters);
+    ASSERT_TRUE(centred.setReference(reference));
+    EXPECT_TRUE(centred.validatePath(EgoFrenetState{0.0, 0.0, 2.0}, rotated, {}));
+
+    parameters.vehicle_center_offset_m = 0.18;
+    RacelineSplinePlanner offset(parameters);
+    ASSERT_TRUE(offset.setReference(reference));
+    PathValidationFailure failure;
+    EXPECT_FALSE(offset.validatePath(
+        EgoFrenetState{0.0, 0.0, 2.0}, rotated, {}, nullptr, &failure));
+    EXPECT_EQ(failure.kind, PathValidationFailureKind::kTrackBoundary);
+    EXPECT_EQ(failure.footprint_violation_side, test.second);
   }
 }
 
@@ -1970,7 +2047,8 @@ TEST(RacelineSplinePlanner, IgnoresPostMergeTailCollisionForCurrentCommitment)
   const auto committed = planner.plan(ego, {makeObstacle(24, 7.0)}, true, false);
   ASSERT_EQ(committed.kind, SplinePlanKind::kAvoidance) << committed.reason;
 
-  const double next_obstacle_s = committed.merge_s + 0.7;
+  // merge 지점에서 차체 앞끝까지 더해도 닿지 않는 거리.
+  const double next_obstacle_s = committed.merge_s + 0.7 + parameters.vehicleFrontM();
   const auto next_obstacle = makeObstacle(25, next_obstacle_s, -0.20, 0.20);
   std::string reason;
   PathValidationFailure failure;

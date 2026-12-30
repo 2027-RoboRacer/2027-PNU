@@ -524,7 +524,7 @@ function pVesc(c){
   return {volt:volt,curr:cm,curr_in:ci,erpm:erpm,duty:duty};}
 
 // ══ 상수 (control_map_node 기준) ══
-const WHEELBASE=0.33,MAX_STEER=0.41,CAR_W=0.31,CAR_L=0.58,DEG2RAD=Math.PI/180;
+const WHEELBASE=0.33,MAX_STEER=0.41,CAR_W=0.306,CAR_L=0.55,DEG2RAD=Math.PI/180;
 // 실측 요레이트 출처 라벨 — /odom angular.z는 실측이 아니라 조향 기구학 합성값이다(2026-07-25).
 const SRC_LABEL={imu:'IMU',mcl:'MCL pose',odom_kinematic:'⚠️명령값'};
 const R_MIN=WHEELBASE/Math.tan(MAX_STEER);
@@ -752,7 +752,7 @@ async function analyze(buffers){
   const dur=track.length?track[N-1][0]:0;
 
   // LiDAR map 프레임 프레임들 (≤140)
-  const LASER_FWD=0.27,MAXF=140,STRIDE=6;const step=Math.max(1,Math.floor(scanRaw.length/MAXF));
+  const LASER_FWD=0.295,MAXF=140,STRIDE=6;const step=Math.max(1,Math.floor(scanRaw.length/MAXF));
   const scans=[];
   for(let k=0;k<scanRaw.length;k+=step){const s=scanRaw[k];const p=mapPoseBest(s.t);if(!p)continue;
     const lx=p.x+Math.cos(p.yaw)*LASER_FWD,ly=p.y+Math.sin(p.yaw)*LASER_FWD;const pts=[];
@@ -1140,7 +1140,7 @@ function measureMapCorners(tr,wpIdx,M,laps,mapCorners,grip){
 //    0.4~1.2 m 과소평가했고, 포즈·라인을 안 쓰는 독립 추정과 대조해서야 발견했다.
 //    스캔마다 하나씩만 뽑아 **중앙값**으로 모은다.
 const SEC_S_WINDOW=0.30;      // 이 s 창 안의 빔만 "지금 차 옆의 벽"으로 본다 [m]
-const SEC_LASER_FWD=0.27;     // base_link → laser (tf_static 실측, 회전 없음)
+const SEC_LASER_FWD=0.295;    // base_link → laser (tf_static 실측, 회전 없음)
 const SEC_BEAM_STRIDE=2;      // 0.5° 간격이면 1 m에서 0.9 cm — 벽 검출에 충분
 const SEC_RANGE_MAX=6.0;      // 이보다 먼 빔은 벽이 아니다 [m]
 // 임계값 근거: 0807 전복은 라이다 실측 여유 0.117 m에서 벽에 닿았고, 직전 랩들이

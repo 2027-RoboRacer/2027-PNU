@@ -222,6 +222,11 @@ void ObstacleTracker::configure(const TrackerParams &params, const FrenetProject
             params.physical_id_reassociation_gap_map < 0.0 ||
             params.physical_id_memory_sec < 0.0,
             "physical ID reassociation gaps and memory must be non-negative");
+    invalid(!(params.opponent_reid_max_sec >= 0.0) ||
+            !(params.opponent_reid_max_speed_ratio >= 0.0) ||
+            !(params.opponent_reid_min_speed_mps >= 0.0) ||
+            !(params.opponent_reacquire_persistence_sec >= 0.0),
+            "opponent re-identification parameters are invalid");
 
     p_ = params;
     frenet_ = frenet;
@@ -332,6 +337,167 @@ void ObstacleTracker::captureStableIdentityAnchor(
     }
 }
 
+bool ObstacleTracker::couldHaveDrivenTo(
+    double last_s, double last_vs, double elapsed, double s) const
+{
+    if (!(elapsed > 0.0) || elapsed > p_.opponent_reid_max_sec || !std::isfinite(last_vs))
+    {
+        return false;
+    }
+    const double margin = p_.physical_id_reassociation_gap_s;
+    const double speed =
+        p_.opponent_reid_max_speed_ratio * std::max(last_vs, p_.opponent_reid_min_speed_mps);
+    const double farthest = speed * elapsed + margin;
+    double travelled = frenet_ ? frenet_->wrapDelta(s, last_s) : s - last_s;
+    // wrapDelta is signed; anything clearly behind was reached by driving on around the lap.
+    if (frenet_ && travelled < -margin)
+    {
+        travelled += frenet_->raceline_length();
+    }
+    return travelled >= -margin && travelled <= farthest;
+}
+
+std::vector<int> ObstacleTracker::lostOpponentIds(const Track &track, double stamp) const
+{
+    std::vector<int> candidates;
+    const auto consider = [&](int id, double last_s, double last_vs, double last_stamp) {
+        // Not lost if something is measured under this ID right now. A held stationary object
+        // can share it after the car passed close by; taking the ID would drop that object.
+        const bool in_use = std::any_of(
+            tracks_.begin(), tracks_.end(),
+            [id](const Track &other) {
+                return other.id == id &&
+                       (other.is_visible || other.motion_status != MotionStatus::Dynamic);
+            });
+        if (!in_use && couldHaveDrivenTo(last_s, last_vs, stamp - last_stamp, track.s()) &&
+            std::find(candidates.begin(), candidates.end(), id) == candidates.end())
+        {
+            candidates.push_back(id);
+        }
+    };
+    // A lost opponent first coasts on prediction for ttl_dynamic frames, then goes dormant.
+    for (const Track &lost : tracks_)
+    {
+        if (!lost.is_visible && lost.physical_identity_eligible &&
+            lost.motion_status == MotionStatus::Dynamic)
+        {
+            consider(lost.id, lost.last_measured_s, lost.vs(), lost.last_measurement_stamp);
+        }
+    }
+    for (const auto &identity : dormant_physical_identities_)
+    {
+        if (identity.was_dynamic)
+        {
+            consider(
+                identity.id, identity.last_s, identity.last_vs, identity.last_seen_stamp);
+        }
+    }
+    return candidates;
+}
+
+void ObstacleTracker::reidentifyOpponents(double stamp)
+{
+    struct Claim
+    {
+        int track_uid;
+        int id;
+    };
+    std::vector<Claim> claims;
+    for (Track &track : tracks_)
+    {
+        if (!track.opponent_reid_pending || !track.is_visible ||
+            track.motion_status != MotionStatus::Dynamic)
+        {
+            continue;
+        }
+        // A slow car is often Static first. Wait until it has left the place where it looked
+        // parked, so a box that only jitters cannot take over a lost opponent's ID.
+        const PhysicalIdentityAnchor &parked = track.stable_identity_anchor;
+        if (parked.valid &&
+            frenetDistSquared(track.s(), track.d(), parked.s, parked.d) <=
+                p_.physical_id_reassociation_gap_s * p_.physical_id_reassociation_gap_s)
+        {
+            continue;
+        }
+        track.opponent_reid_pending = false;
+        const std::vector<int> candidates = lostOpponentIds(track, stamp);
+        // More than one possible opponent: a new ID is safer than a wrong one.
+        if (candidates.size() == 1U)
+        {
+            claims.push_back({track.track_uid, candidates.front()});
+        }
+    }
+
+    for (const Claim &claim : claims)
+    {
+        const auto same_target = [&claim](const Claim &other) { return other.id == claim.id; };
+        if (std::count_if(claims.begin(), claims.end(), same_target) != 1)
+        {
+            continue;
+        }
+        const auto claimant = std::find_if(
+            tracks_.begin(), tracks_.end(),
+            [&claim](const Track &t) { return t.track_uid == claim.track_uid; });
+        const int new_id = claimant->id;
+        for (Track &track : tracks_)
+        {
+            if (track.id == claim.id)
+            {
+                track.ttl = 0;  // the coasting ghost of the same car; retired below
+            }
+            else if (track.id == new_id)
+            {
+                track.id = claim.id;  // including fragments that share the claimant's ID
+                track.opponent_reid_pending = false;
+            }
+        }
+        dormant_physical_identities_.erase(
+            std::remove_if(
+                dormant_physical_identities_.begin(), dormant_physical_identities_.end(),
+                [&claim](const DormantPhysicalIdentity &identity) {
+                    return identity.id == claim.id;
+                }),
+            dormant_physical_identities_.end());
+        ++last_stats_.physical_id_reused;
+    }
+}
+
+void ObstacleTracker::separateSharedIds()
+{
+    // Everything spawned within the reassociation gap of a track shares its ID, because a scan can
+    // split one object. A car passing a box looks the same at first; the motion verdict decides.
+    for (std::size_t i = 0; i < tracks_.size(); ++i)
+    {
+        for (std::size_t j = 0; j < tracks_.size(); ++j)
+        {
+            const Track &car = tracks_[i];
+            const Track &box = tracks_[j];
+            if (car.id != box.id || car.motion_status != MotionStatus::Dynamic ||
+                box.motion_status != MotionStatus::Static)
+            {
+                continue;
+            }
+            // The box keeps the ID when the car's anchor lies on the box, i.e. was copied from it.
+            const PhysicalIdentityAnchor &anchor = car.stable_identity_anchor;
+            const bool id_is_the_box = anchor.valid &&
+                std::sqrt(frenetDistSquared(anchor.s, anchor.d, box.s(), box.d())) <=
+                    p_.physical_id_reassociation_gap_s;
+            const MotionStatus renumbered =
+                id_is_the_box ? MotionStatus::Dynamic : MotionStatus::Static;
+            const int shared_id = car.id;
+            const int new_id = next_physical_id_++;
+            for (Track &track : tracks_)
+            {
+                if (track.id == shared_id && track.motion_status == renumbered)
+                {
+                    track.id = new_id;
+                    track.opponent_reid_pending = id_is_the_box;
+                }
+            }
+        }
+    }
+}
+
 void ObstacleTracker::predict(Track &t, double dt) const
 {
     dt = std::clamp(dt, 0.0, p_.dt_max);
@@ -340,16 +506,19 @@ void ObstacleTracker::predict(Track &t, double dt) const
     F(0, 1) = dt;  // s  += vs*dt
     F(2, 3) = dt;  // d  += vd*dt
 
+    const double var_vs = t.motion_status == MotionStatus::Dynamic ?
+        p_.process_var_vs_dynamic : p_.process_var_vs;
+
     // discrete white-noise acceleration process noise, applied per axis (s,vs) and (d,vd)
     const double dt2 = dt * dt;
     const double dt3 = dt2 * dt;
     const double dt4 = dt2 * dt2;
     Eigen::Matrix4d Q = Eigen::Matrix4d::Zero();
     // s / vs block
-    Q(0, 0) = 0.25 * dt4 * p_.process_var_vs;
-    Q(0, 1) = 0.5 * dt3 * p_.process_var_vs;
-    Q(1, 0) = 0.5 * dt3 * p_.process_var_vs;
-    Q(1, 1) = dt2 * p_.process_var_vs;
+    Q(0, 0) = 0.25 * dt4 * var_vs;
+    Q(0, 1) = 0.5 * dt3 * var_vs;
+    Q(1, 0) = 0.5 * dt3 * var_vs;
+    Q(1, 1) = dt2 * var_vs;
     // d / vd block
     Q(2, 2) = 0.25 * dt4 * p_.process_var_vd;
     Q(2, 3) = 0.5 * dt3 * p_.process_var_vd;
@@ -795,9 +964,14 @@ void ObstacleTracker::updateTranslationEvidence(
     {
         t.translation_corroborated_since = stamp;
     }
+    const double persistence =
+        t.opponent_reacquire_candidate && t.motion_status == MotionStatus::Unknown
+            ? std::min(p_.opponent_reacquire_persistence_sec,
+                       p_.dynamic_translation_persistence_sec)
+            : p_.dynamic_translation_persistence_sec;
     t.translation_evidence_persistent =
         corroborated && std::isfinite(t.translation_corroborated_since) &&
-        (stamp - t.translation_corroborated_since) >= p_.dynamic_translation_persistence_sec;
+        (stamp - t.translation_corroborated_since) >= persistence;
 
     MeasuredAabbSample sample;
     sample.stamp = stamp;
@@ -1425,6 +1599,7 @@ void ObstacleTracker::update(
         else
         {
             t.id = next_physical_id_++;
+            t.opponent_reid_pending = true;
         }
         t.x << detections[di].s, 0.0, detections[di].d, 0.0;
         t.P = Eigen::Matrix4d::Identity();
@@ -1461,8 +1636,16 @@ void ObstacleTracker::update(
             t.physical_identity_eligible = true;
         }
         captureStableIdentityAnchor(t, detections[di]);
+        t.opponent_reacquire_candidate =
+            t.opponent_reid_pending && !lostOpponentIds(t, stamp).empty();
         tracks_.push_back(std::move(t));
         ++last_stats_.spawned;
+    }
+
+    if (p_.physical_id_reassociation_enable)
+    {
+        separateSharedIds();
+        reidentifyOpponents(stamp);
     }
 
     // 5) retire dead tracks
@@ -1509,6 +1692,9 @@ void ObstacleTracker::update(
                 identity.anchor.y_max_map = track.y_max_map;
             }
             identity.last_seen_stamp = track.last_measurement_stamp;
+            identity.was_dynamic = track.motion_status == MotionStatus::Dynamic;
+            identity.last_s = track.last_measured_s;
+            identity.last_vs = track.vs();
             dormant_physical_identities_.push_back(identity);
         }
     }

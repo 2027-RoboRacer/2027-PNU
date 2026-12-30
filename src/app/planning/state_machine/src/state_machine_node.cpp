@@ -39,29 +39,6 @@ double track_length_from(const f110_msgs::msg::WpntArray & global_wpnts)
   return wpnts.back().s_m + std::max(0.0, last_gap);
 }
 
-// 수치 0 비교 허용오차. 운용 임계가 아니라 float 왕복 오차를 흡수하는 값이라 YAML로 빼지 않는다.
-constexpr double kStopProfileEpsilon = 1e-6;
-
-// 정지 프로파일 = 배열 **전 점**이 vx==0 && ax==0. local_planning의 buildEmergencyStopPath
-// (제자리 홀드)와, 정지점에 도달해 프로파일 전체가 0이 된 safe-stop 경로가 여기 해당한다.
-// 제동 중인 램프는 해당하지 않는다: 앞쪽 점의 vx가 0보다 크다. 마지막 점 하나로 판정하면
-// 안 된다 — local_planning의 updateAccelerationOnly가 **모든** 경로의 마지막 점 ax를 항상
-// 0으로 쓰기 때문에, 제동을 시작하자마자 정지로 오검출된다.
-bool is_full_stop_profile(const f110_msgs::msg::OTWpntArray & msg)
-{
-  if (msg.wpnts.empty()) {
-    return false;
-  }
-  for (const auto & waypoint : msg.wpnts) {
-    if (std::abs(static_cast<double>(waypoint.vx_mps)) > kStopProfileEpsilon ||
-      std::abs(static_cast<double>(waypoint.ax_mps2)) > kStopProfileEpsilon)
-    {
-      return false;
-    }
-  }
-  return true;
-}
-
 }  // namespace
 
 StateMachineNode::StateMachineNode()
@@ -413,10 +390,6 @@ bool StateMachineNode::can_enter_avoid() const
   {
     return false;
   }
-  // 정지 프로파일도 같은 이유로 진입 요청이 아니다 (2026-08-26).
-  if (avoid_wpnts_msg_ != nullptr && is_full_stop_profile(*avoid_wpnts_msg_)) {
-    return false;
-  }
   return local_path_confirmed(avoid_path_history_, avoid_wpnts_msg_);
 }
 
@@ -449,15 +422,13 @@ void StateMachineNode::on_avoid_wpnts(const f110_msgs::msg::OTWpntArray::SharedP
 {
   const bool non_empty = msg != nullptr && !msg->wpnts.empty();
   const bool is_handoff = non_empty && msg->ot_line == handoff_ot_line_;
-  // 정지 프로파일도 "회피가 필요하다"는 발행이 아니다. 이것을 M-of-N에 세면, 정지 경로를
-  // 계속 발행하는 동안 AVOID 재진입 → 즉시 이탈(avoid_path_is_full_stop)이 반복되어
-  // /state와 /local_waypoints가 요동한다 (2026-08-26).
-  const bool is_full_stop = non_empty && is_full_stop_profile(*msg);
+  // 정지 프로파일(전 점 vx=0)은 다른 회피 경로와 똑같이 센다. 플래너가 장애물 앞에서
+  // 서라고 하는데 GLOBAL에 남으면 글로벌 라인 속도로 그 장애물에 돌진한다.
   // 핸드오프 루프는 "회피가 필요하다"가 아니라 "회피가 끝났다"는 발행이다. 이것을 AVOID
   // 진입 M-of-N에 세면, GLOBAL 확정 직전의 핸드오프 몇 장이 히스토리에 남아 확정 직후
   // 곧바로 AVOID로 재진입하는 요동을 만든다 (2026-08-16 10:23 백: GLOBAL 확정과 플래너의
   // 빈 경로 전환 간격이 8 ms — 그 마진에 기대는 대신 여기서 구조적으로 제외한다).
-  avoid_path_history_.push_back(non_empty && !is_handoff && !is_full_stop);
+  avoid_path_history_.push_back(non_empty && !is_handoff);
   while (static_cast<int64_t>(avoid_path_history_.size()) >
     local_path_confirmation_window_size_)
   {
@@ -608,21 +579,6 @@ bool StateMachineNode::evaluate_enter_to_global(
   return enter_to_global(frenet_odom_msg_, local_wpnts, global_wpnts_msg_);
 }
 
-bool StateMachineNode::avoid_path_is_full_stop() const
-{
-  // 표식 없는 non-empty 경로는 플래너가 "아직 회피 중"이라고 주장하는 것이므로 게이트가
-  // 막는 게 맞다. 그러나 전 점 vx=0/ax=0 은 회피 주장이 아니라 제자리 정지 명령이다
-  // (local_planning: buildEmergencyStopPath, 그리고 정지점에 도달한 safe-stop). 그 순간
-  // 즉시 AVOID에서 나온다 — 시간 홀드(타임아웃·디바운스)는 두지 않는다
-  // (2026-08-26 사용자 지시, 옛 avoid_path_liveness_timeout_sec 탈출을 대체).
-  // ⚠️ 이 교체로 "플래너가 완전히 침묵할 때"의 탈출은 사라졌다. 그때는 마지막 non-empty
-  //    회피 경로를 들고 AVOID에 머문다.
-  // 판정 대상은 select_waypoints()가 AVOID에서 실제로 발행하는 경로와 같은 우선순위로
-  // 고른다: 최신이 non-empty면 그것, 비었으면 마지막 non-empty.
-  const auto & path = has_avoid_wpnts() ? avoid_wpnts_msg_ : last_non_empty_avoid_wpnts_msg_;
-  return path != nullptr && is_full_stop_profile(*path);
-}
-
 uint8_t StateMachineNode::resolve_requested_state()
 {
   const uint8_t previous_state = committed_state_;
@@ -668,25 +624,18 @@ uint8_t StateMachineNode::resolve_requested_state()
           f110_msgs::msg::StateMachine::STATE_AVOID,
           has_avoid_wpnts() && handoff_offered(),
           avoid_wpnts_msg_);
-        const bool stop_profile = avoid_path_is_full_stop();
-        if (!(merged_to_global || stop_profile)) {
+        // 정지 프로파일도 AVOID를 유지한다. 정지 해제는 플래너의 safe-stop 해제 사다리가
+        // 소유하며, 새 회피 경로로의 해제는 /state가 AVOID여야 성립한다.
+        if (!merged_to_global) {
           break;
         }
         committed_state_ = cruise_requested ?
           f110_msgs::msg::StateMachine::STATE_CRUISE :
           f110_msgs::msg::StateMachine::STATE_GLOBAL;
         RCLCPP_INFO(
-          get_logger(), "STATE_AVOID -> %s (%s).",
+          get_logger(), "STATE_AVOID -> %s (handoff offered and merged to global line).",
           committed_state_ == f110_msgs::msg::StateMachine::STATE_CRUISE ?
-          "STATE_CRUISE" : "STATE_GLOBAL",
-          stop_profile ? "avoid path is a full-stop profile (vx=0/ax=0)" :
-          "handoff offered and merged to global line");
-        if (stop_profile) {
-          avoid_path_history_.clear();
-          has_avoid_wpnts_ = false;
-          avoid_wpnts_msg_.reset();
-          last_non_empty_avoid_wpnts_msg_.reset();
-        }
+          "STATE_CRUISE" : "STATE_GLOBAL");
       }
       break;
 
@@ -810,8 +759,8 @@ std::optional<f110_msgs::msg::WpntArray> StateMachineNode::select_waypoints(
     // AVOID인데 최신 경로가 비었으면 글로벌 기하로 조용히 넘어가지 않는다 — 그 fallback은
     // 상태 전이 게이트를 기하로 우회하는 것이고, 장애물을 관통하는 글로벌 라인+속도가
     // 컨트롤러에 전달된다(2026-08-13 실차: 홀드 중 /drive 펄스로 장애물 쪽 0.3 m 전진).
-    // 마지막 non-empty 회피 경로를 유지한다. 그 경로는 최근까지 hard-valid였고, 플래너가
-    // 죽었다면 liveness 탈출이 상태를 GLOBAL로 되돌린 뒤에야 글로벌 기하가 발행된다.
+    // 마지막 non-empty 회피 경로를 유지한다. 그 경로는 최근까지 hard-valid였고, 글로벌
+    // 기하는 핸드오프 표식으로 GLOBAL에 복귀한 뒤에만 발행된다.
     if (last_non_empty_avoid_wpnts_msg_ != nullptr &&
       !last_non_empty_avoid_wpnts_msg_->wpnts.empty())
     {

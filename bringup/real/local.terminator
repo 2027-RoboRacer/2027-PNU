@@ -4,7 +4,7 @@
 #
 # Layout `f1real_local` = one maximised window, 8 panes (실차 실행 순서):
 #   LEFT  column : 1 bringup(시각 동기화 → sudo jetson_clocks && f110) · 8 foxglove_bridge
-#                  2 ping 192.168.0.10 · 3 kinematic_localization · 4 global_planning
+#                  2 ping 192.168.0.10 · 3 particle_filter_cpp · 4 global_planning
 #   🔑 8번을 1번 아래에 붙인 이유: 둘 다 기동 후 조용해지는 인프라 패널이라, 주행 중
 #      계속 봐야 하는 5~7 번(플래너·상태·제어)의 높이를 안 깎는다.
 #   RIGHT column : 5 local_planning(+obstacle_detector) · 6 state_machine · 7 f1tenth_control
@@ -103,7 +103,7 @@
       order = 0
       profile = default
       command = @REALDIR@/run_real.sh mcl
-      title = 3 · kinematic_localization · map_name:=map
+      title = 3 · particle_filter_cpp · map_name:=map
     [[[t_glob]]]
       type = Terminal
       parent = lcolc

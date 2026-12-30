@@ -50,7 +50,7 @@ def setup_font():
 # ── 차량/물리 상수 (control_map_node와 동일 기준) ────────────────────────────
 WHEELBASE = 0.33
 MAX_STEER = 0.41
-CAR_W, CAR_L = 0.31, 0.58
+CAR_W, CAR_L = 0.306, 0.55
 R_MIN = WHEELBASE / math.tan(MAX_STEER)          # 최소 선회반경 ≈ 0.76 m
 DEG2RAD = math.pi / 180.0                          # VESC 자이로 deg/s → rad/s
 # 실측 요레이트 출처 라벨 (derive_measured_yaw_rate 참고)
@@ -265,7 +265,7 @@ def build_scan_frames(scans, tf, max_frames=140, stride_pts=6):
         return []
     step = max(1, len(scans) // max_frames)
     frames = []
-    LASER_FWD = 0.27  # base_link→laser 대략 전방 오프셋(정적 TF 미기록 → 근사)
+    LASER_FWD = 0.295  # base_link→laser 전방 오프셋 (2026-12-28 실측)
     for idx in range(0, len(scans), step):
         t, m = scans[idx]
         p = tf.map_pose(t)

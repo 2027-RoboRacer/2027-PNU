@@ -39,6 +39,8 @@ struct RacelineSplineParameters
   double obstacle_cluster_gap_m{0.8};
   double obstacle_longitudinal_padding_m{0.35};
   double vehicle_length_m{0.56};
+  // Distance from base_link to the body centre, positive forward. 0 = body centred on base_link.
+  double vehicle_center_offset_m{0.0};
   double vehicle_half_width_m{0.1435};
   // Obstacle bounds are raw detector geometry, so vehicle size, physical margin, and measured
   // closed-loop tracking error are applied exactly once. Global d_left/d_right are distances to
@@ -331,6 +333,9 @@ struct RacelineSplineParameters
   double confirmedSpeedHoldEndForwardM(double padded_cluster_end_forward_m) const;
   double trackingErrorReserve(double speed_mps, double curvature_radpm) const;
   double avoidanceTrackingErrorReserve(double speed_mps, double curvature_radpm) const;
+  // base_link에서 차체 앞끝/뒤끝까지의 거리.
+  double vehicleFrontM() const {return 0.5 * vehicle_length_m + vehicle_center_offset_m;}
+  double vehicleRearM() const {return 0.5 * vehicle_length_m - vehicle_center_offset_m;}
   double obstacleBaseClearance() const;
   double obstacleSafetyClearance(
     double speed_mps, double curvature_radpm, double reserve_scale = 1.0) const;
@@ -733,6 +738,13 @@ private:
   double firstCollisionForward(
     const EgoFrenetState & ego, const f110_msgs::msg::WpntArray & path,
     const std::vector<ExpandedObstacle> & visible, int * obstacle_id = nullptr) const;
+  // base_link가 `waypoint`에 있을 때의 장애물 충돌 검사. base_link 단면은 clearance(반폭 +
+  // 안전 마진)를 모두 요구하고, 나머지 차체(뒤끝~앞끝)는 실제로 닿는지(반폭)만 본다.
+  // horizon_m 너머로 나간 앞부분은 다음 기동의 몫이라 보지 않는다(maneuverScopeEnd와 같은 계약).
+  bool bodyHitsObstacle(
+    const f110_msgs::msg::Wpnt & waypoint, double forward_s,
+    const ExpandedObstacle & obstacle, double clearance,
+    double horizon_m = std::numeric_limits<double>::infinity()) const;
   struct Candidate;
   struct FootprintTrackBoundSample;
 

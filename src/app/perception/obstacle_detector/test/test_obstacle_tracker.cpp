@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -702,20 +703,20 @@ TrackerParams shippedParams()
     p.frenet_dynamic_chi2_threshold = 6.63;
     p.dynamic_vote_window = 5;
     p.dynamic_vote_required = 3;
-    p.static_vote_window = 15;
-    p.static_vote_required = 10;
+    p.static_vote_window = 12;
+    p.static_vote_required = 6;
     p.position_history_size = 15;
-    p.static_min_observations = 10;
+    p.static_min_observations = 6;
     p.static_max_position_rms = 0.10;
-    p.static_min_observation_sec = 0.25;
+    p.static_min_observation_sec = 0.35;
     p.dynamic_to_static_min_observations = 20;
-    p.dynamic_to_static_vote_required = 15;
+    p.dynamic_to_static_vote_required = 12;
     p.dynamic_to_static_max_position_rms = 0.08;
     p.translation_corroboration_enable = true;
-    p.translation_window_sec = 0.20;
-    p.translation_history_max_samples = 64;
+    p.translation_window_sec = 0.30;
+    p.translation_history_max_samples = 128;
     p.dynamic_min_translation_m = 0.18;
-    p.dynamic_translation_persistence_sec = 0.30;
+    p.dynamic_translation_persistence_sec = 0.40;
     return p;
 }
 
@@ -755,6 +756,52 @@ TEST(ObstacleTrackerClassification, MovingOpponentNeverBecomesStaticAtHighScanRa
             << "a 2 m/s opponent must never be confirmed STATIC (frame " << i << ")";
     }
     EXPECT_EQ(tracker.tracks().front().motion_status, MotionStatus::Dynamic);
+}
+
+// A 0.20 s window left a 1.0 m/s opponent on the edge of the 0.18 m proof: at 20-40 Hz the oldest
+// retained sample is younger than the window, so the opponent stayed UNKNOWN or became STATIC.
+TEST(ObstacleTrackerClassification, SlowOpponentBecomesDynamicAndNeverStatic)
+{
+    for (const double dt : {0.05, 0.025})
+    {
+        for (const double speed : {0.8, 1.0})
+        {
+            // The LiDAR runs at 40 Hz. At 20 Hz (synthetic harness) 0.8 m/s has no noise margin.
+            if (dt > 0.03 && speed < 1.0)
+            {
+                continue;
+            }
+            ObstacleTracker tracker;
+            tracker.configure(shippedParams(), nullptr);
+            for (int i = 0; i * dt <= 2.0; ++i)
+            {
+                // +/-1 cm alternating range noise on the measured box.
+                const double noise = (i % 2 == 0) ? 0.01 : -0.01;
+                tracker.update({makeCarDetection(10.0 + speed * dt * i + noise)}, dt * i);
+                ASSERT_EQ(tracker.tracks().size(), 1U);
+                EXPECT_NE(tracker.tracks().front().motion_status, MotionStatus::Static)
+                    << "speed " << speed << " dt " << dt << " frame " << i;
+            }
+            EXPECT_EQ(tracker.tracks().front().motion_status, MotionStatus::Dynamic)
+                << "speed " << speed << " dt " << dt;
+        }
+    }
+}
+
+// The wider window must still reject a one-off localization jump of a stationary obstacle.
+TEST(ObstacleTrackerClassification, ShippedParamsRejectSingleLocalizationJump)
+{
+    ObstacleTracker tracker;
+    tracker.configure(shippedParams(), nullptr);
+    constexpr double dt = 0.025;
+    for (int i = 0; i <= 120; ++i)
+    {
+        tracker.update({makeCarDetection(10.0 + (i >= 40 ? 0.35 : 0.0))}, dt * i);
+        for (const Track &track : tracker.tracks())
+        {
+            EXPECT_NE(track.motion_status, MotionStatus::Dynamic) << "frame " << i;
+        }
+    }
 }
 
 // The counterpart: the time-based gate must not stop a genuinely stationary obstacle from being
@@ -981,6 +1028,393 @@ TEST(ObstacleTrackerGeometry, ForwardWindowRejectsOpponentBehindEgoAcrossWrap)
     EXPECT_GE(forward_distance(49.0, 50.0), 0.5 * L);    // 1 m behind: rejected
     EXPECT_LT(forward_distance(0.5, 99.5), 0.5 * L);     // 1 m ahead across the wrap: candidate
     EXPECT_GE(forward_distance(98.5, 99.5), 0.5 * L);    // 1 m behind across the wrap: rejected
+}
+
+// A 40 m circular track whose finish line (s = 0 = L) is at angle 0.
+constexpr double kLapLength = 40.0;
+
+FrenetProjector makeCircularTrack()
+{
+    std::vector<FrenetProjector::Waypoint> wpnts(400);
+    const double radius = kLapLength / (2.0 * M_PI);
+    for (std::size_t i = 0; i < wpnts.size(); ++i)
+    {
+        wpnts[i].s = kLapLength * i / wpnts.size();
+        wpnts[i].x = radius * std::cos(wpnts[i].s / radius);
+        wpnts[i].y = radius * std::sin(wpnts[i].s / radius);
+    }
+    FrenetProjector frenet;
+    frenet.build(wpnts, true, kLapLength);
+    return frenet;
+}
+
+// `distance` keeps growing past the finish line; the detection reports s in [0, L) like the node.
+Detection makeLapDetection(const FrenetProjector &frenet, double distance)
+{
+    double x = 0.0;
+    double y = 0.0;
+    double yaw = 0.0;
+    EXPECT_TRUE(frenet.toCartesian(distance, 0.0, x, y, yaw));
+    const double half_x = 0.28 * std::abs(std::cos(yaw)) + 0.14 * std::abs(std::sin(yaw));
+    const double half_y = 0.28 * std::abs(std::sin(yaw)) + 0.14 * std::abs(std::cos(yaw));
+
+    Detection detection = makeCarDetection(0.0);
+    detection.s = std::fmod(distance + kLapLength, kLapLength);
+    detection.x_min = x - half_x;
+    detection.x_max = x + half_x;
+    detection.y_min = y - half_y;
+    detection.y_max = y + half_y;
+    return detection;
+}
+
+TEST(ObstacleTrackerFinishLine, OpponentKeepsIdSpeedAndDynamicStateAcrossTheLine)
+{
+    const FrenetProjector frenet = makeCircularTrack();
+    constexpr double dt = 0.025;  // 40 Hz LiDAR
+    for (const double speed : {1.0, 3.0, 6.0})
+    {
+        SCOPED_TRACE(speed);
+        ObstacleTracker tracker;
+        tracker.configure(shippedParams(), &frenet);
+
+        // Reach the line after 2 s, then keep driving for 1 s.
+        const double start = kLapLength - 2.0 * speed;
+        int id = -1;
+        for (int i = 0; i * dt <= 3.0; ++i)
+        {
+            const double noise = (i % 2 == 0) ? 0.01 : -0.01;
+            const double distance = start + speed * dt * i;
+            tracker.update({makeLapDetection(frenet, distance + noise)}, dt * i);
+            ASSERT_EQ(tracker.tracks().size(), 1U) << "frame " << i;
+            const Track &track = tracker.tracks().front();
+            if (i == 0)
+            {
+                id = track.id;
+            }
+            EXPECT_EQ(track.id, id) << "frame " << i;
+            if (i * dt >= 1.5)
+            {
+                EXPECT_EQ(track.motion_status, MotionStatus::Dynamic) << "frame " << i;
+                EXPECT_NEAR(track.vs(), speed, 0.3) << "frame " << i;
+                EXPECT_GE(track.s(), 0.0);
+                EXPECT_LT(track.s(), kLapLength);
+                EXPECT_NEAR(frenet.wrapDelta(track.s(), distance), 0.0, 0.1) << "frame " << i;
+            }
+        }
+    }
+}
+
+// Measurement noise makes s flip between ~0 and ~L; that must not look like a 40 m movement.
+TEST(ObstacleTrackerFinishLine, ObstacleParkedOnTheLineStaysOneStaticTrack)
+{
+    const FrenetProjector frenet = makeCircularTrack();
+    ObstacleTracker tracker;
+    tracker.configure(shippedParams(), &frenet);
+
+    constexpr double dt = 0.025;
+    int id = -1;
+    for (int i = 0; i * dt <= 3.0; ++i)
+    {
+        const double noise = (i % 2 == 0) ? 0.01 : -0.01;
+        tracker.update({makeLapDetection(frenet, noise)}, dt * i);
+        ASSERT_EQ(tracker.tracks().size(), 1U) << "frame " << i;
+        const Track &track = tracker.tracks().front();
+        if (i == 0)
+        {
+            id = track.id;
+        }
+        EXPECT_EQ(track.id, id) << "frame " << i;
+        EXPECT_NE(track.motion_status, MotionStatus::Dynamic) << "frame " << i;
+    }
+    EXPECT_EQ(tracker.tracks().front().motion_status, MotionStatus::Static);
+}
+
+// Drives cars around the circular track; each car is measured only while its flag is set.
+class OpponentReid : public ::testing::Test
+{
+  protected:
+    static constexpr double kDt = 0.025;
+
+    void start(const TrackerParams &params) { tracker_.configure(params, &frenet_); }
+
+    // Advance `seconds`; distances grow with their speeds, hidden cars move too.
+    void run(double seconds, std::vector<double> &distances, const std::vector<double> &speeds,
+             const std::vector<bool> &visible)
+    {
+        const int frames = static_cast<int>(std::lround(seconds / kDt));
+        for (int i = 0; i < frames; ++i)
+        {
+            const double noise = (++frame_ % 2 == 0) ? 0.01 : -0.01;
+            std::vector<Detection> detections;
+            for (std::size_t c = 0; c < distances.size(); ++c)
+            {
+                distances[c] += speeds[c] * kDt;
+                if (visible[c])
+                {
+                    detections.push_back(makeLapDetection(
+                        frenet_, std::fmod(distances[c] + noise, kLapLength)));
+                }
+            }
+            tracker_.update(detections, frame_ * kDt);
+        }
+    }
+
+    // ID of the measured track at this distance, or -1.
+    int idAt(double distance) const
+    {
+        for (const Track &track : tracker_.tracks())
+        {
+            if (track.is_visible &&
+                std::abs(frenet_.wrapDelta(track.s(), std::fmod(distance, kLapLength))) < 0.5)
+            {
+                return track.id;
+            }
+        }
+        return -1;
+    }
+
+    const FrenetProjector frenet_ = makeCircularTrack();
+    ObstacleTracker tracker_;
+    int frame_{0};
+};
+
+TEST_F(OpponentReid, KeepsIdAfterOcclusionEvenAcrossTheFinishLineWithAFreshSpeed)
+{
+    // 1 s: the lost track is still coasting. 5 s and 10 s: it has been retired.
+    for (const double hidden_sec : {1.0, 5.0, 10.0})
+    {
+        for (const double speed_after : {0.9, 1.5, 3.0})
+        {
+            SCOPED_TRACE(testing::Message() << hidden_sec << " s, " << speed_after << " m/s");
+            tracker_ = ObstacleTracker();
+            frame_ = 0;
+            start(shippedParams());
+            std::vector<double> car{36.0};
+            run(2.0, car, {1.5}, {true});
+            const int id = idAt(car[0]);
+            ASSERT_GE(id, 0);
+            run(hidden_sec, car, {speed_after}, {false});
+            run(1.5, car, {speed_after}, {true});
+            EXPECT_EQ(idAt(car[0]), id);
+            ASSERT_EQ(tracker_.tracks().size(), 1U);  // no coasting ghost left behind
+            EXPECT_NEAR(tracker_.tracks().front().vs(), speed_after, 0.3);
+        }
+    }
+}
+
+TEST_F(OpponentReid, KeepsIdWhenLostSlowInAHairpinAndAcceleratingOut)
+{
+    start(shippedParams());
+    std::vector<double> car{10.0};
+    run(2.0, car, {1.2}, {true});
+    run(0.8, car, {0.5}, {true});
+    const int id = idAt(car[0]);
+    run(2.0, car, {2.0}, {false});
+    run(1.0, car, {2.0}, {true});
+    EXPECT_EQ(idAt(car[0]), id);
+}
+
+TEST_F(OpponentReid, GivesNewIdWhenHiddenTooLongOrWhenDisabled)
+{
+    for (const double max_sec : {3.0, 0.0})
+    {
+        SCOPED_TRACE(max_sec);
+        tracker_ = ObstacleTracker();
+        frame_ = 0;
+        TrackerParams params = shippedParams();
+        params.opponent_reid_max_sec = max_sec;
+        start(params);
+        std::vector<double> car{10.0};
+        run(2.0, car, {1.5}, {true});
+        const int id = idAt(car[0]);
+        run(5.0, car, {1.5}, {false});
+        run(1.5, car, {1.5}, {true});
+        EXPECT_GE(idAt(car[0]), 0);
+        EXPECT_NE(idAt(car[0]), id);
+    }
+}
+
+TEST_F(OpponentReid, GivesNewIdToACarTheLostOneCouldNotHaveReached)
+{
+    start(shippedParams());
+    std::vector<double> cars{10.0, 30.0};
+    run(2.0, cars, {1.5, 1.5}, {true, false});
+    const int first = idAt(cars[0]);
+    run(1.0, cars, {1.5, 1.5}, {false, false});
+    run(1.5, cars, {1.5, 1.5}, {false, true});  // 20 m ahead of the lost car
+    EXPECT_GE(idAt(cars[1]), 0);
+    EXPECT_NE(idAt(cars[1]), first);
+}
+
+TEST_F(OpponentReid, GivesNewIdWhenTwoLostCarsAreBothPossible)
+{
+    start(shippedParams());
+    std::vector<double> cars{10.0, 13.0};
+    run(2.0, cars, {1.5, 1.5}, {true, true});
+    const int first = idAt(cars[0]);
+    const int second = idAt(cars[1]);
+    ASSERT_NE(first, second);
+    run(5.0, cars, {1.5, 1.5}, {false, false});
+    run(1.5, cars, {1.5, 1.5}, {false, true});
+    EXPECT_GE(idAt(cars[1]), 0);
+    EXPECT_NE(idAt(cars[1]), first);
+    EXPECT_NE(idAt(cars[1]), second);
+}
+
+TEST_F(OpponentReid, CarStillInViewKeepsItsIdWhenAnotherAppears)
+{
+    start(shippedParams());
+    std::vector<double> cars{10.0, 13.0};
+    run(2.0, cars, {1.5, 1.5}, {true, false});
+    const int first = idAt(cars[0]);
+    run(1.5, cars, {1.5, 1.5}, {true, true});
+    EXPECT_EQ(idAt(cars[0]), first);
+    EXPECT_GE(idAt(cars[1]), 0);
+    EXPECT_NE(idAt(cars[1]), first);
+}
+
+TEST_F(OpponentReid, StationaryObstacleNeverTakesTheLostOpponentsId)
+{
+    start(shippedParams());
+    std::vector<double> objects{10.0, 20.0};
+    run(2.0, objects, {1.5, 0.0}, {true, false});
+    const int opponent = idAt(objects[0]);
+    run(4.0, objects, {1.5, 0.0}, {false, false});
+    for (int i = 0; i < 40; ++i)
+    {
+        run(0.1, objects, {1.5, 0.0}, {false, true});
+        ASSERT_GE(idAt(objects[1]), 0);
+        ASSERT_NE(idAt(objects[1]), opponent);
+    }
+}
+
+TEST_F(OpponentReid, BoxFalselyReadAsDynamicNearItsPlaceKeepsItsOwnId)
+{
+    TrackerParams params = shippedParams();
+    params.dynamic_translation_persistence_sec = 0.0;  // provoke the false Dynamic verdict
+    start(params);
+    std::vector<double> objects{10.0, 20.0};
+    run(2.0, objects, {1.5, 0.0}, {true, false});
+    const int opponent = idAt(objects[0]);
+    run(4.0, objects, {1.5, 0.0}, {false, false});
+    run(1.0, objects, {1.5, 0.0}, {false, true});
+    const int box = idAt(objects[1]);
+    run(0.2, objects, {1.5, 1.7}, {false, true});  // 0.34 m localization drift
+    run(0.1, objects, {1.5, 0.0}, {false, true});
+    ASSERT_EQ(tracker_.tracks().size(), 1U);
+    ASSERT_EQ(tracker_.tracks().front().motion_status, MotionStatus::Dynamic);
+    EXPECT_EQ(idAt(objects[1]), box);
+    EXPECT_NE(box, opponent);
+}
+
+TEST_F(OpponentReid, CarStartingNextToABoxGetsItsOwnIdAndTheBoxSurvives)
+{
+    TrackerParams params = shippedParams();
+    params.ttl_dynamic = 125;  // YAML value: the lost car is still coasting when it reappears
+    start(params);
+    std::vector<double> objects{10.0, 10.8};
+    run(1.0, objects, {0.0, 0.0}, {true, false});  // box
+    const int box = idAt(objects[0]);
+    ASSERT_EQ(tracker_.tracks().front().motion_status, MotionStatus::Static);
+    run(0.1, objects, {0.0, 1.5}, {true, true});  // car starts next to it and inherits its ID
+    ASSERT_EQ(idAt(objects[1]), box);
+    run(1.5, objects, {0.0, 1.5}, {true, true});  // once it moves they are told apart
+    EXPECT_EQ(idAt(objects[0]), box);
+    EXPECT_NE(idAt(objects[1]), box);
+    run(1.0, objects, {0.0, 3.0}, {false, false});  // too far for the coasting prediction
+    run(1.0, objects, {0.0, 3.0}, {false, true});
+    ASSERT_EQ(tracker_.tracks().back().motion_status, MotionStatus::Dynamic);
+    const bool box_kept = std::any_of(
+        tracker_.tracks().begin(), tracker_.tracks().end(), [](const Track &track) {
+            return track.motion_status == MotionStatus::Static && std::abs(track.s() - 10.0) < 0.3;
+        });
+    EXPECT_TRUE(box_kept);
+}
+
+TEST_F(OpponentReid, BoxFirstSeenNextToThePassingOpponentGetsItsOwnId)
+{
+    start(shippedParams());
+    std::vector<double> objects{10.0, 13.4};
+    run(2.0, objects, {1.5, 0.0}, {true, false});
+    const int opponent = idAt(objects[0]);
+    run(2.0, objects, {1.5, 0.0}, {true, true});  // the box appears 0.4 m ahead of the car
+    EXPECT_EQ(idAt(objects[0]), opponent);
+    EXPECT_GE(idAt(objects[1]), 0);
+    EXPECT_NE(idAt(objects[1]), opponent);
+}
+
+TEST_F(OpponentReid, ReappearingOpponentIsConfirmedSoonerThanAFirstSighting)
+{
+    const auto time_to_dynamic = [this](bool seen_before) {
+        tracker_ = ObstacleTracker();
+        frame_ = 0;
+        TrackerParams params = shippedParams();
+        params.opponent_reacquire_persistence_sec = 0.15;
+        start(params);
+        std::vector<double> car{10.0};
+        run(2.0, car, {1.5}, {seen_before});
+        run(3.0, car, {1.5}, {false});
+        for (int i = 1; i <= 80; ++i)
+        {
+            run(kDt, car, {1.5}, {true});
+            if (tracker_.tracks().front().motion_status == MotionStatus::Dynamic)
+            {
+                return i * kDt;
+            }
+        }
+        return 99.0;
+    };
+    EXPECT_NEAR(time_to_dynamic(false) - time_to_dynamic(true), 0.25, 0.051);
+}
+
+TEST_F(OpponentReid, PoseJumpDoesNotTurnABoxIntoTheLostOpponent)
+{
+    // The box is already Static, so it needs the full persistence although an opponent is lost.
+    TrackerParams params = shippedParams();
+    params.opponent_reacquire_persistence_sec = 0.15;
+    start(params);
+    std::vector<double> objects{10.0, 20.0};
+    run(2.0, objects, {1.5, 0.0}, {true, false});
+    run(4.0, objects, {1.5, 0.0}, {false, false});
+    run(1.0, objects, {1.5, 0.0}, {false, true});
+    run(kDt, objects, {1.5, 0.3 / kDt}, {false, true});  // 0.3 m jump
+    for (int i = 0; i < 40; ++i)
+    {
+        run(kDt, objects, {1.5, 0.0}, {false, true});
+        for (const Track &track : tracker_.tracks())
+        {
+            ASSERT_NE(track.is_visible && track.motion_status == MotionStatus::Dynamic, true);
+        }
+    }
+}
+
+TEST_F(OpponentReid, SpeedOfABrakingOpponentIsNotStale)
+{
+    TrackerParams params = shippedParams();
+    params.process_var_vs_dynamic = 20.0;  // YAML value
+    start(params);
+    std::vector<double> car{5.0};
+    run(1.5, car, {5.0}, {true});
+    double speed = 5.0;
+    for (int i = 0; i < 40; ++i)  // 1 s at 3 m/s^2
+    {
+        speed -= 3.0 * kDt;
+        run(kDt, car, {speed}, {true});
+    }
+    EXPECT_NEAR(tracker_.tracks().front().vs(), speed, 0.7);  // 1.0 m/s off with 2.0
+}
+
+TEST_F(OpponentReid, SlowCarThatFirstLooksParkedGetsItsIdBackOnceItDrivesOff)
+{
+    start(shippedParams());
+    std::vector<double> car{10.0};
+    run(2.0, car, {1.0}, {true});
+    const int id = idAt(car[0]);
+    run(6.0, car, {0.6}, {false});
+    run(0.6, car, {0.6}, {true});
+    ASSERT_EQ(tracker_.tracks().front().motion_status, MotionStatus::Static);
+    run(1.5, car, {1.2}, {true});
+    EXPECT_EQ(idAt(car[0]), id);
 }
 
 TEST(ObstacleTrackerLifetime, ConfirmedStaticTrackHeldThroughOcclusionForHoldSeconds)

@@ -91,7 +91,7 @@ TF 조회는 하지 않습니다.
 
 1. 장애물 `s`를 ego 기준 전방 거리로 펼치고(폐루프 wrap 처리), `detection_lookahead_m`(15 m)
    안에 있는 것만 남깁니다.
-2. 횡방향 여유 `C_obs = vehicle_half_width_m + safety_margin_m = 0.15 + 0.08 = 0.23 m`를
+2. 횡방향 여유 `C_obs = vehicle_half_width_m + safety_margin_m = 0.153 + 0.08 = 0.233 m`를
    장애물 좌우 면에 더해 **차량 중심 기준 금지 구간** `[d_right − C_obs, d_left + C_obs]`를
    만듭니다. 이 값이 생성과 검증에서 쓰는 유일한 장애물 clearance입니다.
 3. 팽창된 구간이 레이스라인 `d = 0`을 덮으면 blocking 장애물입니다. 그 뒤로
@@ -204,8 +204,8 @@ tail    = max(post_merge_lookahead_m, |v_ego| · post_merge_min_time_sec)   # 5 
 | 1 | 진입 연속성 | `\|d_entry − d_ego\| > entry_discontinuity_min_budget_m` **이고** `\|Δd\| / max(entry_forward, entry_continuity_baseline_m) > maximum_lateral_slope`이면 거부 | 0.20 m, 0.50 m, 0.8 |
 | 2 | 전방 길이 | ego 앞 waypoint가 `minimum_path_points` 이상 | 8 |
 | 3 | 중심선 트랙 경계 | `−(d_right − w) ≤ d ≤ d_left − w`, `w = wall_safety_margin_m` | 0.04 m |
-| 4 | 차체 footprint 트랙 경계 | `vehicle_length_m × 2·vehicle_half_width_m` 직사각형을 `psi_rad`로 회전시킨 네 모서리를 인접 글로벌 segment에 투영해 `d_left/d_right − w` 안에 있어야 함 | 0.56 m, 0.15 m |
-| 5 | 장애물 충돌 | 기동 범위 안의 장애물에 대해 `forward_s ∈ [s_start, s_end]`이면서 `d`가 `[d_right − C_obs, d_left + C_obs]` 안이면 거부 | `C_obs` = 0.23 m |
+| 4 | 차체 footprint 트랙 경계 | `vehicle_length_m × 2·vehicle_half_width_m` 직사각형을 `psi_rad`로 회전시킨 네 모서리를 인접 글로벌 segment에 투영해 `d_left/d_right − w` 안에 있어야 함 | 0.55 m, 0.153 m, 중심 0.18 m 앞 |
+| 5 | 장애물 충돌 | 기동 범위 안의 장애물에 대해 `forward_s ∈ [s_start, s_end]`이면서 `d`가 `[d_right − C_obs, d_left + C_obs]` 안이면 거부. 나머지 차체(앞 0.455 m, 뒤 0.095 m)는 장애물에 실제로 닿으면 거부 | `C_obs` = 0.23 m |
 | 6 | 순서 단조성 | 연속 waypoint 사이 `Δs > 0` | |
 | 7 | 횡기울기 | `\|Δd\| / Δs ≤ maximum_lateral_slope` | 0.8 |
 | 8 | 곡률 변화율 | `\|Δκ\| / Δs ≤ maximum_curvature_rate_radpm2` | 20 rad/m² |
@@ -323,7 +323,7 @@ vx(s) = min(v_global, √(2 · 1.8 · max(0, s_stop − s)))
 |---|---|
 | 토픽·프레임 | `global_waypoints_topic`, `obstacles_topic`, `raw_slowdown_topic`, `frenet_odom_topic`, `state_topic`, `ot_waypoints_topic`, `local_path_topic`, `frame_id` (`map`) |
 | 주기·신선도 | `planning_period_ms` 25, `local_path_publish_period_sec` 0.1, `obstacle_stale_timeout_sec` 0.75, `odometry_stale_timeout_sec` 5.0 |
-| 차체·마진 | `vehicle_length_m` 0.56, `vehicle_half_width_m` 0.15, `safety_margin_m` 0.08, `wall_safety_margin_m` 0.04, `fallback_track_half_width_m` 1.5 |
+| 차체·마진 | `vehicle_length_m` 0.55, `vehicle_center_offset_m` 0.18, `vehicle_half_width_m` 0.153, `safety_margin_m` 0.08, `wall_safety_margin_m` 0.04, `fallback_track_half_width_m` 1.5 |
 | 검출·군집 | `detection_lookahead_m` 15, `obstacle_cluster_gap_m` 0.8, `initial_observation_count` 3, `initial_observation_min_duration_sec` 0.15, `initial_observation_max_wait_sec` 0.35 |
 | 목표·전환 | `minimum_target_offset_m` 0.15, `maximum_target_offset_m` 1.5, `target_d_candidate_count` 5, `pre_apex_distances_m`, `post_apex_distances_m`, `entry_transition_fractions`, `transition_distance_scales`, `outside_line_transition_scale`, `post_merge_lookahead_m` 5, `post_merge_min_time_sec` 1.0 |
 | 기하 한계 | `maximum_lateral_slope` 0.8, `maximum_curvature_radpm` 1.316, `maximum_curvature_rate_radpm2` 20, `entry_discontinuity_min_budget_m` 0.20, `entry_continuity_baseline_m` 0.50, `minimum_path_points` 8 |
@@ -352,9 +352,11 @@ ros2 launch local_planning local_planning.launch.py simulator:=true
 | 인자 | 기본값 | 설명 |
 |---|---|---|
 | `params_file` | `config/local_planning.yaml` | 플래너 파라미터 파일 |
+| `override_params_file` | `params_file`과 동일 | 일부 키만 덮어쓰는 YAML. 안 넘기면 덮어쓰지 않는다 |
 | `simulator` | `false` | `true`면 obstacle_detector가 ego odom을 `/ego_racecar/odom`에서 받음. 시뮬에서는 반드시 명시 |
 | `use_sim_time` | `false` | 시뮬레이션 시간 |
 | `start_obstacle_detector` | `true` | `false`면 플래너만 띄움(`local_planner_only.launch.py`와 동일). 검출기를 따로 띄울 때 사용 |
+| `start_local_planner` | `true` | `false`면 검출기와 기준 맵만 띄움. `lattice_planner`처럼 다른 플래너를 쓸 때 사용 |
 | `reference_map` | `kinematic_localization/maps/map_kissmap_render.yaml` | 검출기 벽 필터 참조 맵 |
 
 실행 확인:

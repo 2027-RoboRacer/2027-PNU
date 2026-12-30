@@ -212,6 +212,7 @@ void ObstacleDetectorNode::declareParameters()
     this->declare_parameter<double>("meas_var_s", 0.002);
     this->declare_parameter<double>("meas_var_d", 0.002);
     this->declare_parameter<double>("process_var_vs", 2.0);
+    this->declare_parameter<double>("process_var_vs_dynamic", 2.0);
     this->declare_parameter<double>("process_var_vd", 8.0);
     this->declare_parameter<double>("assoc_gate", 0.5);
     this->declare_parameter<double>("aggro_multi", 2.0);
@@ -222,6 +223,10 @@ void ObstacleDetectorNode::declareParameters()
     this->declare_parameter<double>("physical_id_reassociation_gap_d", 0.3);
     this->declare_parameter<double>("physical_id_reassociation_gap_map", 0.4);
     this->declare_parameter<double>("physical_id_memory_sec", 30.0);
+    this->declare_parameter<double>("opponent_reid_max_sec", 15.0);
+    this->declare_parameter<double>("opponent_reid_max_speed_ratio", 2.5);
+    this->declare_parameter<double>("opponent_reid_min_speed_mps", 1.0);
+    this->declare_parameter<double>("opponent_reacquire_persistence_sec", 0.40);
     this->declare_parameter<int>("ttl_dynamic", 40);
     this->declare_parameter<int>("ttl_static", 25);
     this->declare_parameter<double>("static_lost_hold_sec", 5.0);
@@ -260,15 +265,15 @@ void ObstacleDetectorNode::declareParameters()
         "motion_classification.static_score_forgetting_factor", 0.95);
     this->declare_parameter<bool>(
         "motion_classification.translation_corroboration_enable", true);
-    this->declare_parameter<double>("motion_classification.translation_window_sec", 0.20);
+    this->declare_parameter<double>("motion_classification.translation_window_sec", 0.30);
     this->declare_parameter<int>(
-        "motion_classification.translation_history_max_samples", 64);
+        "motion_classification.translation_history_max_samples", 128);
     this->declare_parameter<double>(
         "motion_classification.dynamic_min_translation_m", 0.18);
     this->declare_parameter<double>(
-        "motion_classification.dynamic_translation_persistence_sec", 0.30);
+        "motion_classification.dynamic_translation_persistence_sec", 0.40);
     this->declare_parameter<double>(
-        "motion_classification.static_min_observation_sec", 0.25);
+        "motion_classification.static_min_observation_sec", 0.35);
     this->declare_parameter<bool>("motion_classification.debug_enable", false);
     this->declare_parameter<double>("motion_classification.debug_period_sec", 1.0);
     this->declare_parameter<double>("dt_max", 0.5);
@@ -380,6 +385,8 @@ void ObstacleDetectorNode::loadParameters()
     tracker_params_.meas_var_s = this->get_parameter("meas_var_s").as_double();
     tracker_params_.meas_var_d = this->get_parameter("meas_var_d").as_double();
     tracker_params_.process_var_vs = this->get_parameter("process_var_vs").as_double();
+    tracker_params_.process_var_vs_dynamic =
+        this->get_parameter("process_var_vs_dynamic").as_double();
     tracker_params_.process_var_vd = this->get_parameter("process_var_vd").as_double();
     tracker_params_.assoc_gate = this->get_parameter("assoc_gate").as_double();
     tracker_params_.aggro_multi = this->get_parameter("aggro_multi").as_double();
@@ -397,6 +404,14 @@ void ObstacleDetectorNode::loadParameters()
         this->get_parameter("physical_id_reassociation_gap_map").as_double();
     tracker_params_.physical_id_memory_sec =
         this->get_parameter("physical_id_memory_sec").as_double();
+    tracker_params_.opponent_reid_max_sec =
+        this->get_parameter("opponent_reid_max_sec").as_double();
+    tracker_params_.opponent_reid_max_speed_ratio =
+        this->get_parameter("opponent_reid_max_speed_ratio").as_double();
+    tracker_params_.opponent_reid_min_speed_mps =
+        this->get_parameter("opponent_reid_min_speed_mps").as_double();
+    tracker_params_.opponent_reacquire_persistence_sec =
+        this->get_parameter("opponent_reacquire_persistence_sec").as_double();
     tracker_params_.ttl_dynamic = this->get_parameter("ttl_dynamic").as_int();
     tracker_params_.ttl_static = this->get_parameter("ttl_static").as_int();
     tracker_params_.static_lost_hold_sec =
