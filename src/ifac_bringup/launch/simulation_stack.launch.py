@@ -50,7 +50,7 @@ def lock_single_instance(context):
 
 
 def select_map(context):
-    """Use the map stored beside the raceline (new_map.py), else the maps built into the packages."""
+    """Use the map stored beside the raceline if there is one, else the maps built into the packages."""
     name = LaunchConfiguration("map_name").perform(context)
     bundled = Path(LaunchConfiguration("raceline_dir").perform(context)) / name / "map.yaml"
     if bundled.is_file():

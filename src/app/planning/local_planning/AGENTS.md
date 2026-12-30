@@ -115,7 +115,6 @@ YAML/C++/하니스를 같이 맞추십시오. control의 `base_max_accel`/`prebr
   clearance, the rest of the body only rejects physical contact (half width, unpadded obstacle
   faces) and is cut at the maneuver collision horizon. Requiring full clearance along the whole
   body rejected previously recoverable scenes (`test_p3_production_parity`, `test_rule_property`).
-  `test/measure_clearance.py` measures the real body clearance in the simulator.
 - **One maneuver-scope collision horizon, used by every site that judges the same path**
   (2026-08-16). The obstacle check of a maneuver's geometry stops at
   `expanded cluster end + post_merge_lookahead_m`; track-bound and geometry checks always cover the

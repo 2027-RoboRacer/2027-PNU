@@ -359,13 +359,6 @@ published Frenet bounds instead of reprojecting the Cartesian metadata.
 - `docs/obstacle_detector_node.md` — Korean operation documentation.
 - `docs/sim_test_commands.md` — Korean detector test procedure.
 - `test/synthetic_opponent_test.py` — synthetic layer-classification and merge harness.
-- `test/measure_opponent.py` — opponent detection rate, ID changes, and speed error in the simulator.
-- `test/sim/run_sim.py`, `test/sim/layouts.yaml` — headless closed-loop simulator runs over box
-  layouts, opponent speeds, and injected outliers, scored against ground truth. `--outlier real` adds
-  localization error and scan-sweep distortion. The script must start the reference-map server and
-  fail when the detector logs no map: without it the wall filter is silently off.
-  Compare detector settings with `--record` once and `--replay` per setting: identical runs differ
-  by up to 9 %p. Do not build or run anything heavy meanwhile; the detector drops scans.
 - `test/test_aabb_frenet_projector.cpp` — independent AABB extent and curved-track projection
   tests.
 - `test/test_frenet_marker_builder.cpp` — Frenet-to-map interpolation and final-envelope marker

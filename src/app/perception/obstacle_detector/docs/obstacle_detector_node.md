@@ -636,37 +636,3 @@ PASS 조건은 동적 상대차가 먼저 `/static_obs`에 provisional로 나타
 
 결승선(s = L → 0) 통과는 `ObstacleTrackerFinishLine` 단위 테스트로 확인한다. 1.0 / 3.0 / 6.0 m/s 상대차가
 선을 넘어도 ID, 속도, 동적 판정이 유지되고, 선 위에 선 장애물은 정적 track 하나로 남아야 한다.
-
-이미 켜 둔 상대차 시뮬에서 검출률, ID 유지, 속도 오차는 `test/measure_opponent.py --seconds 35`로 잰다.
-
-장애물 배치, 상대차 속도, 이상치를 바꿔 가며 재는 것은 `test/sim/run_sim.py`가 한 번에 실행한다.
-시뮬레이터부터 채점까지 화면 없이 돌고, 결과는 실제 위치와 비교해 출력한다.
-
-```bash
-export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=60
-cd src/app/perception/obstacle_detector/test/sim
-python3 run_sim.py --layout left --opponent 1.5            # 배치 하나, 상대차 1.5 m/s
-python3 run_sim.py --layout left --outlier ghost           # 가짜 물체를 끼워 넣기
-python3 run_sim.py --layout left --ego-speed 3.0 --outlier real  # 실차에 가깝게
-python3 run_sim.py --opponent 1.5 --ego-speed 3.0 --planner p3   # 앞차 추종
-python3 run_sim.py --suite both --jobs 4 --out ~/sim_results     # static, opponent, both, outlier, real, follow, all
-```
-
-- `--outlier pose`: 시뮬의 실제 위치 대신 위치추정 결과로 점을 변환한다.
-- `--outlier sweep`: 실차 라이다처럼 한 바퀴(18.75 ms)를 도는 동안 차가 움직인 만큼 점을 어긋나게 한다.
-- `--outlier real`: 둘 다 넣는다.
-- `--planner p3`: 상태 머신과 추종 제어까지 켠다. 기본 `lattice`는 CRUISE를 보내지 않는다.
-- 벽 지도 서버를 함께 켠다. 검출기가 벽 지도를 받지 못하면 결과 대신 오류를 낸다.
-- 스캔을 예상의 90%보다 적게 처리해도 오류를 낸다. 컴퓨터가 바쁘면 검출기가 스캔을 놓치므로, 측정 중에는
-  빌드나 다른 시뮬을 함께 돌리지 않는다.
-
-같은 설정도 주행할 때마다 상대차 검출률이 최대 9%p 달랐다. 검출기 설정을 비교할 때는 주행을 한 번 녹화하고
-같은 주행에 검출기만 다시 돌린다. 재생은 시뮬레이터와 주행을 켜지 않으며, 같은 설정이면 결과가 같다.
-
-```bash
-python3 run_sim.py --layout left --opponent 1.5 --record ~/sim_bags
-python3 run_sim.py --layout left --opponent 1.5 --replay ~/sim_bags
-python3 run_sim.py --layout left --opponent 1.5 --replay ~/sim_bags --set opponent_reacquire_persistence_sec:=0.40
-```
-
-장애물 배치는 `test/sim/layouts.yaml`에 (s, d)로 적는다.
