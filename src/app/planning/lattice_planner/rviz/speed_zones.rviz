@@ -6,6 +6,7 @@ Visualization Manager:
   Displays:
     - Class: rviz_default_plugins/Map
       Name: Map
+      Alpha: 0.35
       Enabled: true
       Value: true
       Topic:
@@ -32,6 +33,46 @@ Visualization Manager:
       Show Axes: false
       Show Descriptions: false
       Show Visual Aids: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Speed Bars
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /local_waypoints/speed_markers
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Track Bounds
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /trackbounds/markers
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Static Obstacles
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /static_obs/markers
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Opponent
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /opp_obs/markers
     - Class: rviz_default_plugins/Path
       Name: Local Path
       Enabled: true

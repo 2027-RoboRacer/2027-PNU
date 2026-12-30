@@ -70,3 +70,4 @@ lattice_planner_node:
     local_path_topic: "/local_waypoints/path"
     state_topic: "/state"
     speed_zone_markers_topic: "/speed_zones/markers"
+    speed_markers_topic: "/local_waypoints/speed_markers"

@@ -65,6 +65,10 @@ rviz2 -d $(ros2 pkg prefix lattice_planner)/share/lattice_planner/rviz/speed_zon
 막대와 선은 빨강이 느림, 흰색이 그대로, 초록이 빠름이다. 위에서 똑바로 내려다보는 시점에서는 끌 수
 없으므로 비스듬한 시점을 쓴다.
 
+같은 화면에 경로 점마다 가는 **속도 막대**(1 m/s당 10 cm)와 2 m 간격의 숫자(m/s)가 나온다. 구간 배율,
+코너 상한, 장애물 감속이 모두 반영된 `/local_waypoints`의 속도다. 크루즈로 상대차에 맞춰 줄이는 속도와
+제어의 `max_speed`는 그 뒤에 적용되므로 막대에 나타나지 않는다. 트랙 경계, 검출된 장애물과 상대차도 보인다.
+
 명령으로 바꾸기(0.1~1.5, 정수 대신 `1.0`처럼 소수로 쓴다). RViz의 막대도 함께 움직인다.
 
 ```bash
@@ -87,6 +91,7 @@ ros2 param set /lattice_planner_node speed_zone_3 0.5
 | 발행 | `/local_waypoints` | `f110_msgs/WpntArray` |
 | 발행 | `/local_waypoints/path` | `nav_msgs/Path` (RViz용) |
 | 발행 | `/speed_zones/markers` | `visualization_msgs/MarkerArray` (구간 표시, RViz용) |
+| 발행 | `/local_waypoints/speed_markers` | `visualization_msgs/MarkerArray` (점별 속도 막대, 보는 쪽이 있을 때만 5 Hz) |
 | 양방향 | `/speed_zones/{update,feedback}` | `visualization_msgs/InteractiveMarker*` (RViz에서 배율 조절) |
 | 발행 | `/state` | `f110_msgs/StateMachine` (GLOBAL, AVOID, CRUISE) |
 

@@ -16,6 +16,7 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/color_rgba.hpp"
 #include "visualization_msgs/msg/marker_array.hpp"
 
 namespace lattice_planner
@@ -25,6 +26,8 @@ namespace
 constexpr double kMinZoneScale = 0.1;
 constexpr double kMaxZoneScale = 1.5;
 constexpr double kZoneScaleStep = 0.05;  // RViz에서 끌 때의 눈금
+constexpr double kSpeedBarHeight = 0.1;  // 1 m/s당 속도 막대 높이 [m]
+constexpr double kSpeedTextSpacing = 2.0;  // 속도 숫자 간격 [m]
 constexpr double kZoneBarHeight = 1.0;   // 배율 1.0일 때 막대 높이 [m]
 }  // namespace
 
@@ -94,6 +97,10 @@ public:
       });
     timer_ = create_wall_timer(
       std::chrono::duration<double>(1.0 / rate_hz), [this]() {publish();});
+    speed_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(
+      topic("speed_markers_topic", "/local_waypoints/speed_markers"), reliable);
+    speed_timer_ = create_wall_timer(
+      std::chrono::milliseconds(200), [this]() {publishSpeeds();});
     // 늦게 켠 RViz에도 보이도록 1초마다 다시 낸다.
     zone_timer_ = create_wall_timer(std::chrono::seconds(1), [this]() {publishZones();});
   }
@@ -347,6 +354,66 @@ private:
     zone_pub_->publish(markers);
   }
 
+  // 지금 내보내는 경로의 점마다 속도 막대(느림 빨강 → 빠름 초록)와 일정 간격 숫자
+  void publishSpeeds()
+  {
+    if (local_.wpnts.empty() || speed_pub_->get_subscription_count() == 0) {
+      return;
+    }
+    const auto [slowest, fastest] = std::minmax_element(
+      local_.wpnts.begin(), local_.wpnts.end(),
+      [](const auto & a, const auto & b) {return a.vx_mps < b.vx_mps;});
+    const double low = slowest->vx_mps;
+    const double range = std::max(fastest->vx_mps - low, 0.1);
+
+    visualization_msgs::msg::MarkerArray markers;
+    visualization_msgs::msg::Marker clear;
+    clear.action = visualization_msgs::msg::Marker::DELETEALL;
+    markers.markers.push_back(clear);  // 숫자 개수가 바뀌어도 남지 않게 한다
+    visualization_msgs::msg::Marker bars;
+    bars.header = local_.header;
+    bars.ns = "speed_bar";
+    bars.type = visualization_msgs::msg::Marker::LINE_LIST;
+    bars.pose.orientation.w = 1.0;
+    bars.scale.x = 0.05;
+    bars.color.a = 1.0;
+    double next_text = 0.0;
+    for (const auto & w : local_.wpnts) {
+      const double ratio = (w.vx_mps - low) / range;
+      std_msgs::msg::ColorRGBA color;
+      color.a = 1.0;
+      color.r = std::min(1.0, 2.0 * (1.0 - ratio));
+      color.g = std::min(1.0, 2.0 * ratio);
+      geometry_msgs::msg::Point point;
+      point.x = w.x_m;
+      point.y = w.y_m;
+      bars.points.push_back(point);
+      point.z = w.vx_mps * kSpeedBarHeight;
+      bars.points.push_back(point);
+      bars.colors.insert(bars.colors.end(), 2, color);
+      if (w.s_m < next_text) {
+        continue;
+      }
+      next_text = w.s_m + kSpeedTextSpacing;
+      visualization_msgs::msg::Marker text;
+      text.header = local_.header;
+      text.ns = "speed_text";
+      text.id = static_cast<int>(markers.markers.size());
+      text.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
+      text.pose.position = point;
+      text.pose.position.z += 0.2;
+      text.pose.orientation.w = 1.0;
+      text.scale.z = 0.4;
+      text.color = color;
+      char label[16];
+      std::snprintf(label, sizeof(label), "%.1f", w.vx_mps);
+      text.text = label;
+      markers.markers.push_back(text);
+    }
+    markers.markers.push_back(bars);
+    speed_pub_->publish(markers);
+  }
+
   static std::vector<Obstacle> toObstacles(const f110_msgs::msg::ObstacleArray & msg)
   {
     std::vector<Obstacle> obstacles;
@@ -472,6 +539,7 @@ private:
       view.poses.push_back(pose);
     }
     path_pub_->publish(path);
+    local_ = path;
     view_pub_->publish(view);
 
     f110_msgs::msg::StateMachine state;
@@ -496,6 +564,7 @@ private:
   bool cruising_{false};
   bool interference_seen_{false};
   std::vector<f110_msgs::msg::Wpnt> global_;
+  f110_msgs::msg::WpntArray local_;  // 마지막으로 내보낸 경로
   std::vector<Obstacle> cautions_;
   std::vector<SpeedZone> zones_;
   int dragged_zone_{-1};  // RViz에서 끄는 중인 구간. 없으면 -1
@@ -522,6 +591,8 @@ private:
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr zone_callback_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::TimerBase::SharedPtr zone_timer_;
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr speed_pub_;
+  rclcpp::TimerBase::SharedPtr speed_timer_;
 };
 
 }  // namespace lattice_planner
