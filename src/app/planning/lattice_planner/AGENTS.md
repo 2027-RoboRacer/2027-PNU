@@ -12,12 +12,13 @@
 - Speed zones (`speed_zone_starts_m`, `speed_zone_<i>`) multiply the raceline speed before every other
   limit. Never let a zone raise the cornering, obstacle, or stop caps. Boundaries are `s` on one
   raceline: the real and simulator lines differ, so each YAML has its own; update them with the line.
+- RViz edits must go through the `speed_zone_<i>` parameters so every editor shows the same value.
 - `/static_obs` (unconfirmed) may only lower speed, never change geometry.
 - The YAML holds the measured real chassis. The gym footprint is overridden in
   `ifac_bringup/config/sim_lattice_planner.yaml`.
 - `lattice_planner.launch.py` also starts `obstacle_detector` with the wall-only reference map.
 - Messages: `f110_msgs/{WpntArray,ObstacleArray,StateMachine}`, `nav_msgs/{Odometry,Path}`,
-  `visualization_msgs/MarkerArray` (speed-zone display) only.
+  `visualization_msgs/{MarkerArray,InteractiveMarker*}` (speed-zone display and editing) only.
 - Tunables live in `config/lattice_planner.yaml` with the same defaults in `Params`.
 - Add a case to `test/test_lattice_core.cpp` for every avoidance failure found in simulation, and
   keep `docs/lattice_planner_node.md` (Korean) current.

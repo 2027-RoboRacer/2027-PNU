@@ -50,17 +50,25 @@ CRUISE는 회피보다 우선한다. 경로는 상태와 상관없이 같고, �
 직선(1번 구간, 평균 5.8 → 6.3 m/s)뿐이었다. 느린 구간 앞에서는 `decel_mps2`에 맞춰 미리 줄인다.
 최고 속도는 제어의 `max_speed`가 따로 제한한다.
 
-주행 중에 바꾸기(0.1~1.5, 정수 대신 `1.0`처럼 소수로 쓴다):
-
-```bash
-ros2 param set /lattice_planner_node speed_zone_3 0.5
-```
-
-`ros2 run rqt_reconfigure rqt_reconfigure`의 `lattice_planner_node`에서도 바꿀 수 있다.
-구간 번호와 배율은 RViz에서 `/speed_zones/markers`로 본다(빨강 느림, 흰색 그대로, 초록 빠름).
+주행 중에 RViz에서 바꾸기:
 
 ```bash
 rviz2 -d $(ros2 pkg prefix lattice_planner)/share/lattice_planner/rviz/speed_zones.rviz
+```
+
+위쪽 도구에서 `Interact`를 고른 뒤,
+
+- **노란 공을 위아래로 끌기**: 높을수록 빠르다. 0.05 단위이고 마우스를 놓을 때 적용된다. 끄는 동안은
+  글자 끝에 `?`가 붙는다.
+- **노란 공을 오른쪽 클릭**: 배율을 골라 바로 적용한다. "모든 구간 x1.0"으로 한 번에 되돌린다.
+
+막대와 선은 빨강이 느림, 흰색이 그대로, 초록이 빠름이다. 위에서 똑바로 내려다보는 시점에서는 끌 수
+없으므로 비스듬한 시점을 쓴다.
+
+명령으로 바꾸기(0.1~1.5, 정수 대신 `1.0`처럼 소수로 쓴다). RViz의 막대도 함께 움직인다.
+
+```bash
+ros2 param set /lattice_planner_node speed_zone_3 0.5
 ```
 
 이렇게 바꾼 값은 노드를 끄면 사라진다. 계속 쓰려면 실차는 `config/lattice_planner.yaml`, 시뮬은
@@ -79,6 +87,7 @@ rviz2 -d $(ros2 pkg prefix lattice_planner)/share/lattice_planner/rviz/speed_zon
 | 발행 | `/local_waypoints` | `f110_msgs/WpntArray` |
 | 발행 | `/local_waypoints/path` | `nav_msgs/Path` (RViz용) |
 | 발행 | `/speed_zones/markers` | `visualization_msgs/MarkerArray` (구간 표시, RViz용) |
+| 양방향 | `/speed_zones/{update,feedback}` | `visualization_msgs/InteractiveMarker*` (RViz에서 배율 조절) |
 | 발행 | `/state` | `f110_msgs/StateMachine` (GLOBAL, AVOID, CRUISE) |
 
 `state_machine`도 `/local_waypoints`와 `/state`를 발행하므로 **두 노드를 같이 켜면 안 된다.**
