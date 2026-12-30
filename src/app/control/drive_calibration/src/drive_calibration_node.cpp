@@ -23,6 +23,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/string.hpp"
 
 #include "drive_calibration/calibration_math.hpp"
@@ -72,7 +73,11 @@ public:
     const auto pose_topic = declare_parameter<std::string>("pose_topic", "/pf/pose/odom");
     const auto imu_topic = declare_parameter<std::string>("imu_topic", "/sensors/imu/raw");
     const auto scan_topic = declare_parameter<std::string>("scan_topic", "/scan");
-    const auto mode_topic = declare_parameter<std::string>("drive_mode_topic", "/drive_mode");
+    mode_topic_ = declare_parameter<std::string>("drive_mode_topic", "/drive_mode");
+    const auto deadman_topic =
+      declare_parameter<std::string>("deadman_topic", "/autonomous_unlock");
+    deadman_timeout_ = declare_parameter<double>("deadman_timeout", 0.25);
+    deadman_release_time_ = declare_parameter<double>("deadman_release_time", 0.5);
     engaged_value_ = declare_parameter<std::string>("engaged_mode_value", "autonomous");
     imu_scale_ = declare_parameter<double>("imu_angular_scale", kPi / 180.0);
 
@@ -110,6 +115,8 @@ public:
     result_dir_ = declare_parameter<std::string>("result_directory", "");
 
     // 정지로 보는 속도에서는 출발 판정이 나면 안 되므로 launch_exit_speed > still_speed.
+    require(deadman_timeout_ > 0.0 && deadman_release_time_ > deadman_timeout_,
+      "deadman_release_time > deadman_timeout > 0 이어야 합니다");
     require(speed_ > launch_exit_speed_ && speed_ <= 2.0,
       "speed는 launch_exit_speed보다 크고 2.0 m/s 이하여야 합니다");
     require(launch_speed_ > launch_exit_speed_ && launch_exit_speed_ > still_speed_,
@@ -159,7 +166,9 @@ public:
     scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
       scan_topic, sensor_qos, std::bind(&DriveCalibrationNode::on_scan, this, _1));
     mode_sub_ = create_subscription<std_msgs::msg::String>(
-      mode_topic, 10, std::bind(&DriveCalibrationNode::on_mode, this, _1));
+      mode_topic_, 10, std::bind(&DriveCalibrationNode::on_mode, this, _1));
+    deadman_sub_ = create_subscription<std_msgs::msg::Bool>(
+      deadman_topic, sensor_qos, std::bind(&DriveCalibrationNode::on_deadman, this, _1));
 
     timer_ = create_wall_timer(
       std::chrono::duration<double>(1.0 / loop_rate), std::bind(&DriveCalibrationNode::tick, this));
@@ -226,6 +235,16 @@ private:
     mode_time_ = Clock::now();
   }
 
+  // joy_teleop은 RB를 누른 동안만 false(잠금 해제)를 보내고, 떼면 아무것도 보내지 않는다.
+  void on_deadman(const std_msgs::msg::Bool::ConstSharedPtr msg)
+  {
+    if (msg->data) {
+      unlock_time_.reset();
+    } else {
+      unlock_time_ = Clock::now();
+    }
+  }
+
   void on_pose(const nav_msgs::msg::Odometry::ConstSharedPtr msg)
   {
     if (phase_ != Phase::Measure) {return;}
@@ -239,13 +258,38 @@ private:
   }
 
   // ── 상태기 ────────────────────────────────────────────────────────────────
+  // /drive_mode가 있으면(bringup_with_modes) 그 모드를, 없으면(순정 bringup) RB 잠금을 따른다.
+  // released: 해제 상태임을 실제로 확인했는지. 확인 전에는 출발을 준비하지 않는다.
+  void read_engagement(bool & engaged, bool & released)
+  {
+    if (deadman_sub_->get_publisher_count() == 0) {
+      deadman_seen_.reset();
+    } else if (!deadman_seen_) {
+      deadman_seen_ = Clock::now();
+    }
+    if (count_publishers(mode_topic_) > 0) {
+      const bool fresh = age(mode_time_) <= mode_timeout_;
+      engaged = fresh && engaged_;
+      released = fresh && !engaged_;
+    } else {
+      engaged = age(unlock_time_) <= deadman_timeout_;
+      // 떼고 있을 때는 메시지가 없으므로, 연결된 뒤 충분히 조용했는지로 판단한다.
+      released = deadman_seen_ && age(deadman_seen_) >= deadman_release_time_ &&
+        age(unlock_time_) >= deadman_release_time_;
+    }
+  }
+
   void tick()
   {
     const double dt = tick_time_ ? age(tick_time_) : 0.0;
     tick_time_ = Clock::now();
 
-    const bool mode_fresh = age(mode_time_) <= mode_timeout_;
-    if (!engaged_ || !mode_fresh) {
+    bool engaged = false;
+    bool released = false;
+    read_engagement(engaged, released);
+    armed_ = armed_ || released;
+    // 측정을 마치고 멈추는 중이면 해제돼도 결과를 낼 때까지 계속한다.
+    if (!engaged && !(phase_ == Phase::Stop && completed_)) {
       if (phase_ != Phase::Wait) {
         publish(0.0, 0.0);
         if (phase_ != Phase::Stop) {
@@ -254,7 +298,7 @@ private:
         announce_next();
       }
       phase_ = Phase::Wait;
-      armed_ = mode_fresh;   // "해제" 메시지를 실제로 받아야 다음 체결로 출발한다
+      armed_ = released;
       return;
     }
 
@@ -263,6 +307,9 @@ private:
       if (armed_ && index_ < commands_.size()) {
         armed_ = false;
         enter(Phase::Still);
+      } else if (phase_ == Phase::Wait && index_ < commands_.size()) {
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000,
+          "출발하려면 RB를 1초쯤 완전히 뗐다가 다시 누르세요(bringup_with_modes는 X -> A).");
       }
       return;
     }
@@ -270,6 +317,11 @@ private:
     const double steering = index_ < commands_.size() ? commands_[index_] : 0.0;
     if (phase_ == Phase::Stop) {
       publish(0.0, stop_steering_);
+      if (tape_ && completed_ && age(odom_time_) > sensor_timeout_) {
+        RCLCPP_ERROR(get_logger(), "정지 중 휠 odom이 끊겨 이번 측정은 버립니다.");
+        rclcpp::shutdown();
+        return;
+      }
       total_distance_ += velocity_ * dt;
       // 저속에서는 제동 없이 굴러가므로, 느려진 뒤에도 잠시 더 거리를 센다.
       if (std::abs(velocity_) >= still_speed_) {
@@ -409,12 +461,12 @@ private:
     }
     if (straight_) {
       RCLCPP_INFO(get_logger(),
-        "[%zu/%zu] 직진 측정. %s 세우고, 자율 해제 상태에서 다시 체결하면 출발합니다.",
+        "[%zu/%zu] 직진 측정. %s 세우고 RB를 누르고 있으면 출발합니다. 떼면 멈춥니다.",
         index_ + 1, commands_.size(), index_ % 2 == 0 ? "정방향으로" : "반대 방향으로 돌려");
     } else {
       const double angle = commands_[index_];
       RCLCPP_INFO(get_logger(),
-        "[%zu/%zu] %s %.2f rad 원 주행(지름 약 %.1f m). 자율 해제 상태에서 다시 체결하면 출발합니다.",
+        "[%zu/%zu] %s %.2f rad 원 주행(지름 약 %.1f m). RB를 누르고 있으면 출발합니다. 떼면 멈춥니다.",
         index_ + 1, commands_.size(), angle > 0.0 ? "좌" : "우", std::abs(angle),
         2.0 * wheelbase_ / std::tan(std::abs(angle)));
     }
@@ -571,11 +623,12 @@ private:
   }
 
   // 파라미터
-  std::string mode_, drive_topic_, engaged_value_, result_dir_;
+  std::string mode_, mode_topic_, drive_topic_, engaged_value_, result_dir_;
   dc::SteeringMap map_;
   double erpm_gain_, wheelbase_, understeer_left_, understeer_right_, imu_scale_;
   double speed_, launch_speed_, launch_exit_speed_, straight_distance_, circle_turns_, settle_time_;
   double still_time_, still_speed_, still_tolerance_, stop_distance_, stop_half_angle_;
+  double deadman_timeout_, deadman_release_time_;
   double sensor_timeout_, mode_timeout_, accel_timeout_, measure_timeout_;
   double max_straight_error_, max_ratio_error_;
   double target_distance_, brake_deceleration_, stop_hold_;
@@ -585,6 +638,7 @@ private:
   double velocity_{0.0}, yaw_rate_{0.0}, front_range_{0.0};
   bool engaged_{false};
   std::optional<Clock::time_point> odom_time_, imu_time_, scan_time_, mode_time_, tick_time_;
+  std::optional<Clock::time_point> unlock_time_, deadman_seen_;
 
   // 진행 상태
   Phase phase_{Phase::Wait};
@@ -603,6 +657,7 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr mode_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr deadman_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

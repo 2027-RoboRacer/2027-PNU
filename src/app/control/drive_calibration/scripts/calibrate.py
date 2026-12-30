@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """직진이나 조향을 골라 한 번 달리고, 줄자로 잰 값을 입력하면 vesc.yaml에 넣을 값을 보여 준다.
 
-vesc.yaml은 읽기만 하고 고치지 않는다. 출발은 조이스틱 X(수동) -> A(자율)이다.
+vesc.yaml은 읽기만 하고 고치지 않는다. 조이스틱 RB를 누르고 있는 동안만 달린다.
 """
 import argparse
 import math
@@ -23,6 +23,10 @@ MAX_STRAIGHT_ERROR = 0.15   # [rad] 넘으면 오타나 서보암 문제로 본�
 MAX_GAIN_CHANGE = 0.5       # 게인 변화율 한계. 넘으면 오타로 본다
 
 
+HOLD = ('RB를 누르고 있으면 출발합니다. 줄자 값을 물을 때까지 계속 누르세요. 중간에 떼면 멈추고 측정을 버립니다.\n'
+        '(bringup_with_modes로 켰으면 RB 대신 X -> A)')
+
+
 class CalibrationError(ValueError):
     pass
 
@@ -35,7 +39,7 @@ def find_vesc_yaml(path=''):
                 get_package_share_directory('f1tenth_stack'), 'config', 'vesc.yaml')
         except PackageNotFoundError:
             raise CalibrationError(
-                'f1tenth_stack을 찾지 못했습니다. ~/f1tenth_ws/install/setup.zsh를 source하거나 '
+                'f1tenth_stack을 찾지 못했습니다. ~/f1tenth_ws/install/setup.bash를 source하거나 '
                 'vesc.yaml 경로를 직접 주세요')
     path = os.path.realpath(os.path.expanduser(path))
     if not os.path.isfile(path):
@@ -197,7 +201,8 @@ def drive(params_file, vesc, mode, name, value):
 
 def ask_straight(vesc, params_file):
     target = ask('앞으로 몇 m 갈까요? (5 이상 권장): ', positive)
-    print(f'앞쪽 {target + 1.5:.1f} m 이상을 비우고 출발선에 뒤 차축을 맞추세요. X -> A를 누르면 출발합니다.')
+    print(f'앞쪽 {target + 1.5:.1f} m 이상을 비우고 출발선에 뒤 차축을 맞추세요.')
+    print(HOLD)
     odom = drive(params_file, vesc, 'tape_straight', 'target_distance', target)
     if odom is None:
         return None
@@ -222,7 +227,8 @@ def ask_steering(vesc, params_file, wheelbase):
         return value
     angle = side * math.radians(ask(f'바퀴를 몇 도 꺾을까요? (최대 {limit:.1f}): ', parse))
     print(f'예상 지름은 약 {2 * wheelbase / math.tan(abs(angle)):.1f} m입니다. '
-          '공간을 비우고 X -> A를 누르면 출발합니다.')
+          '공간을 비우세요.')
+    print(HOLD)
     if drive(params_file, vesc, 'tape_steering', 'target_angle', angle) is None:
         return None
     diameter = ask('줄자로 잰 원의 지름 [m] (안쪽·바깥쪽 뒷바퀴 자국 지름의 평균): ', positive)

@@ -17,8 +17,13 @@ Package-specific rules for `src/app/control/drive_calibration`.
 
 ## Safety Invariants
 
-- One engagement = one run. Moving requires a received non-engaged `/drive_mode` message followed
-  by an engaged one. Never start because the mode was already engaged or its topic was silent.
+- One engagement = one run. With the stock bringup, engaged means the RB deadman is held (`false` on
+  `/autonomous_unlock`); if `/drive_mode` has a publisher, that mode decides instead. Do not change
+  the joystick or mux configuration from this package.
+- Moving requires a confirmed release followed by an engagement: a received non-engaged `/drive_mode`
+  message, or a connected but silent deadman topic for `deadman_release_time`. Never start because
+  it was already engaged at startup.
+- Only a run that already finished measuring may keep its stop phase after disengagement.
 - Stop on disengagement, on stale odom/IMU/scan, and on a front obstacle. Discard that run.
 
 ## Measurement Rules
@@ -31,7 +36,7 @@ Package-specific rules for `src/app/control/drive_calibration`.
 
 ## Files
 
-- Messages: `ackermann_msgs`, `nav_msgs`, `sensor_msgs`, `std_msgs/String` only.
+- Messages: `ackermann_msgs`, `nav_msgs`, `sensor_msgs`, `std_msgs/String`, `std_msgs/Bool` only.
 - Parameters: `config/drive_calibration.yaml`. Launch: `launch/drive_calibration.launch.py`.
 - Keep `docs/drive_calibration_node.md` (Korean) in sync with behavior.
 - Tests: `test/test_calibration_math.cpp`, `test/test_calibrate.py`, and `test/test_virtual_car.py`, which runs the real node

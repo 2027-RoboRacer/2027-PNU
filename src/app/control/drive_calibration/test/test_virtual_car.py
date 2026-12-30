@@ -14,7 +14,7 @@ import pytest
 import rclpy
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu, LaserScan
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 
 L = 0.33
 K_US = {1: 0.014, -1: 0.019}
@@ -23,9 +23,12 @@ DT = 0.02
 
 
 class VirtualCar:
-    """f1tenth_stack + 차량. servo 변환은 CONFIG로, 실제 바퀴는 true_map으로 움직인다."""
+    """f1tenth_stack + 차량. servo 변환은 CONFIG로, 실제 바퀴는 true_map으로 움직인다.
 
-    def __init__(self, true_map=None, distance_ratio=1.0, engaged=False):
+    stock이면 순정 bringup처럼 RB(engaged)를 누른 동안만 잠금 해제를 보내고, 아니면 /drive_mode를 보낸다.
+    """
+
+    def __init__(self, true_map=None, distance_ratio=1.0, engaged=False, stock=True):
         self.true_map = true_map or CONFIG
         self.distance_ratio = distance_ratio  # 휠 odom / 실제 거리
         self.rng = random.Random(1)
@@ -41,7 +44,8 @@ class VirtualCar:
         self.pose = self.node.create_publisher(Odometry, '/pf/pose/odom', qos)
         self.imu = self.node.create_publisher(Imu, '/sensors/imu/raw', qos)
         self.scan = self.node.create_publisher(LaserScan, '/scan', qos)
-        self.mode = self.node.create_publisher(String, '/drive_mode', 10)
+        self.deadman = self.node.create_publisher(Bool, '/autonomous_unlock', 10)
+        self.mode = None if stock else self.node.create_publisher(String, '/drive_mode', 10)
         self.node.create_subscription(AckermannDriveStamped, '/drive', self.on_drive, 10)
         self.node.create_timer(DT, self.step)
 
@@ -81,7 +85,11 @@ class VirtualCar:
         scan = LaserScan(angle_min=-1.0, angle_max=1.0, angle_increment=0.1, range_min=0.02,
                          range_max=30.0, ranges=[self.front] * 21)
         self.scan.publish(scan)
-        self.mode.publish(String(data='autonomous' if self.engaged else 'manual'))
+        self.tick += 1
+        if self.mode:
+            self.mode.publish(String(data='autonomous' if self.engaged else 'manual'))
+        elif self.engaged and self.tick % 3 == 0:
+            self.deadman.publish(Bool(data=False))
 
     def spin(self, seconds):
         end = time.monotonic() + seconds
@@ -97,7 +105,7 @@ class VirtualCar:
     def one_run(self):
         """해제 -> 체결 -> 출발 -> 정지까지."""
         self.engaged = False
-        self.spin(0.3)
+        self.spin(0.8)
         self.engaged = True
         assert self.spin_until(lambda: self.v > 0.95, 10), '출발하지 않음'
         assert self.spin_until(lambda: self.v < 0.01, 30), '정지하지 않음'
@@ -125,7 +133,7 @@ def session(tmp_path):
         car = VirtualCar(**car_args)
         started.append((subprocess.Popen(args), car))
         assert car.spin_until(lambda: car.node.count_publishers('/drive') == 1, 10)
-        car.spin(0.5)
+        car.spin(1.0)
         return car
 
     yield start
@@ -173,10 +181,35 @@ def test_stops_for_obstacle_and_needs_reengage(session, tmp_path):
     assert not list(tmp_path.glob('*.yaml'))
 
 
-def test_does_not_move_if_already_engaged_at_startup(session):
-    car = session('straight', engaged=True)
+@pytest.mark.parametrize('stock', [True, False])
+def test_needs_release_if_already_engaged_at_startup(session, stock):
+    car = session('straight', engaged=True, stock=stock)
     car.spin(2.5)
     assert car.max_v == 0.0
+    car.engaged = False
+    car.spin(0.8)
+    car.engaged = True
+    assert car.spin_until(lambda: car.v > 1.0, 10)
+
+
+def test_release_stops_and_discards_the_run(session, tmp_path):
+    car = session('straight')
+    car.engaged = True
+    assert car.spin_until(lambda: car.v > 1.0, 10)
+    car.engaged = False
+    assert car.spin_until(lambda: car.v < 0.01 and car.cmd[0] == 0.0, 2)
+    assert not list(tmp_path.glob('*.yaml'))
+
+
+def test_drive_mode_overrides_rb(session):
+    """bringup_with_modes: /drive_mode가 있으면 RB로는 출발하지 않고 모드로 출발한다."""
+    car = session('straight', stock=False)
+    for _ in range(50):
+        car.deadman.publish(Bool(data=False))
+        car.spin(0.05)
+    assert car.cmd[0] == 0.0
+    car.engaged = True
+    assert car.spin_until(lambda: car.v > 1.0, 10)
 
 
 def test_does_not_move_with_another_drive_publisher(session):
@@ -216,8 +249,12 @@ def test_interactive_tape_calibration(tmp_path):
         type_line('1')
         type_line('5')
         assert car.spin_until(lambda: car.node.count_publishers('/drive') == 1, 15)
-        car.spin(0.5)
-        car.one_run()
+        car.spin(0.8)
+        car.engaged = True
+        assert car.spin_until(lambda: car.v > 0.95, 10)
+        assert car.spin_until(lambda: car.cmd[0] == 0.0, 30)
+        car.spin(0.1)
+        car.engaged = False    # 멈추는 중에 RB를 놓아도 결과가 나와야 한다
         assert car.spin_until(lambda: shown('줄자로 잰 직진 거리'), 10), Path(log.name).read_text()
         assert math.hypot(car.x, car.y) == pytest.approx(5.0 / 1.03, abs=0.25)
         type_line(f'{car.x:.3f}')

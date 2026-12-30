@@ -12,7 +12,9 @@
 
 1. 서보암과 타이로드가 풀리지 않았는지, 바퀴가 눈으로 보기에 곧은지 확인한다. 크게 틀어졌으면
    offset이 아니라 서보암 위치부터 고친다. offset을 옮긴 만큼 한쪽 최대 조향각이 줄어든다.
-2. E-stop(B)을 바로 누를 수 있는 사람이 옆에 있어야 한다. 처음에는 바퀴를 띄우고 출발과 정지를 확인한다.
+2. 처음에는 바퀴를 띄우고 RB를 누르면 돌고 떼면 멈추는지 확인한다. RB를 떼면 mux가 명령을 끊을 뿐
+   정지 명령을 보내지 않으므로, VESC 타임아웃까지 더 굴러갈 수 있다. 얼마나 더 도는지 꼭 본다. 급하면
+   스틱을 놓은 채 LB를 눌러 수동 정지(속도 0) 명령을 보낸다. 이것도 바퀴를 띄우고 먼저 확인한다.
 3. 공간을 비운다. 직진은 `입력한 거리 + 1.5 m` 이상, 조향은 `원의 지름 + 2.5 m` 정도의 정사각형이다.
 
    | 조향각 | 8.6도 | 11.5도 | 15도 | 20도 |
@@ -23,18 +25,22 @@
 
 ```bash
 cd ~/2027-PNU
-source /opt/ros/humble/setup.zsh
-source ~/f1tenth_ws/install/setup.zsh
-colcon build --symlink-install --packages-up-to drive_calibration drive_mode_manager
-source install/setup.zsh
+source /opt/ros/humble/setup.bash
+source ~/f1tenth_ws/install/setup.bash
+colcon build --symlink-install --packages-select drive_calibration
+source install/setup.bash
 ```
 
-터미널 1에서 차량과 조이스틱을 켠다(`f110` 대신). **`f1tenth_control`은 끈다.** `/drive` 발행자가
+젯슨은 bash 기준이다. zsh면 `setup.zsh`를 쓴다. 터미널 1에서 평소처럼 차량을 켠다. **`f1tenth_control`은 끈다.** `/drive` 발행자가
 둘이면 출발하지 않는다.
 
 ```bash
-ros2 launch drive_mode_manager bringup_with_modes.launch.py
+ros2 launch f1tenth_stack bringup_launch.py
 ```
+
+조이스틱과 mux 설정은 그대로 쓴다. 순정 설정은 RB를 누르는 동안만 `/drive`를 통과시키며
+(`/autonomous_unlock`), 이 프로그램도 같은 신호를 보고 RB를 누르는 동안만 달린다.
+`drive_mode_manager`의 `bringup_with_modes`로 켰으면 `/drive_mode`가 있으므로 RB 대신 X, A를 따른다.
 
 ## 3. 줄자로 캘리브레이션 (calibrate.py)
 
@@ -50,7 +56,8 @@ ros2 run drive_calibration calibrate.py
 
 1. `1`을 고르고 갈 거리(m)를 입력한다. 가속과 정지를 포함한 총거리다. 5 m 이상을 권한다.
 2. 출발선에 뒤 차축을 맞추고 차를 기준선과 나란히 세운다. 1도 틀어지면 7 m에서 약 0.12 m가 어긋난다.
-3. 조이스틱 X(수동), A(자율)를 누른다. 2초 뒤 출발해 스스로 멈춘다.
+3. RB를 누르고 있는다. 2초 뒤 출발해 스스로 멈춘다. 줄자 값을 물을 때까지 계속 누른다. 중간에 떼면 멈추고
+   그 측정은 버리므로, 출발선에 다시 세우고 RB를 누른다.
 4. 줄자로 잰 직진 거리를 입력한다.
 5. 옆으로 쏠린 거리를 입력한다. 왼쪽 0.12 m면 `L0.12`, 오른쪽이면 `R0.12`, 쏠리지 않았으면 `0`이다.
    재지 않았으면 Enter를 누른다. 이때는 속도 게인만 나오고 offset은 나오지 않는다.
@@ -58,7 +65,7 @@ ros2 run drive_calibration calibrate.py
 ### 3-2. 조향
 
 1. `2`를 고르고 방향(`L`/`R`)과 바퀴를 꺾을 각도(도)를 입력한다.
-2. X, A를 누르면 한 바퀴를 넘게 돌고 멈춘다. 도는 양은 설정 파일의 `circle_turns`다.
+2. RB를 누르고 있으면 한 바퀴를 넘게 돌고 멈춘다. 도는 양은 설정 파일의 `circle_turns`다.
 3. 원의 지름을 입력한다. 뒤 차축 중앙 기준이므로 안쪽과 바깥쪽 뒷바퀴 자국 지름의 평균을 쓴다.
 
 왼쪽과 오른쪽을 모두 잰다.
@@ -82,7 +89,7 @@ ros2 launch drive_calibration drive_calibration.launch.py mode:=steering   # 0.1
 ```
 
 1. `straight`에서 속도 게인도 구하려면 위치추정(MCL)을 켜고 초기 위치를 맞춘다. 없으면 offset만 나온다.
-2. 한 번 달릴 때마다 X, A를 누른다. 직진은 매번 차를 반대 방향으로 돌려 세운다.
+2. 한 번 달릴 때마다 RB를 뗐다가(0.5초 이상) 다시 누르고 있는다. 직진은 매번 차를 반대 방향으로 돌려 세운다.
 3. 결과는 화면과 `~/.f1tenth/calibration/<모드>_<시각>.yaml`에 나온다.
 4. `straight` 값을 적용한 뒤 `steering`을 한다. 이 방법의 조향 계산은 휠 속도와 offset이 맞다고 가정한다.
 5. 다른 `vesc.yaml`을 읽게 하려면 `vesc_config:=<경로>`를 준다.
@@ -129,7 +136,8 @@ ros2 launch drive_calibration drive_calibration.launch.py mode:=steering   # 0.1
 | 구독 | `/sensors/imu/raw` | `sensor_msgs/Imu` | 요레이트(deg/s) |
 | 구독 | `/pf/pose/odom` | `nav_msgs/Odometry` | 거리 기준(선택) |
 | 구독 | `/scan` | `sensor_msgs/LaserScan` | 전방 장애물 정지 |
-| 구독 | `/drive_mode` | `std_msgs/String` | 자율 체결 상태 |
+| 구독 | `/autonomous_unlock` | `std_msgs/Bool` | RB를 누른 동안 `false`(순정 bringup) |
+| 구독 | `/drive_mode` | `std_msgs/String` | 발행자가 있으면 RB 대신 이 모드를 따른다 |
 
 ## 8. 주요 파라미터
 
@@ -151,13 +159,14 @@ ros2 launch drive_calibration drive_calibration.launch.py mode:=steering   # 0.1
 | 메시지 | 조치 |
 |---|---|
 | `/drive에 다른 발행자가 있습니다` | `f1tenth_control`을 끈다 |
-| 아무 반응이 없음 | `/drive_mode`가 발행되는지 확인하고, 자율을 한 번 해제했다가 체결한다 |
+| `RB를 1초쯤 완전히 뗐다가…` | 켤 때 이미 눌려 있었거나 너무 짧게 뗐다. 완전히 뗀 뒤 다시 누른다 |
+| 아무 반응이 없음 | RB를 누른 채 `ros2 topic hz /autonomous_unlock`이 약 20 Hz인지 확인한다 |
 | `IMU` / `odom` / `scan이 끊겼습니다` | `ros2 topic hz`로 해당 토픽을 확인한다 |
 | `전방 장애물이 가깝습니다` | 공간을 더 확보한다 |
 | `목표 속도에 도달하지 못했습니다` | 모터 출발 상태와 배터리를 확인한다 |
 | `명령 … rad에 실제 … rad로 계산됐습니다` | `imu_angular_scale`의 단위와 부호, 서보암을 확인한다 |
 
-어떤 이유로든 멈춘 측정은 버려지고, 다시 체결하면 같은 측정부터 이어서 한다.
+어떤 이유로든 멈춘 측정은 버려지고, RB를 뗐다가 다시 누르면 같은 측정부터 이어서 한다.
 
 ## 10. 시험
 
