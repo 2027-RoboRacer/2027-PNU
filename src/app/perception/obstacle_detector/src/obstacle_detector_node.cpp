@@ -222,7 +222,7 @@ void ObstacleDetectorNode::declareParameters()
     this->declare_parameter<double>("physical_id_reassociation_gap_s", 0.4);
     this->declare_parameter<double>("physical_id_reassociation_gap_d", 0.3);
     this->declare_parameter<double>("physical_id_reassociation_gap_map", 0.4);
-    this->declare_parameter<double>("physical_id_memory_sec", 30.0);
+    this->declare_parameter<double>("physical_id_memory_sec", 120.0);
     this->declare_parameter<double>("opponent_reid_max_sec", 15.0);
     this->declare_parameter<double>("opponent_reid_max_speed_ratio", 2.5);
     this->declare_parameter<double>("opponent_reid_min_speed_mps", 1.0);
@@ -231,7 +231,7 @@ void ObstacleDetectorNode::declareParameters()
     this->declare_parameter<int>("ttl_static", 25);
     this->declare_parameter<double>("static_lost_hold_sec", 5.0);
     this->declare_parameter<double>(
-        "motion_classification.dynamic_vote_ego_accel_suppress_mps2", 2.0);
+        "motion_classification.dynamic_vote_ego_accel_suppress_mps2", 0.0);
     this->declare_parameter<double>(
         "motion_classification.dynamic_vote_suppress_hold_sec", 0.5);
     this->declare_parameter<double>("motion_classification.ego_accel_smoothing_sec", 0.15);
@@ -1778,7 +1778,11 @@ void ObstacleDetectorNode::scanCallback(const sensor_msgs::msg::LaserScan::Share
         {
             dynamic_members.push_back(&t);
         }
-        else if (t.envelope_stable_streak >= tracker_params_.envelope_stability_frames &&
+        // A Static object that has not moved stays published while its visible shape changes, as it
+        // does every time the ego drives past. The streak only filters what is not proven yet.
+        else if ((t.envelope_stable_streak >= tracker_params_.envelope_stability_frames ||
+                  (t.motion_status == MotionStatus::Static &&
+                   tracker_.standsOnStaticAnchor(t))) &&
                  (!static_publish_requires_visible_ || t.is_visible))
         {
             // Provisional and confirmed static share the same track and ID. Promotion therefore

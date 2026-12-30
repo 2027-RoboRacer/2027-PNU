@@ -165,13 +165,15 @@ obstacle_detector:
     # obstacle.id는 Kalman track 수명이나 UNKNOWN/STATIC/DYNAMIC 상태가 아니라 물리 객체를
     # 나타냅니다. 1차 association이 실패해도 같은 Frenet AABB cluster면 motion 상태와 무관하게
     # 기존 object ID에 연결합니다. STATIC으로 안정화된 첫 실측 map AABB를 identity anchor로
-    # 고정하고, Kalman track이 폐기돼도 한 랩보다 긴 30초 동안 기억해 Frenet 또는 map AABB가
-    # 같은 재검출과 토픽 간 이동에 재사용합니다. CLCS 재생성 시 기억은 초기화됩니다.
+    # 고정하고, Kalman track이 폐기돼도 120초 동안 기억해 Frenet 또는 map AABB가 같은 재검출과
+    # 토픽 간 이동에 재사용합니다. CLCS 재생성 시 기억은 초기화됩니다.
+    # 2026-12-30: 30 -> 120 s. 45 m 트랙에서 평균 1.5 m/s 이하면 한 랩이 30초를 넘어 랩마다 ID가
+    # 바뀌었습니다. 움직이던 물체의 마지막 위치는 opponent_reid_max_sec까지만 기억합니다.
     physical_id_reassociation_enable: true
     physical_id_reassociation_gap_s: 0.4       # longitudinal AABB edge gap [m]
     physical_id_reassociation_gap_d: 0.3       # lateral AABB edge gap [m]
     physical_id_reassociation_gap_map: 0.4     # Euclidean map-frame AABB edge gap [m]
-    physical_id_memory_sec: 30.0               # dormant confirmed-object ID memory [s]
+    physical_id_memory_sec: 120.0              # 정지 물체 ID 기억 시간 [s]. 한 랩보다 길어야 함
     # 가려졌던 상대차의 ID 잇기. 새 물체가 DYNAMIC으로 확인되면, 놓친 상대차가 그 시간 동안
     # 갈 수 있는 거리에 있고 후보가 하나뿐이면 이전 ID를 준다. 거리 상한 = 마지막 속도 x 배율 x
     # 시간. map 레이싱 라인에서 계산한 "가려진 동안의 평균 속도 / 마지막 속도"는 최대 2.6,
@@ -212,6 +214,7 @@ obstacle_detector:
     # 정적 레이어 발행 안정성 게이트: 측정 중심과 envelope가 tolerance 이내로 안정된 연속
     # 프레임 수를 요구합니다. 형태가 계속 변하는 부채꼴 산란 클러스터는 발행되지 않으며,
     # 안정적인 실제 장애물은 min_hits_confirm과 같은 시점에 통과해 추가 지연이 없습니다.
+    # 이미 STATIC이고 제자리에 있는 물체는 이 조건 없이 계속 발행합니다(옆을 지날 때 끊김 방지).
     envelope_stability_tolerance_m: 0.10
     envelope_stability_frames: 2
     # false: static_lost_hold_sec 동안 시야를 잃은 CONFIRMED STATIC track도 마지막 실측
@@ -376,8 +379,11 @@ obstacle_detector:
       # blip으로 /static_obs에서 사라짐). ego odom twist의 평활 가속도가 임계값을 넘으면
       # 그 스파이크 이후 hold 시간 동안 dynamic vote만 보류합니다. static vote와 나머지
       # 갱신은 그대로 진행되므로 실제 상대 차량의 DYNAMIC 진입이 hold만큼만 늦어집니다.
-      # 0.0이면 비활성.
-      dynamic_vote_ego_accel_suppress_mps2: 2.0
+      # 2026-12-30: 2.0 -> 0.0(끔). 속도를 바꿀 때마다 상대차 확인이 늦어져 검출률이 약 4 %p
+      # 낮았습니다. 정지 물체 오판은 위의 지속성 조건이 막습니다: 시뮬에서 가감속 중 pose를
+      # ±20 cm 흔들어도 오검출 0이고, ±30 cm부터는 이 기능을 켜도 막지 못합니다.
+      # 실차에서 가감속 때 박스가 /opp_obs로 나오면 2.0으로 되돌립니다. 0.0이면 비활성.
+      dynamic_vote_ego_accel_suppress_mps2: 0.0
       dynamic_vote_suppress_hold_sec: 0.5
       ego_accel_smoothing_sec: 0.15       # 가속도 지수 평활 시정수 [s]
 

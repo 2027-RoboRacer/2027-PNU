@@ -1417,6 +1417,91 @@ TEST_F(OpponentReid, SlowCarThatFirstLooksParkedGetsItsIdBackOnceItDrivesOff)
     EXPECT_EQ(idAt(car[0]), id);
 }
 
+TEST_F(OpponentReid, BoxKeepsItsIdAcrossASlowLap)
+{
+    start(shippedParams());
+    std::vector<double> box{10.0};
+    run(1.0, box, {0.0}, {true});
+    const int id = idAt(box[0]);
+    run(100.0, box, {0.0}, {false});
+    run(1.0, box, {0.0}, {true});
+    EXPECT_EQ(idAt(box[0]), id);
+}
+
+TEST_F(OpponentReid, RememberedBoxIsStaticAsSoonAsItIsConfirmed)
+{
+    start(shippedParams());
+    std::vector<double> box{10.0};
+    run(0.2, box, {0.0}, {true});
+    ASSERT_EQ(tracker_.tracks().front().track_status, TrackStatus::Confirmed);
+    ASSERT_EQ(tracker_.tracks().front().motion_status, MotionStatus::Unknown);
+    run(1.0, box, {0.0}, {true});
+    ASSERT_EQ(tracker_.tracks().front().motion_status, MotionStatus::Static);
+    run(40.0, box, {0.0}, {false});
+    ASSERT_TRUE(tracker_.tracks().empty());
+    run(0.2, box, {0.0}, {true});
+    EXPECT_EQ(tracker_.tracks().front().motion_status, MotionStatus::Static);
+}
+
+TEST_F(OpponentReid, OpponentSurvivesASplitScan)
+{
+    start(shippedParams());
+    std::vector<double> car{10.0};
+    run(2.0, car, {2.0}, {true});
+    ASSERT_EQ(tracker_.tracks().front().motion_status, MotionStatus::Dynamic);
+    const int uid = tracker_.tracks().front().track_uid;
+    const auto see = [&](std::vector<double> offsets) {
+        car[0] += 2.0 * kDt;
+        std::vector<Detection> detections;
+        for (const double offset : offsets)
+        {
+            detections.push_back(makeLapDetection(frenet_, car[0] + offset));
+        }
+        tracker_.update(detections, ++frame_ * kDt);
+    };
+    see({0.0, 0.45});  // rear and side of the same car
+    see({0.0, 0.45});
+    for (int i = 0; i < 10; ++i)
+    {
+        see({0.35});  // joined again: closer to the new fragment than to the opponent
+        const auto opponent = std::find_if(
+            tracker_.tracks().begin(), tracker_.tracks().end(),
+            [uid](const Track &track) { return track.track_uid == uid; });
+        ASSERT_NE(opponent, tracker_.tracks().end());
+        ASSERT_TRUE(opponent->is_visible) << i;
+        ASSERT_EQ(opponent->motion_status, MotionStatus::Dynamic);
+    }
+}
+
+TEST_F(OpponentReid, BoxDoesNotTakeTheIdOfAnOpponentLastSeenThere)
+{
+    start(shippedParams());
+    std::vector<double> objects{10.0, 13.0};
+    run(2.0, objects, {1.5, 0.0}, {true, false});  // the car is lost at the later box position
+    const int opponent = idAt(objects[0]);
+    run(40.0, objects, {0.0, 0.0}, {false, false});
+    run(1.0, objects, {0.0, 0.0}, {false, true});
+    EXPECT_GE(idAt(objects[1]), 0);
+    EXPECT_NE(idAt(objects[1]), opponent);
+}
+
+TEST_F(OpponentReid, OpponentReappearingAtARememberedBoxKeepsBothIds)
+{
+    start(shippedParams());
+    std::vector<double> objects{10.0, 20.0};
+    run(2.0, objects, {0.0, 0.0}, {false, true});
+    const int box = idAt(objects[1]);
+    run(3.0, objects, {0.0, 0.0}, {false, false});  // the box is only remembered now
+    run(2.0, objects, {1.5, 0.0}, {true, false});
+    const int opponent = idAt(objects[0]);
+    ASSERT_NE(opponent, box);
+    run(4.6, objects, {1.5, 0.0}, {false, false});
+    run(2.0, objects, {1.5, 0.0}, {true, false});  // comes back in view right at the box
+    EXPECT_EQ(idAt(objects[0]), opponent);
+    run(1.0, objects, {1.5, 0.0}, {false, true});
+    EXPECT_EQ(idAt(objects[1]), box);
+}
+
 TEST(ObstacleTrackerLifetime, ConfirmedStaticTrackHeldThroughOcclusionForHoldSeconds)
 {
     TrackerParams params = testParams();
