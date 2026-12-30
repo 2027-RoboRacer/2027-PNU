@@ -23,12 +23,11 @@ namespace lattice_planner
 {
 namespace
 {
-constexpr double kMinZoneScale = 0.1;
-constexpr double kMaxZoneScale = 1.5;
-constexpr double kZoneScaleStep = 0.05;  // RViz에서 끌 때의 눈금
-constexpr double kSpeedBarHeight = 0.1;  // 1 m/s당 속도 막대 높이 [m]
+constexpr double kMinDragSpeed = 0.5;    // RViz에서 끌어 내릴 수 있는 최저 속도 [m/s]
+constexpr double kMaxZoneSpeed = 9.0;    // [m/s]
+constexpr double kZoneSpeedStep = 0.1;   // RViz에서 끌 때의 눈금 [m/s]
+constexpr double kSpeedBarHeight = 0.2;  // 1 m/s당 속도 막대 높이 [m]
 constexpr double kSpeedTextSpacing = 2.0;  // 속도 숫자 간격 [m]
-constexpr double kZoneBarHeight = 1.0;   // 배율 1.0일 때 막대 높이 [m]
 }  // namespace
 
 class LatticePlannerNode : public rclcpp::Node
@@ -159,16 +158,16 @@ private:
     const auto starts = declare_parameter<std::vector<double>>(
       "speed_zone_starts_m", std::vector<double>{0.0}, fixed);
 
-    rcl_interfaces::msg::ParameterDescriptor scale;
-    scale.description = "Multiplier on the global path speed inside this zone";
-    scale.floating_point_range.resize(1);
-    scale.floating_point_range[0].from_value = kMinZoneScale;
-    scale.floating_point_range[0].to_value = kMaxZoneScale;
+    rcl_interfaces::msg::ParameterDescriptor speed;
+    speed.description = "Target speed inside this zone [m/s]. 0 keeps the global path speed";
+    speed.floating_point_range.resize(1);
+    speed.floating_point_range[0].from_value = 0.0;
+    speed.floating_point_range[0].to_value = kMaxZoneSpeed;
     if (starts.empty()) {
       throw std::invalid_argument("speed_zone_starts_m must not be empty");
     }
     for (size_t i = 0; i < starts.size(); ++i) {
-      zones_.push_back({starts[i], declare_parameter<double>(zoneName(i), 1.0, scale)});
+      zones_.push_back({starts[i], declare_parameter<double>(zoneName(i), 0.0, speed)});
     }
     core_.setSpeedZones(zones_);
     // 허용 범위와 자료형은 위 descriptor로 rclcpp가 먼저 검사한다.
@@ -177,9 +176,9 @@ private:
         for (const auto & parameter : parameters) {
           for (size_t i = 0; i < zones_.size(); ++i) {
             if (parameter.get_name() == zoneName(i)) {
-              zones_[i].scale = parameter.as_double();
+              zones_[i].speed = parameter.as_double();
               RCLCPP_INFO(
-                get_logger(), "속도 구간 %zu 배율: %.2f", i, zones_[i].scale);
+                get_logger(), "속도 구간 %zu: %.1f m/s (0은 원래 속도)", i, zones_[i].speed);
             }
           }
         }
@@ -192,24 +191,38 @@ private:
       });
   }
 
-  geometry_msgs::msg::Pose zoneHandlePose(size_t index) const
+  // 구간 가운데의 전역 경로 점
+  const f110_msgs::msg::Wpnt & zoneCenter(size_t index) const
   {
     const double start = zones_[index].start_s;
     const double end = index + 1 < zones_.size() ? zones_[index + 1].start_s : global_.back().s_m;
     const double middle = 0.5 * (start + end);
-    const auto nearest = std::min_element(
+    return *std::min_element(
       global_.begin(), global_.end(), [middle](const auto & a, const auto & b) {
         return std::abs(a.s_m - middle) < std::abs(b.s_m - middle);
       });
+  }
+
+  // 화면에 보일 구간 속도. 정하지 않은 구간은 전역 경로 속도다.
+  double shownSpeed(size_t index) const
+  {
+    if (dragged_zone_ == static_cast<int>(index)) {
+      return dragged_speed_;
+    }
+    return zones_[index].speed > 0.0 ? zones_[index].speed : zoneCenter(index).vx_mps;
+  }
+
+  geometry_msgs::msg::Pose zoneHandlePose(size_t index) const
+  {
     geometry_msgs::msg::Pose pose;
-    pose.position.x = nearest->x_m;
-    pose.position.y = nearest->y_m;
-    pose.position.z = zones_[index].scale * kZoneBarHeight;
+    pose.position.x = zoneCenter(index).x_m;
+    pose.position.y = zoneCenter(index).y_m;
+    pose.position.z = shownSpeed(index) * kSpeedBarHeight;
     return pose;
   }
 
   // RViz에서도 파라미터로 바꾼다. 그래야 ros2 param, rqt와 값이 어긋나지 않는다.
-  void requestZoneScales(const std::vector<rclcpp::Parameter> & parameters)
+  void requestZoneSpeeds(const std::vector<rclcpp::Parameter> & parameters)
   {
     const auto result = set_parameters_atomically(parameters);
     if (!result.successful) {
@@ -219,21 +232,25 @@ private:
 
   void buildZoneMenu()
   {
-    for (const double scale : {0.3, 0.5, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.5}) {
+    zone_menu_.insert(
+      "원래 속도로", [this](ZoneFeedback::ConstSharedPtr feedback) {
+        requestZoneSpeeds({rclcpp::Parameter(feedback->marker_name, 0.0)});
+      });
+    for (const double speed : {1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0}) {
       char title[16];
-      std::snprintf(title, sizeof(title), "x%.1f", scale);
+      std::snprintf(title, sizeof(title), "%.1f m/s", speed);
       zone_menu_.insert(
-        title, [this, scale](ZoneFeedback::ConstSharedPtr feedback) {
-          requestZoneScales({rclcpp::Parameter(feedback->marker_name, scale)});
+        title, [this, speed](ZoneFeedback::ConstSharedPtr feedback) {
+          requestZoneSpeeds({rclcpp::Parameter(feedback->marker_name, speed)});
         });
     }
     zone_menu_.insert(
-      "모든 구간 x1.0", [this](ZoneFeedback::ConstSharedPtr) {
+      "모든 구간 원래 속도로", [this](ZoneFeedback::ConstSharedPtr) {
         std::vector<rclcpp::Parameter> parameters;
         for (size_t i = 0; i < zones_.size(); ++i) {
-          parameters.emplace_back(zoneName(i), 1.0);
+          parameters.emplace_back(zoneName(i), 0.0);
         }
-        requestZoneScales(parameters);
+        requestZoneSpeeds(parameters);
       });
   }
 
@@ -248,13 +265,13 @@ private:
       handle.pose = zoneHandlePose(i);
       handle.scale = 0.8;
       visualization_msgs::msg::InteractiveMarkerControl control;
-      control.name = "scale";
+      control.name = "speed";
       control.interaction_mode = visualization_msgs::msg::InteractiveMarkerControl::MOVE_AXIS;
       control.orientation.w = control.orientation.y = std::sqrt(0.5);  // x축을 위로 세운다
       control.always_visible = true;
       visualization_msgs::msg::Marker ball;
       ball.type = visualization_msgs::msg::Marker::SPHERE;
-      ball.scale.x = ball.scale.y = ball.scale.z = 0.4;
+      ball.scale.x = ball.scale.y = ball.scale.z = 0.32;
       ball.color.r = 1.0;
       ball.color.g = 0.75;
       ball.color.a = 1.0;
@@ -280,21 +297,21 @@ private:
 
   void onZoneHandle(size_t index, const ZoneFeedback & feedback)
   {
-    const double height = feedback.pose.position.z / kZoneBarHeight;
-    if (feedback.event_type == ZoneFeedback::POSE_UPDATE && std::isfinite(height)) {
+    const double speed = feedback.pose.position.z / kSpeedBarHeight;
+    if (feedback.event_type == ZoneFeedback::POSE_UPDATE && std::isfinite(speed)) {
       dragged_zone_ = static_cast<int>(index);
-      dragged_scale_ = std::clamp(
-        std::round(height / kZoneScaleStep) * kZoneScaleStep, kMinZoneScale, kMaxZoneScale);
+      dragged_speed_ = std::clamp(
+        std::round(speed / kZoneSpeedStep) * kZoneSpeedStep, kMinDragSpeed, kMaxZoneSpeed);
       publishZones();
     } else if (feedback.event_type == ZoneFeedback::MOUSE_UP &&
       dragged_zone_ == static_cast<int>(index))
     {
       dragged_zone_ = -1;
-      requestZoneScales({rclcpp::Parameter(zoneName(index), dragged_scale_)});
+      requestZoneSpeeds({rclcpp::Parameter(zoneName(index), dragged_speed_)});
     }
   }
 
-  // 구간별 선·막대(느림 빨강, 그대로 흰색, 빠름 초록)와 "번호: 배율" 글자
+  // 구간별 선·막대(느림 빨강, 그대로 흰색, 빠름 초록)와 번호 글자(바꾼 구간은 속도까지)
   void publishZones()
   {
     if (global_.empty()) {
@@ -311,11 +328,13 @@ private:
       line.pose.orientation.w = 1.0;
       line.scale.x = 0.08;
       const bool dragged = dragged_zone_ == static_cast<int>(i);
-      const double scale = dragged ? dragged_scale_ : zones_[i].scale;
+      const double speed = shownSpeed(i);
+      const bool changed = dragged || zones_[i].speed > 0.0;
+      const bool slower = changed && speed < zoneCenter(i).vx_mps;
       line.color.a = 1.0;
-      line.color.r = scale > 1.0 ? 0.0 : 1.0;
-      line.color.g = scale < 1.0 ? 0.0 : 1.0;
-      line.color.b = scale == 1.0 ? 1.0 : 0.0;
+      line.color.r = changed && !slower ? 0.0 : 1.0;
+      line.color.g = slower ? 0.0 : 1.0;
+      line.color.b = changed ? 0.0 : 1.0;
       const double end = i + 1 < zones_.size() ? zones_[i + 1].start_s :
         std::numeric_limits<double>::infinity();
       for (const auto & w : global_) {
@@ -333,20 +352,24 @@ private:
       text.ns = "speed_zone_text";
       text.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
       text.pose = zoneHandlePose(i);
-      text.pose.position.z = scale * kZoneBarHeight + 0.5;
+      text.pose.position.z += 0.4;
       text.points.clear();
-      text.scale.z = 0.6;
+      text.scale.z = 0.5;
       char label[32];
-      std::snprintf(label, sizeof(label), "%zu: x%.2f%s", i, scale, dragged ? " ?" : "");
+      if (!changed) {
+        std::snprintf(label, sizeof(label), "%zu", i);  // 바꾼 구간만 속도까지 보여 겹치지 않게 한다
+      } else {
+        std::snprintf(label, sizeof(label), "%zu: %.1f m/s%s", i, speed, dragged ? " ?" : "");
+      }
       text.text = label;
       visualization_msgs::msg::Marker bar = line;
       bar.ns = "speed_zone_bar";
       bar.type = visualization_msgs::msg::Marker::CYLINDER;
       bar.points.clear();
       bar.pose = zoneHandlePose(i);
-      bar.pose.position.z = 0.5 * scale * kZoneBarHeight;
+      bar.pose.position.z *= 0.5;
       bar.scale.x = bar.scale.y = 0.12;
-      bar.scale.z = scale * kZoneBarHeight;
+      bar.scale.z = speed * kSpeedBarHeight;
       markers.markers.push_back(line);
       markers.markers.push_back(bar);
       markers.markers.push_back(text);
@@ -568,7 +591,7 @@ private:
   std::vector<Obstacle> cautions_;
   std::vector<SpeedZone> zones_;
   int dragged_zone_{-1};  // RViz에서 끄는 중인 구간. 없으면 -1
-  double dragged_scale_{1.0};
+  double dragged_speed_{0.0};
   interactive_markers::MenuHandler zone_menu_;
   std::unique_ptr<interactive_markers::InteractiveMarkerServer> zone_server_;
   nav_msgs::msg::Odometry::ConstSharedPtr odom_;

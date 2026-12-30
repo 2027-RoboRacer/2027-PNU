@@ -33,11 +33,11 @@ struct Opponent
   double half_width{0.0};
 };
 
-// start_s부터 다음 구간 시작 전까지 전역 경로 속도에 scale을 곱한다.
+// start_s부터 다음 구간 시작 전까지 전역 경로 속도 대신 speed를 쓴다. 0이면 전역 경로 속도 그대로다.
 struct SpeedZone
 {
   double start_s{0.0};
-  double scale{1.0};
+  double speed{0.0};
 };
 
 struct Ego
@@ -102,7 +102,7 @@ public:
 
   // 같은 경로를 다시 넣으면 진행 중인 오프셋을 지우므로 경로가 바뀔 때만 부른다.
   void setReference(const std::vector<RefPoint> & reference, double track_length_m);
-  // 구간은 start_s 오름차순이고 첫 구간은 0에서 시작해야 한다. 비우면 배율은 모두 1이다.
+  // 구간은 start_s 오름차순이고 첫 구간은 0에서 시작해야 한다. 비우면 전역 경로 속도를 쓴다.
   void setSpeedZones(const std::vector<SpeedZone> & zones);
   bool ready() const {return !reference_.empty();}
   // cautions는 아직 정적으로 확정되지 않은 물체다. 피하지 않고 경로가 겹칠 때 감속만 한다.
@@ -125,7 +125,7 @@ private:
     int first, int start_d, int start_step, const std::vector<Obstacle> & obstacles,
     double ego_s, double margin_scale, std::vector<int> & offsets) const;
   double offsetAt(double s) const;
-  double speedScaleAt(double s) const;
+  double targetSpeed(const RefPoint & point) const;
   int wrapStation(int index) const;
   double relativeS(double s, double origin) const;
 

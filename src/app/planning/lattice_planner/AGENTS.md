@@ -9,8 +9,8 @@
 - It publishes `/local_waypoints` and `/state`, so it must never run together with `state_machine`.
 - It owns the CRUISE decision from `/opp_obs`. CRUISE outranks AVOID because the published path is the
   same either way; keep the hold after losing the opponent, or the speed cap is released into it.
-- Speed zones (`speed_zone_starts_m`, `speed_zone_<i>`) multiply the raceline speed before every other
-  limit. Never let a zone raise the cornering, obstacle, or stop caps. Boundaries are `s` on one
+- Speed zones (`speed_zone_starts_m`, `speed_zone_<i>` in m/s, 0 = raceline speed) replace the raceline
+  speed before every other limit. Never let a zone raise the cornering, obstacle, or stop caps. Boundaries are `s` on one
   raceline: the real and simulator lines differ, so each YAML has its own; update them with the line.
 - RViz edits must go through the `speed_zone_<i>` parameters so every editor shows the same value.
 - `/static_obs` (unconfirmed) may only lower speed, never change geometry.
