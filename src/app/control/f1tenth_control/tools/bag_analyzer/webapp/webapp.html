@@ -160,6 +160,13 @@ a.reload{color:var(--accent);cursor:pointer;font-size:13px;margin-left:auto}
 .bintbl th{text-align:right;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--dim);
   font-weight:600;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 .bintbl th:first-child{text-align:left}
+#tunetbl th,#tunetbl td{text-align:left;white-space:normal}
+#tunetbl td:nth-child(-n+4){white-space:nowrap}
+#tunetbl input[type=number]{width:92px;background:#0a0d12;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:inherit}
+#tunetbl .tstage td{color:var(--dim);font-size:12px;font-weight:600;padding-top:12px}
+.trec{color:#7ee787;font-size:11.5px}
+.tcmd{margin-top:14px}.tcmdh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#tunecmd pre{background:#0a0d12;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:6px 0;overflow-x:auto;font-size:12.5px}
 #ctltbl th,#ctltbl td{text-align:left;white-space:normal;vertical-align:top}
 #ctltbl td:first-child,#ctltbl td:nth-child(3){white-space:nowrap}
 .bintbl td{padding:6px 10px;border-bottom:1px solid #191f28;text-align:right;
@@ -196,6 +203,11 @@ a.reload{color:var(--accent);cursor:pointer;font-size:13px;margin-left:auto}
 
     <h2>컨트롤 점검 <span class="hint" id="ctl_src"></span></h2>
     <div class="tblscroll"><table id="ctltbl" class="bintbl"></table></div>
+
+    <h2>수치 수정 <span class="hint">— 바꿀 값을 고르면 아래에 붙여 넣을 명령이 만들어집니다</span></h2>
+    <div class="hint" id="tune_note" style="margin-bottom:8px"></div>
+    <div class="tblscroll"><table id="tunetbl" class="bintbl"></table></div>
+    <div id="tunecmd"></div>
 
     <h2>3D 주행 리플레이 <span class="hint">— 드래그: 회전 · 휠: 줌 · Shift+드래그: 이동</span></h2>
     <div class="viewer">
@@ -1771,6 +1783,7 @@ function fitConversion(act,out,key,skip){
 }
 function computeControl(S,R,ctx){
   const {odom,pf,imu,drive,vesc,scanRaw,auto,scale}=ctx;
+  const m={dist:scale.dist,gE:null,gS:null,weave:null,latCorner:null,steer:null,steerLag:null,acc:null,dec:null,peakCmd:null};  // 수치 수정이 쓰는 측정값
   const rows=[],add=(name,val,ref,st,note)=>rows.push({name,val,ref,st,note});
   const act=R.acker.length?R.acker:drive;          // VESC로 실제로 나간 명령
   const segs=auto.segs,tr=S.track,N=tr.length;
@@ -1793,6 +1806,7 @@ function computeControl(S,R,ctx){
       add('경로 추종 오차',`95% ${cm(p)} · 최대 ${cm(mx)} · 직선 ${isFinite(p95(st))?cm(p95(st)):'—'} · 코너 ${isFinite(p95(co))?cm(p95(co)):'—'}`,
         `95% 값이 ${cm(CT.latWarn)} 이하`,p>CT.latBad?'bad':p>CT.latWarn?'warn':'ok',
         p>CT.latWarn?'속도와 조향 추종 항목을 먼저 확인하세요. 회피 주행이 있으면 오차가 크게 나오는 것이 정상입니다.':'레이싱 라인을 잘 따라갑니다.');
+      m.latCorner=isFinite(p95(co))?p95(co):null;
       const biased=Math.abs(mean)>CT.latBias;
       add('한쪽 쏠림',`평균 ${side} ${cm(Math.abs(mean))}`,`${cm(CT.latBias)} 이하`,biased?'warn':'ok',
         biased?`라인보다 ${side}으로 치우쳐 달립니다. 아래 조향 중심(offset)과 위치추정을 확인하세요.`:'좌우로 치우치지 않습니다.');
@@ -1806,7 +1820,7 @@ function computeControl(S,R,ctx){
         const t=tr[i][0];ss.push(interpAt(ct,cs,t)-(interpAt(ct,cum,t+0.5)-interpAt(ct,cum,t-0.5)));T+=dt;}}
     if(T>3){const amp=(secPct(ss,0.95)-secPct(ss,0.05))/2;let sg=0,n=0;
       for(const v of ss){const q=v>0.02?1:v<-0.02?-1:0;if(q&&q!==sg){if(sg)n++;sg=q;}}
-      const hz=n/2/T,bad=amp>CT.weaveAmp&&hz>CT.weaveHz;
+      const hz=n/2/T,bad=amp>CT.weaveAmp&&hz>CT.weaveHz;m.weave=bad;
       add('직선 흔들림',`진폭 ±${amp.toFixed(3)} rad · ${hz.toFixed(1)} 회/초`,`±${CT.weaveAmp} rad, ${CT.weaveHz} 회/초를 함께 넘지 않음`,bad?'warn':'ok',
         bad?'직선에서 핸들이 좌우로 흔들립니다. 조향 반응 지연과 위치추정 흔들림을 확인하고, 앞보기 거리를 늘려 보세요.':'직선에서 안정적입니다.');
     }else add('직선 흔들림','직선 표본 부족','','na','직선에서 1 m/s 이상으로 3초 넘게 달린 기록이 필요합니다.');
@@ -1816,6 +1830,7 @@ function computeControl(S,R,ctx){
   const gS=fitConversion(act,R.cmd_servo,'steer',()=>false);
   const gE=fitConversion(act,R.cmd_erpm,'speed',v=>Math.abs(v)<0.05);
   const speedGain=gE&&gE.rms<20?gE.k:null, servoOk=gS&&gS.rms<0.005;
+  m.gE=speedGain;m.gS=servoOk?gS:null;
 
   // ── 3. 속도 추종 ──
   const LAGS=[];for(let l=0;l<=0.6001;l+=0.02)LAGS.push(l);
@@ -1833,6 +1848,13 @@ function computeControl(S,R,ctx){
     for(const[t,v]of spd){const c=interpAt(at,av,t-L);err.push(Math.abs(v-c));
       const c0=interpAt(at,av,t-L-0.2),c1=interpAt(at,av,t-L+0.2);
       if(c>0.5&&Math.abs(c1-c0)<0.1)rel.push((v-c)/c);}
+    m.peakCmd=av.reduce((a,b)=>Math.max(a,b),0);
+    // 가감속 한계: 명령과 0.3 m/s 넘게 벌어진 동안(= 차가 못 따라가는 동안) 실제로 낸 값
+    const La=Math.min(lag==null?0.1:lag,0.15),ac=[],de=[];
+    for(const p of mv){if(p[4]<0.5||!isAuto(p[0]-La))continue;
+      const d=interpAt(at,av,p[0]-La)-p[4];if(d>0.3)ac.push(p[6]);else if(d<-0.3)de.push(-p[6]);}
+    if(ac.length>=25&&secMedian(ac)>0)m.acc=secMedian(ac);
+    if(de.length>=25&&secMedian(de)>0)m.dec=secMedian(de);
     if(err.length>20){const r=rel.length>20?secMedian(rel):NaN,bad=Math.abs(r)>CT.speedErr;
       add('속도 추종',`정속 오차 ${isFinite(r)?pc(r):'표본 부족'} · 95% 오차 ${secPct(err,0.95).toFixed(2)} m/s · 지연 ${lag!=null?lag.toFixed(2)+' 초':'측정 불가'}`,
         `정속 오차 ±${CT.speedErr*100} %, 지연 ${CT.lagWarn} 초 이하`,bad||lag>CT.lagWarn?'warn':isFinite(r)?'ok':'na',
@@ -1854,21 +1876,45 @@ function computeControl(S,R,ctx){
   const steerAct={t:[],v:[]},pts=[],vk=scale.dist||1,measured=S.alatSource!=='odom_kinematic';
   if(measured)for(const p of tr){const v=p[4]/vk;if(v<0.8)continue;
     const d=Math.atan(WHEELBASE*p[7]/v);steerAct.t.push(p[0]);steerAct.v.push(d);
-    if(Math.abs(v*p[7])<2)pts.push([p[0],d]);}      // 타이어가 밀리지 않는 저횡가속만
+    if(Math.abs(v*p[7])<5)pts.push([p[0],d,v]);}
   if(measured&&act.length>20&&pts.length>50){
     const resid=(X,Y)=>{const f=X.length<50?null:fitLine(X,Y);return f?f.rms:null;};
-    const lag=bestLag(pts,as,resid),L=lag||0,X=[],Y=[];
-    for(const[t,d]of pts){const c=interpAt(at,as,t-L),c0=interpAt(at,as,t-L-0.05),c1=interpAt(at,as,t-L+0.05);
-      if(isAuto(t-L)&&Math.abs(c)<0.28&&Math.abs(c1-c0)<0.1){X.push(c);Y.push(d);}}
+    let lag=bestLag(pts,as,resid);
+    let X,Y,V;
+    const sample=L=>{X=[];Y=[];V=[];for(const[t,d,v]of pts){const c=interpAt(at,as,t-L),c0=interpAt(at,as,t-L-0.05),c1=interpAt(at,as,t-L+0.05);
+      if(isAuto(t-L)&&Math.abs(c)<0.28&&Math.abs(c1-c0)<0.1){X.push(c);Y.push(d);V.push(v*v/WHEELBASE);}}};
+    sample(lag||0);
     const f=fitLine(X,Y),wide=X.length?secPct(X,0.95)-secPct(X,0.05):0;
     if(f&&wide>0.1&&f.k>0.3){
-      // 중심 오차 b는 거의 직진인 표본에서, 좌우 배율은 꺾은 표본에서 구한다 (좌우가 다른 차도 섞이지 않게)
-      let b=f.b,l=f.k,r=f.k,nl=0,nr=0;
-      for(let it=0;it<5;it++){const A=[],B=[],C=[];
-        X.forEach((x,i)=>{if(x>0.08)A.push((Y[i]-b)/x);else if(x<-0.08)B.push((Y[i]-b)/x);
-          if(Math.abs(x)<0.05)C.push(Y[i]-(x>0?l:r)*x);});
-        nl=A.length;nr=B.length;if(nl>=30)l=secMedian(A);if(nr>=30)r=secMedian(B);if(C.length>=30)b=secMedian(C);}
-      const hasL=nl>=30,hasR=nr>=30,both=hasL&&hasR,k=both?(l+r)/2:hasL?l:hasR?r:f.k;
+      // 실제 조향각 = (k·명령 + b) / (1 + K·v²/축거). 링크·서보의 배율(k)은 속도와 무관하고, 언더스티어(K)는
+      // 빠를수록 덜 꺾이게 하므로 여러 속도의 표본이 있으면 나뉜다. K를 훑으며 k를 최소제곱으로 구하고,
+      // 잔차가 비슷한 K의 폭이 0.01을 넘으면(= 속도가 비슷한 표본뿐이면) 나누지 않는다.
+      const side=(sg,b)=>{const id=[];X.forEach((x,i)=>{if(x*sg>0.08)id.push(i);});
+        if(id.length<30)return null;
+        const grid=[];
+        for(let K=-0.005;K<=0.0601;K+=0.0005){let zz=0,zy=0,yy=0;
+          for(const i of id){const q=1+K*V[i],z=X[i]/q,y=Y[i]-b/q;zz+=z*z;zy+=z*y;yy+=y*y;}
+          grid.push({n:id.length,k:zy/zz,K,e:yy-zy*zy/zz});}
+        const best=grid.reduce((a,g)=>g.e<a.e?g:a),near=grid.filter(g=>g.e<=best.e*(1+90/id.length));   // 이웃 표본 10개를 1개로 셈
+        if(near[near.length-1].K-near[0].K<=0.01&&best.K<0.06)return best;
+        const low=id.filter(i=>Math.abs(V[i]*X[i])<2);
+        return low.length>=30?{n:low.length,k:secMedian(low.map(i=>(Y[i]-b)/X[i])),K:null}:null;};
+      let b=f.b,sl=null,sr=null;
+      const solve=()=>{for(let it=0;it<5;it++){sl=side(1,b);sr=side(-1,b);const C=[];
+        X.forEach((x,i)=>{if(Math.abs(x)<0.05){const q=x>0?sl:sr;C.push(Y[i]*(1+(q&&q.K||0)*V[i])-(q?q.k:f.k)*x);}});
+        if(C.length>=30)b=secMedian(C);}};
+      solve();
+      // 좌우 배율과 언더스티어까지 넣은 모델로 지연을 다시 찾는다. 지연이 조금만 틀려도 짧은 코너의 배율이 틀어진다.
+      for(let it=0;it<3&&lag!=null;it++){let bl=null;
+        for(let l=Math.max(0,lag-0.05);l<=lag+0.0501;l+=0.005){let e=0,n=0;
+          for(const[t,d,v]of pts){if(!isAuto(t-l))continue;const c=interpAt(at,as,t-l),q=c>0?sl:sr;
+            if(Math.abs(c)>=0.28)continue;e+=(d-((q?q.k:f.k)*c+b)/(1+(q&&q.K||0)*v*v/WHEELBASE))**2;n++;}
+          if(n>50&&(!bl||e/n<bl.e))bl={l,e:e/n};}
+        if(!bl||Math.abs(bl.l-lag)<0.002)break;
+        lag=bl.l;sample(lag);solve();}
+      m.steerLag=lag;
+      const hasL=!!sl,hasR=!!sr,l=hasL?sl.k:NaN,r=hasR?sr.k:NaN,both=hasL&&hasR,k=both?(l+r)/2:hasL?l:hasR?r:f.k;
+      const sep=both&&sl.K!=null&&sr.K!=null;      // 양쪽 모두 언더스티어를 나눠 냈나
       const off=v=>Math.abs(v-1)>CT.steerGain,badK=(hasL&&off(l))||(hasR&&off(r))||(!hasL&&!hasR&&off(k));
       const badB=Math.abs(b)>CT.steerOff,slow=lag>CT.lagWarn,f2=(h,v)=>h?(v*100).toFixed(0)+' %':'표본 부족';
       const uneven=both&&Math.abs(l-r)>CT.steerGain;
@@ -1876,12 +1922,14 @@ function computeControl(S,R,ctx){
         `${100-CT.steerGain*100}~${100+CT.steerGain*100} %, 지연 ${CT.lagWarn} 초 이하`,badK||slow?'warn':'ok',
         (badK?'명령한 각도와 실제 각도가 다릅니다. ':'')+(uneven?'좌우 차이가 커서 gain 하나로는 양쪽을 다 맞출 수 없습니다. 링크 길이와 유격을 먼저 확인하세요. ':'')
         +(slow?'조향 반응이 늦습니다. 흔들림의 원인이 될 수 있습니다. ':'')+(!badK&&!slow?'명령한 만큼 꺾입니다.':''));
-      const canK=badK&&both,g2=servoOk?(canK?gS.k/k:gS.k):NaN,o2=servoOk?gS.b-g2*b:NaN;
+      const canK=badK&&sep,g2=servoOk?(canK?gS.k/k:gS.k):NaN,o2=servoOk?gS.b-g2*b:NaN;
+      m.steer={k,l,r,b,both,KL:hasL?sl.K:null,KR:hasR?sr.K:null,g:canK&&servoOk?g2:null,o:(badB||canK)&&servoOk&&Math.abs(o2-gS.b)>=0.001?o2:null,
+        why:badK&&!canK?'좌우 코너를 여러 속도로 도는 기록이 있어야 gain을 정할 수 있습니다.':null};
       add('조향 환산값 (gain, offset)',`중심 오차 ${b>=0?'왼쪽':'오른쪽'} ${Math.abs(b).toFixed(3)} rad${servoOk?` · 사용 중인 값 gain ${gS.k.toFixed(4)}, offset ${gS.b.toFixed(3)}`:''}`,
         `중심 오차 ${CT.steerOff} rad 이하`,badK||badB?'warn':'ok',
         !(badK||badB)?'바꿀 필요가 없습니다.'
         :!servoOk?'/commands/servo/position이 없어 추천값을 계산하지 못했습니다.'
-        :!canK&&!badB?'좌우 코너를 모두 도는 기록이 있어야 gain 추천값을 계산할 수 있습니다.'
+        :!canK&&!badB?'좌우 코너를 여러 속도(예: 1~3 m/s)로 도는 기록이 있어야 gain 추천값을 계산할 수 있습니다. 지금은 언더스티어와 구분되지 않습니다.'
         :'추천값: '+(canK?`<b>steering_angle_to_servo_gain ${g2.toFixed(4)}</b>, `:'')+`<b>steering_angle_to_servo_offset ${o2.toFixed(3)}</b>. `
           +'bag 2개 이상에서 비슷하게 나올 때만 적용하세요.'+(canK?' gain을 바꾸면 최대 조향각도 달라지므로 제어기의 max_steering_left/right도 다시 확인해야 합니다.':''));
     }else add('조향 추종','코너 표본 부족','','na','좌우 코너를 천천히(횡가속 2 m/s² 미만) 도는 기록이 필요합니다.');
@@ -1927,7 +1975,7 @@ function computeControl(S,R,ctx){
     const txt=`${n} ${(T.length/autoT).toFixed(0)} Hz, 최대 ${(g*1000).toFixed(0)} ms`;gaps.push(bad?`<b style="color:#f5a623">${txt}</b>`:txt);});
   add('토픽 끊김',gaps.join('<br>'),'위치 350 ms, 회피 경로 300 ms, 나머지 200 ms',anyBad?'warn':'ok',
     anyBad?'주황색 토픽이 기준보다 오래 끊겼습니다. 위치나 회피 경로가 이만큼 끊기면 제어기가 차를 세웁니다. 노트북에서 무선으로 녹화했다면 녹화 중 빠진 것일 수도 있습니다.':'끊김이 없습니다.');
-  return {rows,steerAct,autoT,nSeg:segs.length,src:auto.src,servo:servoOk?gS:null,speedGain};
+  return {rows,m,steerAct,autoT,nSeg:segs.length,src:auto.src,servo:servoOk?gS:null,speedGain};
 }
 function renderControl(C){
   const V={ok:['정상','#7ee787'],warn:['확인 필요','#f5a623'],bad:['문제','#ff6b70'],na:['데이터 없음','#9aa4b2']};
@@ -1936,6 +1984,135 @@ function renderControl(C){
     :`— ⚠️ 자율/수동을 구분할 토픽(/drive_mode)이 없어 전체 ${C.autoT.toFixed(1)}초를 분석했습니다.`;
   document.getElementById('ctltbl').innerHTML='<thead><tr><th>항목</th><th>측정값</th><th>판정</th><th>기준</th><th>해석 · 할 일</th></tr></thead><tbody>'
     +C.rows.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.val}</td><td>${vBadge({lab:V[r.st][0],col:V[r.st][1]})}</td><td>${r.ref||'—'}</td><td>${r.note}</td></tr>`).join('')+'</tbody>';
+}
+
+// ══ 수치 수정 ═════════════════════════════════════════════════════════════════
+// 점검 결과 → 바꿀 값 → 붙여 넣을 명령. 이 페이지는 차의 설정을 직접 고치지 않는다.
+// def = 저장소 launch 기본값. launch 인자는 저장되지 않으므로, 기본값과 다른 값은 항상 명령에 다시 넣는다.
+const TUNE=[
+  {k:'speed_to_erpm_gain',vesc:1,st:1,dg:0,min:1000,max:10000},
+  {k:'steering_angle_to_servo_gain',vesc:1,st:1,dg:4,min:-1.5,max:-0.3},
+  {k:'steering_angle_to_servo_offset',vesc:1,st:1,dg:3,min:0.3,max:0.9},
+  {k:'max_steering_left',st:1,dg:2,def:0.38,min:0.1,max:0.436},      // 상한 = 바퀴가 닿기 직전 각 (합의안 8.6)
+  {k:'max_steering_right',st:1,dg:2,def:0.31,min:0.1,max:0.439},
+  {k:'l1_offset',st:2,dg:2,def:0.6,min:0.2,max:2},
+  {k:'steering_trim_lag',st:3,dg:2,def:0.14,min:0,max:0.5},
+  {k:'prebrake_decel',st:3,dg:1,def:3.2,min:0.5,max:8},
+  {k:'base_max_accel',st:3,dg:1,def:5.5,min:0.5,max:8},
+  {k:'understeer_gradient_left',st:3,dg:3,def:0.014,min:0.001,max:0.05},
+  {k:'understeer_gradient_right',st:3,dg:3,def:0.019,min:0.001,max:0.05},
+  {k:'max_lateral_accel',st:4,dg:1,def:8.5,min:1,max:12},
+  {k:'max_speed',st:4,dg:1,def:9.0,min:0.5,max:12},
+];
+const TUNE_KEY='f1ba_tune', STAGE=['','1. 차량 보정','2. 앞보기 거리','3. 가감속·언더스티어','4. 속도 올리기'];
+let TROWS=[];
+function tuneSaved(){try{return JSON.parse(localStorage.getItem(TUNE_KEY))||{};}catch(e){return {};}}
+function computeTuning(S){
+  const M=S.control.m,saved=tuneSaved(),st=S.stats,out={};
+  const cur=k=>{const v=parseFloat(saved[k]);return isFinite(v)?v:TUNE.find(t=>t.k===k).def;};
+  const set=(k,rec,why)=>{out[k]={rec,why};};
+  // ── 1. 차량 보정 ──
+  if(M.gE)set('speed_to_erpm_gain',M.dist!=null&&Math.abs(M.dist-1)>CT.distErr?M.gE*M.dist:null,
+    M.dist==null?'위치추정과 비교할 거리가 부족해 판단하지 못했습니다.':Math.abs(M.dist-1)>CT.distErr?`바퀴 거리가 실제보다 ${((M.dist-1)*100).toFixed(1)} % 다릅니다. 줄자로 확인한 뒤 바꾸세요.`:'맞습니다.');
+  const s=M.steer;
+  if(M.gS){
+    const g=s&&s.g!=null?s.g:null,o=s&&s.o!=null?s.o:null;
+    set('steering_angle_to_servo_gain',g,!s?'코너 표본이 부족합니다.':g!=null?`실제 조향이 명령의 ${(s.k*100).toFixed(0)} %입니다.`:s.why||'맞습니다.');
+    set('steering_angle_to_servo_offset',o,!s?'코너 표본이 부족합니다.':o!=null?`직진 명령에서 ${s.b>0?'왼쪽':'오른쪽'}으로 ${Math.abs(s.b).toFixed(3)} rad 꺾입니다.`:'맞습니다.');
+    if(s&&s.both){
+      // 서보가 한계에 닿는 명령과, 그때 실제로 꺾이는 각 중 작은 쪽
+      const G=Math.abs(g!=null?g:M.gS.k),O=o!=null?o:M.gS.b,n=g!=null?s.k:1;
+      const lim=(room,ratio,k)=>{const v=Math.floor(room/G*Math.min(1,ratio/n)*100)/100;
+        const d=v-cur(k),also='local_planning.yaml과 레이싱 라인 설정(gui_params.yaml)도 같은 값이어야 합니다.';
+        set(k,d<=-0.02?v:null,d<=-0.02?`서보 범위 ${CT.servoMin}~${CT.servoMax}에서는 ${v.toFixed(2)} rad까지만 꺾입니다. ${also}`
+          :d>=0.02?`${v.toFixed(2)} rad까지 꺾을 수 있지만, 바퀴가 차체에 닿지 않는지 확인하기 전에는 올리지 마세요. ${also}`:'서보 범위와 맞습니다.');};
+      lim(O-CT.servoMin,s.l,'max_steering_left');lim(CT.servoMax-O,s.r,'max_steering_right');}
+  }
+  // ── 2. 앞보기 거리 ── 한 번에 0.1 m만 움직인다
+  {const c=cur('l1_offset');
+    if(M.weave==null&&M.latCorner==null)set('l1_offset',null,'경로 오차를 계산하지 못했습니다.');
+    else if(M.weave)set('l1_offset',c+0.1,'직선에서 흔들려 조금 늘립니다.');
+    else if(M.latCorner>CT.latWarn)set('l1_offset',Math.max(0.3,c-0.1),`코너에서 ${(M.latCorner*100).toFixed(0)} cm 벗어나 조금 줄입니다. 직선이 흔들리면 되돌리세요.`);
+    else set('l1_offset',null,'흔들림과 코너 오차가 모두 기준 안입니다.');}
+  // ── 3. 가감속, 지연, 언더스티어 ──
+  {const c=cur('steering_trim_lag');
+    set('steering_trim_lag',M.steerLag!=null&&Math.abs(M.steerLag-c)>0.03?M.steerLag:null,M.steerLag==null?'조향 지연을 재지 못했습니다.':`측정된 조향 지연 ${M.steerLag.toFixed(2)}초`);}
+  {const c=cur('prebrake_decel'),v=M.dec!=null?M.dec*0.9:null;
+    set('prebrake_decel',v!=null&&v<c*0.95?v:null,M.dec==null?'이번 주행은 감속 한계까지 쓰지 않아 판단하지 못했습니다.':`한계에서 낸 감속 ${M.dec.toFixed(1)} m/s² (여유 10 %)`);}
+  {const c=cur('base_max_accel');
+    set('base_max_accel',M.acc!=null&&M.acc<c*0.9?M.acc:null,M.acc==null?'이번 주행은 가속 한계까지 쓰지 않아 판단하지 못했습니다.':`한계에서 낸 가속 ${M.acc.toFixed(1)} m/s²`);}
+  [['understeer_gradient_left','KL'],['understeer_gradient_right','KR']].forEach(([k,f])=>{const v=s?s[f]:null,c=cur(k);
+    set(k,v!=null&&Math.abs(v-c)>0.005?Math.max(0.001,v):null,v==null?'같은 방향 코너를 여러 속도(예: 1~3 m/s)로 도는 기록이 필요합니다.':`측정값 ${v.toFixed(3)}`);});
+  // ── 4. 그립, 최고 속도 ── 올리는 값은 자동으로 추천하지 않는다
+  {const c=cur('max_lateral_accel'),slid=st.gripReached&&st.usRatio!=null&&st.usRatio<US_CLEAN,v=slid?st.grip*0.8:null;
+    set('max_lateral_accel',v!=null&&v<c?v:null,slid?`${st.grip.toFixed(1)} m/s²에서 미끄러진 것으로 보입니다 (80 % 적용).`
+      :`미끄러진 흔적이 없습니다 (이번 최대 ${st.peakAl.toFixed(1)}). 첫 주행은 5 이하로 직접 낮추고, 0.5씩 올리세요.`);}
+  set('max_speed',null,`이번 주행의 최고 명령 속도입니다. 위 1~3이 끝난 뒤 0.5씩 올리세요.`);
+
+  const rows=TUNE.filter(t=>out[t.k]).map(t=>{const r=out[t.k];let c;
+    if(t.vesc)c=t.k==='speed_to_erpm_gain'?M.gE:t.k==='steering_angle_to_servo_gain'?M.gS.k:M.gS.b;
+    else if(t.k==='max_speed')c=M.peakCmd!=null?Math.min(t.max,Math.max(t.min,Math.ceil(M.peakCmd*10-1e-6)/10)):cur(t.k);
+    else c=cur(t.k);
+    const rec=r.rec!=null?Math.min(t.max,Math.max(t.min,r.rec)):null;
+    return {...t,cur:c,rec,val:rec!=null?rec:c,why:r.why,on:false};});
+  // 앞 단계가 틀린 채 뒤 단계를 맞추면 다시 해야 하므로, 추천이 있는 첫 단계만 켜 둔다
+  const trust=S.control.src&&!(S.loc.pfJump>0.5),first=Math.min(...rows.filter(r=>r.rec!=null).map(r=>r.st));
+  if(trust)rows.forEach(r=>{r.on=r.rec!=null&&r.st===first;});
+  return {rows,first:isFinite(first)?first:null,
+    warn:!S.control.src?'자율주행 구간을 구분하지 못한 bag이라 추천값을 자동으로 켜지 않았습니다.'
+      :S.loc.pfJump>0.5?`위치추정이 한 번에 ${S.loc.pfJump.toFixed(1)} m 튀었습니다. 추천값을 믿을 수 없어 자동으로 켜지 않았습니다.`:null};
+}
+// ROS 실수 파라미터는 소수점이 없으면 정수로 읽혀 노드가 죽을 수 있다
+function rosNum(v,dg){const s=(+v).toFixed(dg);return s.includes('.')?s:s+'.0';}
+function tuneOk(r){return isFinite(r.val)&&r.val>=r.min&&r.val<=r.max;}
+function tuneCommands(){
+  const bad=TROWS.filter(r=>r.on&&!tuneOk(r));
+  if(bad.length)return {err:bad.map(r=>`${r.k}는 ${r.min}~${r.max} 사이여야 합니다.`).join(' ')};
+  const v=TROWS.filter(r=>r.vesc&&r.on);
+  const files='~/f1tenth_ws/install/f1tenth_stack/share/f1tenth_stack/config/vesc.yaml ~/f1tenth_ws/src/f1tenth_system/f1tenth_stack/config/vesc.yaml';
+  const vesc=v.length?`for f in ${files}; do\n  cp "$f" "$f.bak_$(date +%m%d_%H%M%S)" && sed -i -E --follow-symlinks`
+    +v.map(r=>` \\\n    -e 's/^([[:space:]]*${r.k}:[[:space:]]*)[^[:space:]#]+/\\1${rosNum(r.val,r.dg)}/'`).join('')
+    +` "$f"\ndone\ngrep -nE '${v.map(r=>r.k).join('|')}' ${files}`:null;
+  const undo=`for f in ${files}; do cp "$(ls -t "$f".bak_* | head -1)" "$f"; done`;
+  const args=TROWS.filter(r=>!r.vesc&&(r.on||r.k==='max_speed'||rosNum(r.cur,r.dg)!==rosNum(r.def,r.dg)))
+    .map(r=>`${r.k}:=${rosNum(r.on?r.val:r.cur,r.dg)}`);
+  return {vesc,undo,launch:'ros2 launch f1tenth_control control_real.launch.py'+args.map(a=>' \\\n  '+a).join('')};
+}
+function renderTuneCmd(){
+  const c=tuneCommands(),box=document.getElementById('tunecmd');
+  const block=(id,title,text,note)=>`<div class="tcmd"><div class="tcmdh"><b>${title}</b><button class="pjbtn" data-copy="${id}">복사</button></div><pre id="${id}">${text.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</pre><div class="hint">${note}</div></div>`;
+  if(c.err){box.innerHTML=`<div class="err">${c.err}</div>`;return;}
+  box.innerHTML=(c.vesc?block('cmd_vesc','① 차량 보정값 저장 — Jetson에서 실행',c.vesc,
+      '원본을 백업한 뒤 값만 바꾸고, 바뀐 줄을 보여 줍니다. 두 파일의 값이 화면과 같은지 확인하고 bringup을 껐다 켜세요.')
+      +`<details class="hint"><summary>되돌리기 명령</summary><pre>${c.undo}</pre>가장 최근 백업으로 되돌립니다. 그 뒤 bringup을 껐다 켜세요.</details>`
+      :'<div class="hint">① 바꿀 차량 보정값이 없습니다.</div>')
+    +block('cmd_launch',`② 제어기 실행 — 제어기를 끄고 이 명령으로 다시 켜기`,c.launch,
+      '실행할 때만 적용되는 값이라 매번 이 명령으로 켜야 합니다. 복사하면 이 값이 이 브라우저에 저장되어, 다음 bag의 "지금 값"으로 나옵니다.');
+  box.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{
+    const pre=document.getElementById(b.dataset.copy);
+    if(b.dataset.copy==='cmd_launch'){const s=tuneSaved();
+      TROWS.forEach(r=>{if(!r.vesc&&r.k!=='max_speed')s[r.k]=r.on?r.val:r.cur;});
+      try{localStorage.setItem(TUNE_KEY,JSON.stringify(s));}catch(e){}}
+    try{await navigator.clipboard.writeText(pre.textContent);b.textContent='복사됨';}
+    catch(e){getSelection().selectAllChildren(pre);b.textContent='선택됨 (Ctrl+C)';}
+    setTimeout(()=>b.textContent='복사',1800);});
+}
+function renderTuning(S){
+  const T=computeTuning(S);TROWS=T.rows;
+  document.getElementById('tune_note').innerHTML=(T.warn?`<span style="color:#f5a623">${T.warn}</span> `:'')
+    +(T.first?`추천이 있는 첫 단계(<b>${STAGE[T.first]}</b>)만 켜 두었습니다. 적용하고 다시 녹화한 뒤 다음 단계로 넘어가세요.`:'지금 꼭 바꿔야 할 값은 없습니다.')
+    +' 차량 보정의 지금 값은 bag에서 읽었고, 제어기의 지금 값은 저장소 기본값이나 지난번에 복사한 값입니다. 실제와 다르면 고쳐 주세요.';
+  document.getElementById('tunetbl').innerHTML='<thead><tr><th>적용</th><th>설정값</th><th>지금 값</th><th>바꿀 값</th><th>이유</th></tr></thead><tbody>'
+    +TROWS.map((r,i)=>(i===0||TROWS[i-1].st!==r.st?`<tr class="tstage"><td colspan="5">${STAGE[r.st]}</td></tr>`:'')
+      +`<tr><td><input type="checkbox" id="tn_on_${i}" aria-label="${r.k} 적용"${r.on?' checked':''}></td><td><code>${r.k}</code></td>`
+      +`<td>${r.vesc?r.cur.toFixed(r.dg):`<input type="number" id="tn_cur_${i}" aria-label="${r.k} 지금 값" step="${10**-r.dg}" value="${r.cur.toFixed(r.dg)}">`}</td>`
+      +`<td><input type="number" id="tn_val_${i}" aria-label="${r.k} 바꿀 값" step="${10**-r.dg}" value="${r.val.toFixed(r.dg)}"> ${r.rec!=null?'<span class="trec">추천</span>':''}</td><td>${r.why}</td></tr>`).join('')+'</tbody>';
+  TROWS.forEach((r,i)=>{r.cur=+r.cur.toFixed(r.dg);r.val=+r.val.toFixed(r.dg);
+    const on=document.getElementById('tn_on_'+i),val=document.getElementById('tn_val_'+i),cur=document.getElementById('tn_cur_'+i);
+    on.onchange=()=>{r.on=on.checked;renderTuneCmd();};
+    val.oninput=()=>{r.val=parseFloat(val.value);r.on=on.checked=true;renderTuneCmd();};
+    if(cur)cur.oninput=()=>{const v=parseFloat(cur.value);if(isFinite(v)){r.cur=v;if(!r.on&&r.rec==null){r.val=v;val.value=cur.value;}renderTuneCmd();}};});
+  renderTuneCmd();
 }
 
 // ══ 렌더/뷰어 (데스크톱 도구의 3D 뷰어 코드 기반) ══
@@ -3017,7 +3194,7 @@ function renderReport(D,name){
       MLA=v;try{localStorage.setItem(MLA_KEY,String(v));}catch(e){}
       cxRender();computeClusterScales();fillExplain(DATA);draw();};
   }
-  fillExplain(D);renderControl(D.control);drawSpeedBinTable();cxInit();renderLaps();computeClusterScales();
+  fillExplain(D);renderControl(D.control);renderTuning(D);drawSpeedBinTable();cxInit();renderLaps();computeClusterScales();
   computeBounds();defcam();cur=T0;playing=false;
   wireControls();
   const paint=()=>{resizeAll();drawStaticCharts();cxDrawMap();syncSeek();draw();};

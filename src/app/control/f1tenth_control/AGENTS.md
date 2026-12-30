@@ -79,7 +79,8 @@ Package-specific rules for `src/app/control/f1tenth_control`.
 - Keep `docs/usbc_power.md` synchronized with the script's commands and measured results.
 
 - `tools/bag_analyzer/webapp` analyzes only autonomous segments. Edit `app.html`, then run `build.py`;
-  never edit `webapp.html` or `webapp.fragment.html` by hand. Verdict thresholds live in `CT`. Keep its
+  never edit `webapp.html` or `webapp.fragment.html` by hand. Verdict thresholds live in `CT`; launch
+  defaults and limits for the suggested values live in `TUNE` and must follow the launch files. Keep its
   `README.md` synchronized with the checks.
 
 ## Documentation and Verification
