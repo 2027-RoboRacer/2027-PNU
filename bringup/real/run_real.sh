@@ -8,8 +8,8 @@
 #   ping      2  라이다 이더넷 링크: 기동 1회 점검(필요시 허브 재부착) 후 감시만
 #   mcl       3  particle_filter_cpp     map_name:=$F1_MAP_NAME  (F1_LOCALIZATION=kicp 이면 kinematic_localization)
 #   global    4  global_planning         map_name:=$F1_MAP_NAME
-#   local     5  lattice_planner (+obstacle_detector)   (F1_PLANNER=p3 이면 local_planning)
-#   state     6  state_machine                          (F1_PLANNER=p3 일 때만 켠다)
+#   local     5  lattice_planner (+obstacle_detector)
+#   state     6  state_machine                          (글로벌 주행 전용. global.terminator 가 F1_PLANNER=p3 로 켠다)
 #   control   7  f1tenth_control                  (마지막에 띄울 것)
 #   rviz         젯슨 ssh -X: RViz + rosbag(PAUSED 시작)   — 기본 레이아웃에는 없다
 #   rvizlocal    본체 PC 에서 RViz 만
@@ -24,7 +24,7 @@
 #   F1_HOST=miru@10.1.1.1        # Jetson SSH target
 #   F1_MAP_NAME=map              # map name (mcl/global 의 map_name:= 인자)
 #   F1_LOCALIZATION=mcl          # mcl role 이 띄울 localization: mcl(기본, particle_filter_cpp) | kicp
-#   F1_PLANNER=lattice           # local role 이 띄울 플래너: lattice(기본) | p3 (state_machine 필요)
+#   F1_PLANNER=lattice           # local role 이 띄울 플래너: lattice 만 가능 (p3 는 주석 처리)
 #   F1_SCAN_HZ=5                 # foxglove role 이 만드는 /slow_scan 의 Hz
 #
 # 🔑 원격 명령은 **대화형 zsh**(`zsh -ic`) 안에서 돈다. `f110`·`sc` 가 젯슨 ~/.zshrc 의
@@ -45,7 +45,7 @@ IFAC="${REALDIR:h:h}"                   # repo root (bringup/real/run_real.sh ->
 JETSON="${F1_HOST:-miru@10.1.1.1}"
 MAP_NAME="${F1_MAP_NAME:-map}"
 LOCALIZATION="${F1_LOCALIZATION:-mcl}"   # mcl | kicp
-PLANNER="${F1_PLANNER:-lattice}"          # lattice | p3
+PLANNER="${F1_PLANNER:-lattice}"          # p3 는 global.terminator 의 state 창에서만 쓴다
 DOMAIN="${ROS_DOMAIN_ID:-70}"
 SCAN_HZ="${F1_SCAN_HZ:-5}"          # foxglove role: /scan -> /slow_scan 솎음 주기(Hz)
 
@@ -177,8 +177,8 @@ case "$role" in
   local|avoid)                           # 5 — local planner + obstacle_detector (/avoid_waypoints)
     case "$PLANNER" in
       lattice) remote 13 "cd ~/2026_IFAC && sc && ros2 launch lattice_planner lattice_planner.launch.py" "$@" ;;
-      p3)      remote 13 "cd ~/2026_IFAC && sc && ros2 launch local_planning local_planning.launch.py" ;;
-      *)       print -P "%F{red}[local] F1_PLANNER 는 lattice 또는 p3 이어야 합니다: $PLANNER%f"; exit 2 ;;
+      # p3)      remote 13 "cd ~/2026_IFAC && sc && ros2 launch local_planning local_planning.launch.py" ;;
+      *)       print -P "%F{red}[local] F1_PLANNER 는 lattice 여야 합니다 (p3 는 사용 안 함): $PLANNER%f"; exit 2 ;;
     esac
     ;;
   state)                                 # 6 — /state + /local_waypoints

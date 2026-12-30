@@ -154,14 +154,14 @@ case "$role" in
   local|avoid)                             # Terminal 4 — local planner (obstacle avoidance)
     source "$IFAC/install/setup.zsh" 2>/dev/null
     kill_pattern "${PAT_LOCAL[@]}"
-    # F1_PLANNER=lattice (default): also publishes /state + /local_waypoints. p3: needs `state` too.
+    # F1_PLANNER=lattice (default): also publishes /state + /local_waypoints. p3 is disabled.
     case "${F1_PLANNER:-lattice}" in
       lattice)
         cmd=(ros2 launch lattice_planner lattice_planner.launch.py simulator:=true
              override_params_file:="$IFAC/src/ifac_bringup/config/sim_lattice_planner.yaml")
         ;;
-      p3) cmd=(ros2 launch local_planning local_planning.launch.py simulator:=true) ;;
-      *)  print -P "%F{red}[run.sh] F1_PLANNER must be lattice or p3%f"; exit 2 ;;
+      # p3) cmd=(ros2 launch local_planning local_planning.launch.py simulator:=true) ;;
+      *)  print -P "%F{red}[run.sh] F1_PLANNER must be lattice (p3 is disabled)%f"; exit 2 ;;
     esac
     delay=8
     ;;

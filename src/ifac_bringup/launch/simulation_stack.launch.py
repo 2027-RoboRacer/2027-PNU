@@ -133,27 +133,29 @@ def generate_launch_description():
             "output_base_dir": LaunchConfiguration("raceline_dir"),
         },
     )
-    local_planning = package_launch(
-        "local_planning",
-        "local_planning.launch.py",
-        {
-            "simulator": "true",
-            "override_params_file": os.path.join(
-                get_package_share_directory("ifac_bringup"),
-                "config",
-                "sim_local_planning.yaml",
-            ),
-            "use_sim_time": use_sim_time,
-            "start_obstacle_detector": LaunchConfiguration("start_obstacle_detector"),
-        },
-        condition=LaunchConfigurationEquals("planner", "p3"),
-    )
     # lattice 플래너는 /local_waypoints와 /state를 직접 발행하므로 state_machine과 함께 켜지 않는다.
-    state_machine = package_launch(
-        "state_machine",
-        "state_machine.launch.py",
-        condition=LaunchConfigurationEquals("planner", "p3"),
-    )
+    # p3(local_planning + state_machine)는 쓰지 않는다. 되살리려면 이 파일의 p3 주석을 모두 풀고
+    # src/app/planning/local_planning/COLCON_IGNORE를 지운 뒤 빌드한다.
+    # local_planning = package_launch(
+    #     "local_planning",
+    #     "local_planning.launch.py",
+    #     {
+    #         "simulator": "true",
+    #         "override_params_file": os.path.join(
+    #             get_package_share_directory("ifac_bringup"),
+    #             "config",
+    #             "sim_local_planning.yaml",
+    #         ),
+    #         "use_sim_time": use_sim_time,
+    #         "start_obstacle_detector": LaunchConfiguration("start_obstacle_detector"),
+    #     },
+    #     condition=LaunchConfigurationEquals("planner", "p3"),
+    # )
+    # state_machine = package_launch(
+    #     "state_machine",
+    #     "state_machine.launch.py",
+    #     condition=LaunchConfigurationEquals("planner", "p3"),
+    # )
     lattice_planner = package_launch(
         "lattice_planner",
         "lattice_planner.launch.py",
@@ -239,8 +241,8 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "planner",
             default_value="lattice",
-            choices=["lattice", "p3"],
-            description="lattice: lattice_planner; p3: local_planning + state_machine",
+            choices=["lattice"],  # "p3"
+            description="Local planner",
         ),
         DeclareLaunchArgument("start_obstacle_detector", default_value="true"),
         DeclareLaunchArgument("start_control", default_value="true"),
@@ -250,8 +252,8 @@ def generate_launch_description():
         kicp,
         OpaqueFunction(function=start_from_raceline, args=[[
             global_planning,
-            TimerAction(period=2.0, actions=[local_planning, lattice_planner]),
-            TimerAction(period=4.0, actions=[state_machine]),
+            TimerAction(period=2.0, actions=[lattice_planner]),  # p3: local_planning
+            # TimerAction(period=4.0, actions=[state_machine]),  # p3
             TimerAction(period=6.0, actions=[control]),
             TimerAction(period=8.0, actions=[opponent]),
         ]]),

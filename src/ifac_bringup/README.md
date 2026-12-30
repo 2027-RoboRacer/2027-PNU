@@ -42,10 +42,9 @@ gym 브리지가 없으면 여기서 기다린다. 같은 `ROS_DOMAIN_ID`에서 
 | `min_speed` | `2.0` m/s | launch 인자 | 코너 감속의 하한. 3 이상이면 헤어핀 장애물 앞에서 거의 멈추거나 갇힌다 |
 | `localization_match_distance` | `0.5` m | launch 인자 | `kicp`에서만 쓴다. 맵에 없는 장애물이 정합에 섞여 위치가 1 m 이상 틀어지는 것을 막는다 |
 | `half_width_m`, `front_length_m`, `rear_length_m` | `0.155`, `0.29`, `0.29` m | `config/sim_lattice_planner.yaml` | gym은 차 위치를 차체 중심으로 보고 충돌을 검사한다. 실차 값과 다르다 |
-| `safety_margin_m` (`planner:=p3`) | `0.15` m | `config/sim_local_planning.yaml` | 0.08에서는 장애물 여유가 1~7 cm뿐이거나 접촉한다 |
+| `safety_margin_m` (p3, 사용 안 함) | `0.15` m | `config/sim_local_planning.yaml` | 0.08에서는 장애물 여유가 1~7 cm뿐이거나 접촉한다 |
 
-`start_control:=false`로 띄우고 제어를 따로 실행할 때는 속도를 직접 넘긴다. `planner:=p3`는 이 속도로
-시험하지 않았으므로 `max_speed:=1.5`를 함께 준다.
+`start_control:=false`로 띄우고 제어를 따로 실행할 때는 속도를 직접 넘긴다.
 
 ```bash
 ros2 launch f1tenth_control control_sim.launch.py max_speed:=9.0 min_speed:=2.0

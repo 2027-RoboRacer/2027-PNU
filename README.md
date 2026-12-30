@@ -118,7 +118,7 @@ ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map
 ```
 
 launch가 차를 출발선으로 옮긴 뒤 출발하므로 초기 위치를 따로 찍지 않는다. 같은 스택을 두 번 켜면
-두 번째는 오류를 내고 종료된다. 기존 플래너는 `planner:=p3`로 쓴다.
+두 번째는 오류를 내고 종료된다. 기존 플래너(p3, `local_planning`)는 주석 처리해 두어 켤 수 없다.
 
 제어 없이 토픽만 검증하려면 `start_control:=false`를 추가한다. 자세한 수동 실행 순서는
 [시뮬레이션 가이드](bringup/sim/README.md), 실차 실행은 [실차 가이드](bringup/real/README.md)를

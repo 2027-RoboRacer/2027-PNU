@@ -90,4 +90,4 @@ ros2 launch lattice_planner lattice_planner.launch.py simulator:=true \
 
 - 상대차 추월은 하지 않고 따라간다. 속도 조절은 `f1tenth_control`의 cruise controller가 맡는다.
 - 후진하지 않는다. 장애물 바로 앞에 놓여 조향만으로 못 빠져나오면 멈춰 있다.
-- 실차에서는 아직 시험하지 않았다. `run_real.sh`는 이 노드를 기본으로 켜고, `F1_PLANNER=p3`로 되돌릴 수 있다.
+- 실차에서는 아직 시험하지 않았다. `run_real.sh`는 이 노드만 켠다. 이전 플래너(p3)는 주석 처리해 두었다.
