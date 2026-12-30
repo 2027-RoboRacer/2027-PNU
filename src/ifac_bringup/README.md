@@ -31,6 +31,23 @@ gym 브리지가 없으면 여기서 기다린다. 같은 `ROS_DOMAIN_ID`에서 
 `/ego_racecar/odom`, `ego_racecar/base_link`가 자동으로 적용된다. 제어 없이 토픽만
 확인하려면 `start_control:=false`를 사용한다.
 
+## 새 맵으로 시뮬 돌리기
+
+```bash
+bringup/sim/new_map.py mytrack ~/maps/mytrack.yaml   # 경로를 만들고 시뮬레이터를 이 맵으로 바꾼다
+bringup/sim/new_map.py mytrack                       # 전에 만든 맵으로 바꾼다
+bringup/sim/new_map.py map                           # 기본 트랙으로 돌아간다
+```
+
+맵과 전역 경로를 `resources/raceline/sim_fast/<이름>/`에 함께 두고, 위치추정·장애물 검출·전역 경로·gym이
+모두 그 폴더를 읽는다. 다시 빌드할 필요는 없고 gym과 스택을 껐다 켜면 된다. 스크립트는 `~/sim_ws`(또는
+`$F1SIM_WS`)의 `sim.yaml`에서 맵과 두 차의 시작 위치만 고치고, 처음 고칠 때 `sim.yaml.bak`을 남긴다.
+
+- 주행하기 전에 함께 만들어지는 `debug_overlay.png`에서 경로가 트랙을 제대로 도는지 본다. 방향이 반대면
+  `--force --reverse`로 다시 만든다.
+- 이 라인은 최고 9 m/s로 만든 시뮬 전용이다. 실차에 쓰지 않는다.
+- `localization:=kicp`와 `bringup/sim/open_sim.sh`는 이 폴더를 읽지 않는다.
+
 ## 시뮬 전용 값
 
 실차 launch에는 적용되지 않는다.

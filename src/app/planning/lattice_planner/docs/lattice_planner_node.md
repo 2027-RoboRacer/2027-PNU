@@ -38,8 +38,8 @@ CRUISE는 회피보다 우선한다. 경로는 상태와 상관없이 같고, �
 
 ## 구간별 속도
 
-전역 경로를 `speed_zone_starts_m`의 거리(s)로 나누고(기본 2 m 간격), 구간마다 목표 속도
-`speed_zone_<번호>`[m/s]를 정한다. 기본값 0.0은 전역 경로 속도를 그대로 쓴다는 뜻이다(정지가 아니다).
+전역 경로를 받으면 길이에 맞춰 약 `speed_zone_length_m`(기본 1 m) 간격으로 똑같이 나누고, 구간마다 목표
+속도 `speed_zone_<번호>`[m/s]를 정한다. 맵이 바뀌어도 구간은 자동으로 다시 나뉜다. 기본값 0.0은 전역 경로 속도를 그대로 쓴다는 뜻이다(정지가 아니다).
 
 ```
 구간 속도(0이면 전역 경로 속도) → 코너 상한 → 장애물 감속 → 정지 → 감속 거리 맞추기
@@ -76,8 +76,9 @@ ros2 param set /lattice_planner_node speed_zone_3 3.0
 ```
 
 이렇게 바꾼 값은 노드를 끄면 사라진다. 계속 쓰려면 실차는 `config/lattice_planner.yaml`, 시뮬은
-`ifac_bringup/config/sim_lattice_planner.yaml`에 적고 다시 빌드한다. 두 라인은 길이가 달라 구간 경계가
-따로 있다. **라인을 다시 만들면 경계도 확인해야 한다.**
+`ifac_bringup/config/sim_lattice_planner.yaml`에 `speed_zone_14: 3.0`처럼 적고 다시 빌드한다. 같은 번호라도
+경로마다 위치가 다르므로 **맵이나 경로를 바꾸면 적어 둔 값을 지운다.** 주행 중에 다른 전역 경로가 들어오면
+모든 구간이 0.0으로 돌아간다.
 
 ## 토픽
 
@@ -112,7 +113,7 @@ ros2 param set /lattice_planner_node speed_zone_3 3.0
 | `caution_speed_mps` | 2.8 | 확정되지 않은 물체 앞에서의 속도 상한 |
 | `interference_distance_m` | 4.0 | 이 안이면 크루즈. `cruise_controller`의 `trailing_gap`(3.0) 이상이어야 한다 |
 | `cruise_hold_sec` | 1.5 | 상대차를 놓친 뒤 크루즈를 유지하는 시간 |
-| `speed_zone_starts_m` | 2 m 간격 | 구간 시작 거리(s). 첫 값은 0. 주행 중에는 바꿀 수 없다 |
+| `speed_zone_length_m` | 1.0 | 구간 간격[m], 0.5 이상. 주행 중에 바꿔도 적용되지 않는다 |
 | `speed_zone_<번호>` | 0.0 | 구간 목표 속도[m/s], 최대 9.0. 0이면 전역 경로 속도. 주행 중 변경 가능 |
 | `allow_cruise_transition` | true | false면 크루즈를 내지 않는다 |
 

@@ -42,7 +42,10 @@ public:
     allow_cruise_ = declare_parameter<bool>("allow_cruise_transition", true);
     opponent_timeout_sec_ = declare_parameter<double>("opponent_stale_timeout_sec", 0.3);
     cruise_hold_sec_ = declare_parameter<double>("cruise_hold_sec", 1.5);
-    readSpeedZones();
+    zone_length_ = declare_parameter<double>("speed_zone_length_m", 1.0);
+    if (!(zone_length_ >= 0.5)) {
+      throw std::invalid_argument("speed_zone_length_m must be at least 0.5");
+    }
     const double rate_hz = declare_parameter<double>("rate_hz", 20.0);
     if (!(rate_hz > 0.0)) {
       throw std::invalid_argument("rate_hz must be positive");
@@ -149,27 +152,35 @@ private:
 
   static std::string zoneName(size_t index) {return "speed_zone_" + std::to_string(index);}
 
-  // 구간마다 파라미터를 하나씩 두어 주행 중에 한 구간만 바꿀 수 있게 한다.
-  void readSpeedZones()
+  // 트랙 길이에 맞춰 구간을 똑같이 나누고, 구간마다 파라미터를 하나씩 둔다. 그래야 주행 중에 한
+  // 구간만 바꿀 수 있다. YAML에 적은 speed_zone_<번호>는 여기서 선언할 때 읽힌다.
+  void setupSpeedZones(double track_length)
   {
-    rcl_interfaces::msg::ParameterDescriptor fixed;
-    fixed.description = "Start s of each speed zone on the global path [m]";
-    fixed.read_only = true;
-    const auto starts = declare_parameter<std::vector<double>>(
-      "speed_zone_starts_m", std::vector<double>{0.0}, fixed);
-
+    zone_callback_.reset();
+    const bool new_track = !zones_.empty();
     rcl_interfaces::msg::ParameterDescriptor speed;
     speed.description = "Target speed inside this zone [m/s]. 0 keeps the global path speed";
     speed.floating_point_range.resize(1);
     speed.floating_point_range[0].from_value = 0.0;
     speed.floating_point_range[0].to_value = kMaxZoneSpeed;
-    if (starts.empty()) {
-      throw std::invalid_argument("speed_zone_starts_m must not be empty");
-    }
-    for (size_t i = 0; i < starts.size(); ++i) {
-      zones_.push_back({starts[i], declare_parameter<double>(zoneName(i), 0.0, speed)});
+
+    const size_t count = std::max<int64_t>(1, std::llround(track_length / zone_length_));
+    zones_.clear();
+    dragged_zone_ = -1;
+    for (size_t i = 0; i < count; ++i) {
+      const std::string name = zoneName(i);
+      if (!has_parameter(name)) {
+        declare_parameter<double>(name, 0.0, speed);
+      }
+      // 주행 중에 경로가 바뀌면 이전 경로에 맞춘 속도를 새 경로에 쓰지 않는다.
+      if (new_track) {
+        set_parameter(rclcpp::Parameter(name, 0.0));
+      }
+      zones_.push_back({track_length * i / count, get_parameter(name).as_double()});
     }
     core_.setSpeedZones(zones_);
+    RCLCPP_INFO(get_logger(), "속도 구간 %zu개 (%.2f m 간격)", count, track_length / count);
+
     // 허용 범위와 자료형은 위 descriptor로 rclcpp가 먼저 검사한다.
     zone_callback_ = add_on_set_parameters_callback(
       [this](const std::vector<rclcpp::Parameter> & parameters) {
@@ -271,7 +282,7 @@ private:
       control.always_visible = true;
       visualization_msgs::msg::Marker ball;
       ball.type = visualization_msgs::msg::Marker::SPHERE;
-      ball.scale.x = ball.scale.y = ball.scale.z = 0.32;
+      ball.scale.x = ball.scale.y = ball.scale.z = 0.28;
       ball.color.r = 1.0;
       ball.color.g = 0.75;
       ball.color.a = 1.0;
@@ -352,9 +363,9 @@ private:
       text.ns = "speed_zone_text";
       text.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
       text.pose = zoneHandlePose(i);
-      text.pose.position.z += 0.4;
+      text.pose.position.z += 0.3;
       text.points.clear();
-      text.scale.z = 0.5;
+      text.scale.z = changed ? 0.5 : 0.35;
       char label[32];
       if (!changed) {
         std::snprintf(label, sizeof(label), "%zu", i);  // 바꾼 구간만 속도까지 보여 겹치지 않게 한다
@@ -490,11 +501,7 @@ private:
     global_ = msg.wpnts;
     RCLCPP_INFO(
       get_logger(), "전역 경로 수신: %zu점, %.1f m", reference.size(), last.s + closing);
-    if (zones_.back().start_s >= last.s) {
-      RCLCPP_WARN(
-        get_logger(), "속도 구간이 경로(%.1f m)보다 뒤에서 시작한다. speed_zone_starts_m을 고칠 것",
-        last.s + closing);
-    }
+    setupSpeedZones(last.s + closing);
     publishZones();
     buildZoneHandles();
   }
@@ -590,6 +597,7 @@ private:
   f110_msgs::msg::WpntArray local_;  // 마지막으로 내보낸 경로
   std::vector<Obstacle> cautions_;
   std::vector<SpeedZone> zones_;
+  double zone_length_{1.0};
   int dragged_zone_{-1};  // RViz에서 끄는 중인 구간. 없으면 -1
   double dragged_speed_{0.0};
   interactive_markers::MenuHandler zone_menu_;
