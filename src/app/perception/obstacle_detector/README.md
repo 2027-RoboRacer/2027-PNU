@@ -55,7 +55,7 @@ Frenet/Kalman association이 끊겨도 AABB가 같은 공간 cluster이면 motio
 확정 객체가 처음 `STATIC`으로 안정화된 실측 Frenet footprint와 map-frame AABB를 identity
 anchor로 고정한다. 이후 관측면 변화나 잘못된 `DYNAMIC` evidence가 생겨도 anchor는 움직이지
 않는다. `STATIC`에 도달하지 않은 객체는 마지막 실측 footprint를 사용한다. track 폐기 뒤에도
-기본 30초 동안 이 anchor와 ID를 기억하며, Frenet envelope 또는 map AABB가 같은 공간 cluster인
+기본 120초 동안 이 anchor와 ID를 기억하며, Frenet envelope 또는 map AABB가 같은 공간 cluster인
 재검출에 ID를 재사용한다. 미관측 구간의 Kalman 예측 위치는 ID 기억에 사용하지 않는다. 따라서
 `UNKNOWN`, `STATIC`, `DYNAMIC` 전환으로 출력 토픽이
 `/static_obs`, `/confirmed_static_obs`, `/opp_obs` 사이에서 바뀌어도 ID는 유지된다.

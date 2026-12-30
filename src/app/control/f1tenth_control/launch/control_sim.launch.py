@@ -3,7 +3,8 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 
 from launch import LaunchDescription
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParameter
+from launch_ros.parameter_descriptions import ParameterValue
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 import _control_common as common
@@ -73,6 +74,12 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        DeclareLaunchArgument(
+            'use_sim_time', default_value='false',
+            description='rosbag을 --clock으로 재생할 때만 true'
+        ),
+        SetParameter('use_sim_time', ParameterValue(
+            LaunchConfiguration('use_sim_time'), value_type=bool)),
         min_speed_arg,
         *common.declare_common_args(),
         base_max_accel_arg,

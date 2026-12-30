@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Verify stale-perception commitment retention, handoff, and next-lap memory."""
+"""Verify that losing obstacle messages stops the car and that it recovers afterwards."""
 
 import math
 import sys
@@ -26,6 +26,8 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
+STALE_TIMEOUT_SEC = 1.0  # obstacle_stale_timeout_sec
+
 
 def latched_qos():
     """Return the transient-local QoS used by global waypoints and state."""
@@ -36,7 +38,7 @@ def latched_qos():
 
 
 class StaleObstacleMemoryProbe(Node):
-    """Stop perception after commitment and exercise one complete lap cycle."""
+    """Silence perception after commitment, then bring it back."""
 
     def __init__(self):
         super().__init__('stale_obstacle_memory_probe')
@@ -55,10 +57,8 @@ class StaleObstacleMemoryProbe(Node):
         self.ego_s = 0.0
         self.publish_obstacles = True
         self.sensor_cut_time = None
-        self.committed_geometry = None
-        self.merge_s = None
-        self.stale_outputs = 0
-        self.saw_handoff = False
+        self.speed = 1.0
+        self.stop_outputs = 0
         self.passed = False
         self.failure = ''
         self.timer = self.create_timer(0.025, self.publish_inputs)
@@ -106,30 +106,6 @@ class StaleObstacleMemoryProbe(Node):
         obstacle.size = 2.0 * obstacle.radius
         return obstacle
 
-    @staticmethod
-    def geometry(message):
-        """Extract the fields that must remain frozen while perception is stale."""
-        return [
-            (
-                waypoint.s_m,
-                waypoint.d_m,
-                waypoint.x_m,
-                waypoint.y_m,
-                waypoint.vx_mps,
-            )
-            for waypoint in message.wpnts
-        ]
-
-    @staticmethod
-    def same_geometry(first, second):
-        """Compare two serialized paths with a tight floating-point tolerance."""
-        if len(first) != len(second):
-            return False
-        return all(
-            all(abs(lhs - rhs) <= 1.0e-9 for lhs, rhs in zip(a, b))
-            for a, b in zip(first, second)
-        )
-
     def publish_inputs(self):
         """Keep localization fresh while deliberately stopping obstacle input."""
         stamp = self.get_clock().now().to_msg()
@@ -149,90 +125,53 @@ class StaleObstacleMemoryProbe(Node):
         odometry.header.frame_id = 'map'
         odometry.pose.pose.position.x = self.ego_s
         odometry.pose.pose.position.y = 0.0
-        odometry.twist.twist.linear.x = 1.0
+        odometry.twist.twist.linear.x = self.speed
         self.odom_pub.publish(odometry)
 
         state = StateMachine()
         state.header.stamp = stamp
         state.header.frame_id = 'map'
-        state.state = (
-            StateMachine.STATE_GLOBAL
-            if self.stage in ('confirm_global', 'next_lap')
-            else StateMachine.STATE_AVOID
-        )
+        state.state = StateMachine.STATE_AVOID
         self.state_pub.publish(state)
 
-    def fail_if_empty(self, message):
-        """Reject fail-open empty output before GLOBAL handoff confirmation."""
-        if message.wpnts:
-            return False
-        if self.stage in ('stale_hold', 'merge', 'wait_handoff'):
-            self.failure = (
-                f'avoid waypoints became empty during stage {self.stage}'
-            )
-        return True
-
     def on_avoid(self, message):
-        """Advance through stale hold, merge handoff, and next-lap replan."""
-        if self.fail_if_empty(message):
-            if self.stage == 'confirm_global' and self.saw_handoff:
-                self.stage = 'next_lap'
-                self.ego_s = 0.0
-            return
-
+        """Expect: avoidance, then a stop while perception is silent, then avoidance again."""
         if self.stage == 'initial':
-            if message.ot_line != 'raceline_local_d_offset_spline':
+            if not self.is_avoidance(message):
                 return
-            if max(abs(waypoint.d_m) for waypoint in message.wpnts) < 0.35:
-                self.failure = 'initial obstacle did not produce an avoidance offset'
-                return
-            self.committed_geometry = self.geometry(message)
-            self.merge_s = message.wpnts[-1].s_m - 5.0
             self.publish_obstacles = False
             self.sensor_cut_time = time.monotonic()
-            self.stage = 'stale_hold'
-            self.get_logger().info(
-                'stopped /confirmed_static_obs after commitment; waiting past stale timeout')
+            self.stage = 'stale'
+            self.get_logger().info('stopped /confirmed_static_obs after commitment')
             return
 
-        if self.stage == 'stale_hold':
-            if message.ot_line != 'raceline_local_d_offset_spline':
-                self.failure = (
-                    f'commitment changed to {message.ot_line} before merge')
+        silent_sec = time.monotonic() - self.sensor_cut_time
+        if self.stage == 'stale':
+            if not message.wpnts:
+                self.failure = 'path became empty while perception was silent'
                 return
-            if not self.same_geometry(
-                    self.committed_geometry, self.geometry(message)):
-                self.failure = 'committed geometry changed while perception was stale'
-                return
-            self.stale_outputs += 1
-            if time.monotonic() - self.sensor_cut_time >= 1.0:
-                self.ego_s = self.merge_s
-                self.stage = 'merge'
+            stopped = all(waypoint.vx_mps == 0.0 for waypoint in message.wpnts)
+            if stopped and silent_sec < STALE_TIMEOUT_SEC - 0.1:
+                self.failure = f'stopped after only {silent_sec:.2f} s'
+            elif not stopped and silent_sec > STALE_TIMEOUT_SEC + 0.3:
+                self.failure = f'still driving after {silent_sec:.2f} s without perception'
+            elif stopped:
+                self.stop_outputs += 1
+                if silent_sec > STALE_TIMEOUT_SEC + 1.0:
+                    self.speed = 0.0
+                    self.publish_obstacles = True
+                    self.stage = 'recovered'
             return
 
-        if self.stage in ('merge', 'wait_handoff'):
-            if message.ot_line == 'raceline_global_handoff':
-                self.saw_handoff = True
-                self.stage = 'confirm_global'
-                return
-            self.stage = 'wait_handoff'
-            return
-
-        if self.stage == 'confirm_global':
-            if message.ot_line != 'raceline_global_handoff':
-                self.failure = (
-                    'planner stopped handoff before STATE_GLOBAL confirmation')
-            return
-
-        if self.stage == 'next_lap':
-            if message.ot_line != 'raceline_local_d_offset_spline':
-                self.failure = (
-                    f'next lap used {message.ot_line} instead of retained memory')
-                return
-            if max(abs(waypoint.d_m) for waypoint in message.wpnts) < 0.35:
-                self.failure = 'retained obstacle did not produce next-lap avoidance'
-                return
+        if self.stage == 'recovered' and self.is_avoidance(message):
             self.passed = True
+
+    @staticmethod
+    def is_avoidance(message):
+        """Return whether the path drives around the obstacle."""
+        return bool(message.wpnts) and \
+            max(abs(waypoint.d_m) for waypoint in message.wpnts) >= 0.35 and \
+            max(waypoint.vx_mps for waypoint in message.wpnts) > 0.0
 
 
 def main():
@@ -247,11 +186,10 @@ def main():
             rclpy.spin_once(node, timeout_sec=0.1)
         if node.passed:
             print(
-                'PASS: retained frozen avoidance for '
-                f'{node.stale_outputs} stale outputs, completed GLOBAL handoff, '
-                'and reused the obstacle snapshot on the next lap')
+                f'PASS: published {node.stop_outputs} stop paths while perception was silent '
+                'and resumed avoidance after it returned')
             return 0
-        print(f'FAIL: {node.failure or "stale-memory cycle did not complete"}')
+        print(f'FAIL: {node.failure or f"stuck in stage {node.stage}"}')
         return 1
     finally:
         node.destroy_node()

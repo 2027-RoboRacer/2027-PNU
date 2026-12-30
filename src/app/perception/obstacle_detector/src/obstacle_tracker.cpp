@@ -395,6 +395,64 @@ std::vector<int> ObstacleTracker::lostOpponentIds(const Track &track, double sta
     return candidates;
 }
 
+bool ObstacleTracker::leftStaticAnchor(const Track &track, double s, double d) const
+{
+    const PhysicalIdentityAnchor &anchor = track.stable_identity_anchor;
+    return anchor.valid &&
+           frenetDistSquared(s, d, anchor.s, anchor.d) >
+               p_.physical_id_reassociation_gap_s * p_.physical_id_reassociation_gap_s;
+}
+
+bool ObstacleTracker::standsOnStaticAnchor(const Track &track) const
+{
+    const PhysicalIdentityAnchor &anchor = track.stable_identity_anchor;
+    return anchor.valid &&
+           track.x_min_map <= anchor.x_max_map && anchor.x_min_map <= track.x_max_map &&
+           track.y_min_map <= anchor.y_max_map && anchor.y_min_map <= track.y_max_map &&
+           !(track.provable_translation_m >= p_.dynamic_min_translation_m);
+}
+
+void ObstacleTracker::returnRememberedIds(double stamp)
+{
+    // A car that first shows up at a remembered box takes the box's ID. Once it drives off, the
+    // ID goes back into memory for the box and the car is numbered like any new object.
+    for (Track &car : tracks_)
+    {
+        if (!car.id_from_static_memory || car.motion_status != MotionStatus::Dynamic ||
+            !leftStaticAnchor(car, car.s(), car.d()))
+        {
+            continue;
+        }
+        DormantPhysicalIdentity box;
+        box.id = car.id;
+        box.anchor = car.stable_identity_anchor;
+        box.stable_anchor = true;
+        box.last_seen_stamp = stamp;
+        bool box_is_tracked = false;
+        const int new_id = next_physical_id_++;
+        for (Track &track : tracks_)
+        {
+            if (track.id != box.id)
+            {
+                continue;
+            }
+            if (!leftStaticAnchor(track, track.s(), track.d()))
+            {
+                box_is_tracked = true;
+                continue;
+            }
+            track.id = new_id;  // the car, including its fragments
+            track.stable_identity_anchor = PhysicalIdentityAnchor{};
+            track.id_from_static_memory = false;
+            track.opponent_reid_pending = true;
+        }
+        if (!box_is_tracked)
+        {
+            dormant_physical_identities_.push_back(box);
+        }
+    }
+}
+
 void ObstacleTracker::reidentifyOpponents(double stamp)
 {
     struct Claim
@@ -412,10 +470,7 @@ void ObstacleTracker::reidentifyOpponents(double stamp)
         }
         // A slow car is often Static first. Wait until it has left the place where it looked
         // parked, so a box that only jitters cannot take over a lost opponent's ID.
-        const PhysicalIdentityAnchor &parked = track.stable_identity_anchor;
-        if (parked.valid &&
-            frenetDistSquared(track.s(), track.d(), parked.s, parked.d) <=
-                p_.physical_id_reassociation_gap_s * p_.physical_id_reassociation_gap_s)
+        if (track.stable_identity_anchor.valid && !leftStaticAnchor(track, track.s(), track.d()))
         {
             continue;
         }
@@ -492,6 +547,7 @@ void ObstacleTracker::separateSharedIds()
                 {
                     track.id = new_id;
                     track.opponent_reid_pending = id_is_the_box;
+                    track.id_from_static_memory = false;
                 }
             }
         }
@@ -1155,7 +1211,9 @@ void ObstacleTracker::classify(Track &t, bool measurement_received, double stamp
                 p_.static_min_observations &&
             std::isfinite(t.map_position_rms) &&
             t.map_position_rms <= p_.static_max_position_rms;
-        if (static_entry)
+        // Something standing where a stationary object was already confirmed needs no second
+        // observation period. A car seen there still turns Dynamic by the usual votes.
+        if (static_entry || (t.id_from_static_memory && standsOnStaticAnchor(t)))
         {
             t.motion_status = MotionStatus::Static;
             t.motion_observations_since_transition = 0;
@@ -1190,9 +1248,14 @@ void ObstacleTracker::update(
             std::remove_if(
                 dormant_physical_identities_.begin(), dormant_physical_identities_.end(),
                 [stamp, this](const DormantPhysicalIdentity &identity) {
+                    // The place where a moving object was last seen says nothing about what is
+                    // found there a lap later, so only stationary ones are remembered for long.
+                    const double memory_sec = identity.was_dynamic && !identity.stable_anchor ?
+                        std::min(p_.opponent_reid_max_sec, p_.physical_id_memory_sec) :
+                        p_.physical_id_memory_sec;
                     return !std::isfinite(identity.last_seen_stamp) ||
                            stamp < identity.last_seen_stamp ||
-                           stamp - identity.last_seen_stamp > p_.physical_id_memory_sec;
+                           stamp - identity.last_seen_stamp > memory_sec;
                 }),
             dormant_physical_identities_.end());
     }
@@ -1340,6 +1403,34 @@ void ObstacleTracker::update(
             det_assigned[pair.di] = static_cast<int>(pair.ti);
             ++last_stats_.matched;
             ++last_stats_.spatially_reassociated;
+        }
+
+        // A scan can split the opponent for a moment (rear and side seen in a hairpin). When the
+        // halves join again, the fragment born meanwhile may lie closer to the joined shape. The
+        // proven opponent keeps the measurement; otherwise it has to be recognised all over again.
+        for (std::size_t ti = 0; ti < nt; ++ti)
+        {
+            const Track &opponent = tracks_[ti];
+            if (trk_assigned[ti] >= 0 || opponent.motion_status != MotionStatus::Dynamic)
+            {
+                continue;
+            }
+            for (std::size_t tj = 0; tj < nt; ++tj)
+            {
+                const Track &fragment = tracks_[tj];
+                if (trk_assigned[tj] >= 0 && fragment.id == opponent.id &&
+                    fragment.track_status != TrackStatus::Confirmed &&
+                    belongsToSamePhysicalCluster(
+                        opponent.s(), opponent.d(), opponent.s_half_extent,
+                        opponent.d_right_offset, opponent.d_left_offset,
+                        detections[trk_assigned[tj]]))
+                {
+                    trk_assigned[ti] = trk_assigned[tj];
+                    det_assigned[trk_assigned[ti]] = static_cast<int>(ti);
+                    trk_assigned[tj] = -1;
+                    break;
+                }
+            }
         }
     }
 
@@ -1590,6 +1681,7 @@ void ObstacleTracker::update(
             if (reused_identity.stable_anchor)
             {
                 t.stable_identity_anchor = reused_identity.anchor;
+                t.id_from_static_memory = true;
             }
             dormant_physical_identities_.erase(
                 dormant_physical_identities_.begin() +
@@ -1645,6 +1737,7 @@ void ObstacleTracker::update(
     if (p_.physical_id_reassociation_enable)
     {
         separateSharedIds();
+        returnRememberedIds(stamp);
         reidentifyOpponents(stamp);
     }
 
@@ -1677,8 +1770,10 @@ void ObstacleTracker::update(
             DormantPhysicalIdentity identity;
             identity.id = track.id;
             identity.anchor = track.stable_identity_anchor;
-            identity.stable_anchor = identity.anchor.valid;
-            if (!identity.anchor.valid)
+            identity.stable_anchor = identity.anchor.valid &&
+                (track.motion_status != MotionStatus::Dynamic ||
+                 !leftStaticAnchor(track, track.last_measured_s, track.last_measured_d));
+            if (!identity.stable_anchor)
             {
                 identity.anchor.valid = true;
                 identity.anchor.s = track.last_measured_s;

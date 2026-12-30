@@ -208,6 +208,8 @@ private:
   void publishSafeStopLifecycleAudit(
     const SafeStopCycleInput & input,
     const SafeStopCycleDecision & decision);
+  // Stops the car while obstacle messages are missing. False when perception is alive.
+  bool publishPerceptionLossStop();
   void handleSafeStopLatch(const EgoFrenetState & ego);
   void topUpStopGeometry(const EgoFrenetState & ego);
   bool commitmentComplete(const EgoFrenetState & ego);
@@ -366,7 +368,7 @@ private:
   ObstacleFaceUncertainty faceUncertaintyFor(int obstacle_id) const;
 
   bool require_obstacles_message_{true};
-  double obstacle_stale_timeout_sec_{0.75};
+  double obstacle_stale_timeout_sec_{1.0};
   double odometry_stale_timeout_sec_{5.0};
   double merge_lateral_tolerance_m_{0.15};
   int merge_confirm_cycles_{15};

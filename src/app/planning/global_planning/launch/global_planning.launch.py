@@ -5,6 +5,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -31,7 +32,15 @@ def generate_launch_description():
         description="Directory containing <map_name>/global_waypoints.json",
     )
 
+    use_sim_time_arg = DeclareLaunchArgument(
+        "use_sim_time",
+        default_value="false",
+        description="true only when replaying a rosbag with --clock",
+    )
+
     params = LaunchConfiguration("params_file")
+    use_sim_time = {
+        "use_sim_time": ParameterValue(LaunchConfiguration("use_sim_time"), value_type=bool)}
 
     global_republisher = Node(
         package="global_planning",
@@ -41,7 +50,7 @@ def generate_launch_description():
         parameters=[params, {
             "map_name": LaunchConfiguration("map_name"),
             "output_base_dir": LaunchConfiguration("output_base_dir"),
-        }],
+        }, use_sim_time],
     )
 
     frenet_odom = Node(
@@ -49,7 +58,7 @@ def generate_launch_description():
         executable="frenet_odom_node",
         name="frenet_odom_node",
         output="screen",
-        parameters=[params],
+        parameters=[params, use_sim_time],
     )
 
     # lap_counter_node는 기본 스택에 포함되지 않는다. 필요하면
@@ -58,6 +67,7 @@ def generate_launch_description():
         params_arg,
         map_name_arg,
         output_base_dir_arg,
+        use_sim_time_arg,
         global_republisher,
         frenet_odom,
     ])

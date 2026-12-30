@@ -280,7 +280,7 @@ class ObstacleDetectorNode : public rclcpp::Node
     // Ego longitudinal-acceleration transient tracking (odometry twist finite difference,
     // exponentially smoothed). While |accel| exceeds the suppress threshold, dynamic motion
     // votes in the tracker are withheld for dynamic_vote_suppress_hold_sec after the spike.
-    double dynamic_vote_ego_accel_suppress_mps2_{2.0};
+    double dynamic_vote_ego_accel_suppress_mps2_{0.0};
     double dynamic_vote_suppress_hold_sec_{0.5};
     double ego_accel_smoothing_sec_{0.15};
     double ego_last_speed_{std::numeric_limits<double>::quiet_NaN()};

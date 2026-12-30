@@ -977,22 +977,17 @@ state machine의 GLOBAL 복귀 판정(`enter_to_global`)은 **최신 `/avoid_way
 `kNoObstacle`로 한정하는 이유는 그것만이 "트랙이 실제로 비었다"를 증명하는 결과이기
 때문입니다. `kNoSafePath`/`kSafeStop`은 종전대로 안전정지 경로를 탑니다.
 
-### 3.9 장애물 센서 stale과 다음 랩 기억
+### 3.9 장애물 정보가 끊기면 정지
 
-유효한 `/confirmed_static_obs`를 한 번 이상 받은 뒤
-`obstacle_stale_timeout_sec` 동안 새 메시지가 없으면 planner는 **degraded perception
-mode**로 전환합니다. 이때 stale을 장애물이 사라졌다는 뜻으로 해석하지 않습니다.
+`/confirmed_static_obs`를 한 번 이상 받은 뒤 `obstacle_stale_timeout_sec`(1.0초) 동안 새 메시지가
+없으면 정지합니다(팀 합의안 16-3). 장애물이 없을 때 오는 **빈 메시지는 끊김이 아닙니다**.
 
-1. 진행 중인 검증된 회피 spline과 방향 commitment를 그대로 유지합니다.
-2. Frenet odometry로 merge 도달을 계속 확인하고, 합류 뒤에는 평소와 같은
-   `raceline_global_handoff`를 발행합니다.
-3. `/state`가 `STATE_AVOID`를 거쳐 `STATE_GLOBAL`로 복귀하면 회피 출력은 정상적으로
-   종료합니다. 센서 stale만으로 차량을 정지시키지 않습니다.
-4. 마지막 유효 장애물 스냅샷은 지우지 않습니다. 센서가 계속 끊긴 채 다음 랩에서 같은
-   장애물이 lookahead에 들어오면, 새 관측을 기다리는 준비 감속 없이 저장된 uncertainty
-   Guard로 즉시 회피 계획을 다시 만듭니다.
-5. frame이 잘못된 장애물 배열은 무시하되 기존 기억은 보존합니다. 올바른 frame의 새 배열이
-   도착하면 빈 배열도 유효한 최신 관측으로 보고 저장된 기억을 교체합니다.
+1. 매 주기 속도가 모두 0인 경로를 보냅니다. 회피 중이면 회피 경로 모양을 그대로 쓰고, 아니면
+   지금 위치에서 레이싱 라인과 나란한 경로를 씁니다.
+2. 동시에 일반 안전정지 상태로 들어갑니다. 메시지가 다시 오면 기존 해제 조건(차가 섰고 앞이
+   비었거나, 검증된 회피 경로가 있음)을 확인한 뒤 출발합니다.
+3. frame이 잘못된 장애물 배열은 받은 것으로 치지 않습니다. 올바른 새 배열이 오면 빈 배열도 최신
+   관측으로 보고 저장된 장애물을 교체합니다.
 
 실차 모드(`lockstep_mode=false`)에서는 `/confirmed_static_obs` 수신 콜백을 계획 계산과 별도
 callback group에서 실행합니다. 수신 콜백은 QoS의 `KeepLast(1)` 계약과 같은 최신 메시지 1건,
@@ -1011,8 +1006,7 @@ P3 진단 JSON의 `obstacle_ingress_latest_sequence`와
 있습니다. CMA lockstep 모드는 이 버퍼를 거치지 않고 종전의 동일 스탬프 직렬 경로를 그대로
 사용합니다.
 
-정지는 센서 stale 자체가 아니라 저장된 장애물에 대해 양쪽 회피와 검증된 정지 prefix가 모두
-불가능하거나, 충돌 위험이 발생한 경우에만 사용합니다. Frenet odometry가
+Frenet odometry가
 `odometry_stale_timeout_sec`를 넘겨 차량 위치를 신뢰할 수 없는 경우는 최악 상황으로 분류해
 마지막으로 알려진 `s/d`에서 모든 속도가 0인 emergency hold를 발행합니다. 이때도 기존
 commitment는 지우지 않으므로 odometry가 회복되면 다시 검증한 뒤 이어갈 수 있습니다.
@@ -1250,7 +1244,7 @@ race line` 을 보고하는데도 래치가 유지되고, 그 재계획이 `kAvo
 정상 회피 경로는 변경된 heading·curvature를 계산한 뒤 velocity-limit 표로 `vx_mps`를 제한하고
 `ax_mps2`를 다시 계산합니다. safe-stop은 별도의 `safe_stop_deceleration_mps2`를 사용합니다.
 - 입력 freshness: `obstacle_stale_timeout_sec`, `odometry_stale_timeout_sec`
-  - obstacle stale: 마지막 유효 경로와 마지막 유효 장애물 스냅샷으로 주행/다음 랩 계획 지속
+  - obstacle stale: 속도 0 경로를 보내 정지 (3.9)
   - odometry stale: 마지막 위치에서 zero-speed hold
 - 합류 확인: `merge_lateral_tolerance_m`, `merge_confirm_cycles`, `state_topic`,
   `state_handoff_tail_distance_m`, `state_handoff_speed_cap_mps`
@@ -1380,10 +1374,8 @@ controller tail에 놓여도 첫 경로를 safe-stop으로 바꾸지 않고, 첫
 `ego.d`에서 두 번째 회피 경로로 직접 연결되는지 확인합니다. `--before-merge`를 주면 두 번째
 장애물을 old merge 1m 앞에 놓아, merge와 관계없이 현재 ego 기준 안정화와 조기 연결이
 동작하는지 검사합니다.
-`test/stale_obstacle_memory_pipeline_test.py`는 첫 회피 commitment 뒤 `/confirmed_static_obs` 발행을
-중단해 stale timeout을 넘겨도 경로가 비지 않고 geometry가 유지되는지, merge 뒤 GLOBAL
-handoff가 완료되는지, 센서가 계속 끊긴 다음 랩에도 마지막 장애물 스냅샷으로 다시 회피하는지
-검사합니다.
+`test/stale_obstacle_memory_pipeline_test.py`는 회피 중 `/confirmed_static_obs` 발행을 끊어 1초 뒤 정지
+경로가 나오는지, 다시 발행하면 회피를 이어 가는지 검사합니다.
 
 ## 7. 실행 방법
 

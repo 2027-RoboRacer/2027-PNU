@@ -52,7 +52,7 @@ its AABB and the detection still belong to the same spatial cluster, regardless 
 Split tracks in one scan share that public ID. When a confirmed object first becomes statistically
 Static, its measured Frenet footprint and map-frame AABB are frozen as a stable identity anchor;
 later viewpoint drift or false Dynamic evidence cannot move it. Objects that never become Static
-fall back to their last measured footprint. The anchor and ID are retained for 30 seconds after
+fall back to their last measured footprint. The anchor and ID are retained for 120 seconds after
 retirement, and either a matching Frenet envelope or map-frame AABB can recover the ID.
 Prediction-only Kalman positions never move this dormant identity. The ID therefore remains
 stable when `Unknown`, `Static`, and `Dynamic` transitions move the object among `/static_obs`,

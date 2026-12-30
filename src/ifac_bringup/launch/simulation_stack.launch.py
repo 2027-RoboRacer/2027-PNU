@@ -15,6 +15,7 @@ from launch.actions import (
     IncludeLaunchDescription,
     OpaqueFunction,
     RegisterEventHandler,
+    SetLaunchConfiguration,
     TimerAction,
 )
 from launch.conditions import IfCondition, LaunchConfigurationEquals
@@ -46,6 +47,23 @@ def lock_single_instance(context):
             "simulation_stack이 이미 다른 터미널에서 실행 중입니다. 그쪽을 Ctrl+C로 끄고 다시 실행하세요."
         ) from None
     context.extend_globals({"simulation_stack_lock": lock_file})  # 종료할 때까지 잠금 유지
+
+
+def select_map(context):
+    """Use the map stored beside the raceline (new_map.py), else the maps built into the packages."""
+    name = LaunchConfiguration("map_name").perform(context)
+    bundled = Path(LaunchConfiguration("raceline_dir").perform(context)) / name / "map.yaml"
+    if bundled.is_file():
+        localization_map = wall_map = str(bundled)
+    else:
+        localization_map = name
+        wall_map = os.path.join(
+            get_package_share_directory("kinematic_localization"), "maps",
+            "map_kissmap_render.yaml")
+    return [
+        SetLaunchConfiguration("localization_map", localization_map),
+        SetLaunchConfiguration("wall_map", wall_map),
+    ]
 
 
 def start_from_raceline(context, stack):
@@ -109,6 +127,7 @@ def generate_launch_description():
         "mcl.launch.py",
         {
             **localization_args,
+            "map_name": LaunchConfiguration("localization_map"),
             "laser_frame": LaunchConfiguration("localization_laser_frame"),
             "scan_match_enabled": "false",  # gym publishes no IMU
         },
@@ -131,6 +150,7 @@ def generate_launch_description():
         {
             "map_name": map_name,
             "output_base_dir": LaunchConfiguration("raceline_dir"),
+            "use_sim_time": use_sim_time,
         },
     )
     local_planning = package_launch(
@@ -148,12 +168,14 @@ def generate_launch_description():
                 ["'true' if '", LaunchConfiguration("planner"), "' == 'p3' else 'false'"]
             ),
             "start_obstacle_detector": LaunchConfiguration("start_obstacle_detector"),
+            "reference_map": LaunchConfiguration("wall_map"),
         },
     )
     # lattice 플래너는 /local_waypoints와 /state를 직접 발행하므로 state_machine과 함께 켜지 않는다.
     state_machine = package_launch(
         "state_machine",
         "state_machine.launch.py",
+        {"use_sim_time": use_sim_time},
         condition=LaunchConfigurationEquals("planner", "p3"),
     )
     lattice_planner = package_launch(
@@ -168,6 +190,7 @@ def generate_launch_description():
         {
             "max_speed": LaunchConfiguration("max_speed"),
             "min_speed": LaunchConfiguration("min_speed"),
+            "use_sim_time": use_sim_time,
         },
         condition=IfCondition(LaunchConfiguration("start_control")),
     )
@@ -239,6 +262,7 @@ def generate_launch_description():
         DeclareLaunchArgument("start_control", default_value="true"),
         DeclareLaunchArgument("with_opponent", default_value="false"),
         OpaqueFunction(function=lock_single_instance),
+        OpaqueFunction(function=select_map),
         mcl,
         kicp,
         OpaqueFunction(function=start_from_raceline, args=[[

@@ -91,7 +91,8 @@ struct TrackerParams
     double physical_id_reassociation_gap_s{0.4};
     double physical_id_reassociation_gap_d{0.3};
     double physical_id_reassociation_gap_map{0.4};
-    double physical_id_memory_sec{30.0};
+    // Stationary objects only. A moving one is forgotten after opponent_reid_max_sec.
+    double physical_id_memory_sec{120.0};
     // Opponent re-identification after occlusion. A newly numbered track that proves to be moving
     // takes over the ID of the one lost Dynamic object that could have driven there: the average
     // speed needed must not exceed this ratio of that object's last speed. There is no lower
@@ -309,6 +310,8 @@ struct Track
     bool physical_identity_eligible{false};
     // Set when the public ID was freshly numbered; cleared by the single re-identification try.
     bool opponent_reid_pending{false};
+    // The public ID was taken from the memory of a stationary object at this place.
+    bool id_from_static_memory{false};
     // Set at spawn when a lost opponent could have driven here.
     bool opponent_reacquire_candidate{false};
     // Captured once from a statistically Static, existence-confirmed measurement. It stays fixed
@@ -419,6 +422,8 @@ class ObstacleTracker
 
     const std::vector<Track> &tracks() const { return tracks_; }
     const TrackerUpdateStats &lastStats() const { return last_stats_; }
+    // Still overlaps the place where it was confirmed Static and proves no translation.
+    bool standsOnStaticAnchor(const Track &track) const;
 
   private:
     struct DormantPhysicalIdentity
@@ -472,6 +477,8 @@ class ObstacleTracker
     std::vector<int> lostOpponentIds(const Track &track, double stamp) const;
     // Give newly numbered moving tracks the ID of the opponent lost during an occlusion.
     void reidentifyOpponents(double stamp);
+    bool leftStaticAnchor(const Track &track, double s, double d) const;
+    void returnRememberedIds(double stamp);
     // A moving and a stationary track never are one object: give one of them a new ID.
     void separateSharedIds();
 

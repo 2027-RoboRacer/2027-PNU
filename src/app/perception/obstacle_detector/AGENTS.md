@@ -99,9 +99,15 @@ Keep the scan-driven pipeline ordered as follows:
     that such a lost object could have driven to is confirmed after
     `opponent_reacquire_persistence_sec`; keep that shortcut limited to `Unknown` tracks. A car passing
     a box can inherit the box's ID at spawn (or the reverse); `separateSharedIds()` gives one of
-    them a new ID as soon as one is `Dynamic` and the other `Static`. Once a track is `Dynamic`,
+    them a new ID as soon as one is `Dynamic` and the other `Static`. `physical_id_memory_sec` must
+    exceed one lap and applies to stationary objects only; a moving object's last position expires
+    after `opponent_reid_max_sec`, or a box found there later inherits the opponent's ID. When a car
+    first appears at a remembered box, `returnRememberedIds()` gives the ID back to the box once the
+    car has driven off. A track on a remembered box becomes `Static` as soon as it is `Confirmed`;
+    do not shorten `static_min_observation_sec` instead, that turns slow opponents `Static`. Once a track is `Dynamic`,
     predict `vs` with `process_var_vs_dynamic`; raising `process_var_vs` itself also changes the
-    motion votes and lost most detections in the simulator. Keep `ttl_dynamic` near 1 s of scans: a
+    motion votes and lost most detections in the simulator. When a split scan joins again, a
+    `Dynamic` track takes the measurement back from its unconfirmed same-ID fragment. Keep `ttl_dynamic` near 1 s of scans: a
     longer coasting prediction grabs a box first seen near it and publishes the box as the opponent. In parallel,
     maintain a classification-only map-frame CV Kalman state `[x, vx, y, vy]` from associated
     AABB centres.
@@ -137,6 +143,9 @@ Keep the scan-driven pipeline ordered as follows:
     was committing past it (run_192006 id35: 5 holes in 2 s). Shrink and centre jumps — the
     fan-shaped scatter signature — still reset. Do not restore the symmetric reset; verify any
     change here with a bag replay A/B that counts ghost publications and short conf gaps.
+    Exception: a `Static` track for which `standsOnStaticAnchor()` holds is published regardless of
+    the streak, because its visible shape shrinks whenever the ego drives past. Keep the anchor and
+    translation conditions; without them a parked opponent that drives off is published as a box.
 14. Merge confirmed tracks only within the same static/dynamic layer.
 15. Preserve each measured cluster's independent Frenet footprint and map-frame Cartesian AABB
     through Detection and Track. Smooth the Frenet extents per matched measurement with
@@ -299,7 +308,9 @@ published Frenet bounds instead of reprojecting the Cartesian metadata.
   exceeds `motion_classification.dynamic_vote_ego_accel_suppress_mps2`, dynamic motion votes are
   withheld (evidence downgraded to `Uncertain`), because braking/launch localization jitter
   mimics obstacle translation. Static votes, existence confirmation, and Kalman updates continue
-  unchanged. Tests: `testParams()` disables the hold (`static_lost_hold_sec = 0`) so
+  unchanged. Off by default (`0.0`) since 2026-12-30: it cost about 4 %p of opponent detection,
+  and `dynamic_translation_persistence_sec` already rejects the same jitter up to ±20 cm in the
+  simulator; beyond ±30 cm neither helps. Tests: `testParams()` disables the hold (`static_lost_hold_sec = 0`) so
   retire/dormant-identity tests exercise the legacy path; the hold and the vote hold each have a
   dedicated test that enables them explicitly.
 

@@ -121,7 +121,12 @@ track 폐기 뒤 `physical_id_memory_sec` 동안 anchor와 ID를 보존하며, p
 위치는 이 기억을 움직이지 않는다. 이 시간 안에 Frenet envelope가 기존 `s/d` gap 안에 들거나
 map AABB의 Euclidean edge gap이 `physical_id_reassociation_gap_map` 이내이면 새 `track_uid`에
 기존 공개 ID를 재사용한다. 기본
-기억 시간은 한 랩보다 긴 30초다. 동일 `/global_waypoints`의 주기적 재발행은 CLCS 재생성이
+기억 시간은 한 랩보다 긴 120초다. 기억한 박스 자리에서 다시 보인 물체는 존재가 확인되는
+즉시(약 3 스캔) `STATIC`이 된다. 단, 움직이던 물체의 마지막 위치는
+`opponent_reid_max_sec`(15초)까지만 기억한다. 상대차가 사라진 자리에서 나중에 발견된 박스가
+상대차 ID를 받지 않게 하기 위해서다. 반대로 기억해 둔 박스 자리에서 상대차가 먼저 보이면 잠시
+박스 ID를 받지만, 상대차로 확인되어 그 자리를 떠나면 새 ID나 이전 상대차 ID로 바뀌고 박스 ID는
+박스 몫으로 되돌아간다. 동일 `/global_waypoints`의 주기적 재발행은 CLCS 재생성이
 아니므로 ID 기억을 유지한다. 기준 형상이 실제로 달라져 CLCS가 재생성될 때만 좌표계가
 바뀌므로 ID 기억도 함께 비운다.
 
@@ -261,6 +266,8 @@ evidence, 작은 위치 RMS, 반복 association에서 증가하고 dynamic evide
 envelope 안정성 게이트: 매칭될 때마다 측정 중심이 `envelope_stability_tolerance_m`
 (기본 0.10 m) 안에 있고 extent 가 그 이상 **수축하지 않았는지** 검사하고, 연속 횟수가
 `envelope_stability_frames`(기본 2)에 못 미치는 정적 track은 발행 레이어에서 제외한다.
+단, 이미 `STATIC`이고 확정된 자리에 그대로 있는 물체는 streak와 무관하게 계속 발행한다
+(2026-12-30). 옆을 지날 때 보이는 크기가 줄면서 0.15~0.6초씩 발행이 끊기던 것을 막는다.
 리셋은 크기 기준 **비대칭**이다 (B2-①, 2026-08-20): 접근 중 보이는 면이 커지는 순수 확장은
 진짜 장애물의 정상 현상이라 streak 를 끊지 않는다 — 구 대칭 리셋은 성장 프레임마다 두 발행
 토픽에 정확히 2프레임짜리 구멍을 만들었고(run_192006 id35: 접근 2초에 구멍 5회), 플래너는
@@ -399,7 +406,7 @@ record/replay 원인 분석용 출력일 뿐 planner 입력이 아니다. 일반
    상실이 소멸의 증거가 아니다.** 마지막 실측 이후 `static_lost_hold_sec`(기본 5.0 s, scan
    stamp 기준) 동안 track과 envelope 안정 streak을 유지하고, `static_publish_requires_visible:
    false`와 함께 마지막 실측 기하(맵 AABB 포함)로 `/static_obs`·`/confirmed_static_obs`에 계속
-   발행한다. hold가 끝나면 기존 frame-TTL retire와 dormant 물리 ID 기억(30 s)으로 복귀한다.
+   발행한다. hold가 끝나면 기존 frame-TTL retire와 dormant 물리 ID 기억(120 s)으로 복귀한다.
    0.0이면 기존 동작 그대로다.
    **hold의 자유공간 반증(2026-08-16)**: hold의 근거는 "안 보이면 차폐됐다"인데, 스캔이 그
    상자를 관통해 더 먼 곳에서 반사를 받고 있으면 그 전제가 깨진다. 반증이 없으면 한 번
@@ -463,6 +470,10 @@ record/replay 원인 분석용 출력일 뿐 planner 입력이 아니다. 일반
    `dynamic_vote_ego_accel_suppress_mps2`를 넘으면 스파이크 후 `dynamic_vote_suppress_hold_sec`
    동안 **dynamic vote만 Uncertain으로 보류**한다. static vote·존재 확인·Kalman 갱신은 그대로
    진행되므로 실제 상대 차량의 DYNAMIC 진입은 hold 길이만큼만 늦어진다.
+   **2026-12-30부터 기본값은 0.0(끔)이다.** 가감속마다 상대차 확인이 늦어져 검출률이 약 4 %p
+   낮았고, 나중에 추가된 `dynamic_translation_persistence_sec`(0.40 s)이 같은 오판을 막는다.
+   시뮬에서 가감속 중 pose를 흔들었을 때 ±20 cm까지는 꺼도 오검출이 0이었고, ±30 cm부터는
+   켜도 막지 못했다. 실차에서 가감속 때 박스가 `/opp_obs`로 나오면 2.0으로 되돌린다.
 
 ## 3. 구독 토픽
 
@@ -508,7 +519,7 @@ record/replay 원인 분석용 출력일 뿐 planner 입력이 아니다. 일반
 | 분류 | `motion_classification.dynamic_chi2_threshold`, `static_chi2_threshold`, `frenet_dynamic_chi2_threshold`, `dynamic_vote_*`, `static_vote_*` | map 속도의 통계적 evidence와 최근 voting. B2-② (2026-08-20): STATIC 승격을 6표/12창 + 관측 6 으로 완화 — 10표/15창은 가시율 26% 장애물에서 승격을 1.27 s 지연시켰고(run_192006 id7) 승격 무산 통과가 run_080532 에서 14/107 이었다. DYNAMIC 오분류 방어는 3/5표+실측 병진 증명이 별도로 유지 |
 | 위치 지속성 | `motion_classification.position_history_size`, `static_min_observations`, `static_min_observation_sec`, `static_max_position_rms`, `dynamic_to_static_*` | STATIC 진입과 보수적인 DYNAMIC→STATIC 복귀. `static_min_observation_sec`(0.25 s)는 프레임 수 게이트만으로 250 Hz 스캔에서 갓 생성된 track이 44 ms 만에 STATIC으로 굳던 문제를 막는다 |
 | 병진 확인 | `motion_classification.translation_corroboration_enable`, `translation_window_sec`, `translation_history_max_samples`, `dynamic_min_translation_m`, `dynamic_translation_persistence_sec` | 부분 노출로 자라는 AABB를 이동으로 오판하지 않도록 dynamic vote에 실제 병진 증거(map/Frenet two-edge)를 요구하고, 1회성 점프는 지속성 조건으로 분리 |
-| ego 가속 transient 억제 | `motion_classification.dynamic_vote_ego_accel_suppress_mps2`, `dynamic_vote_suppress_hold_sec`, `ego_accel_smoothing_sec` | 급제동·런치킥의 위치추정 jitter 구간에서 dynamic vote만 보류 (0.0이면 비활성) |
+| ego 가속 transient 억제 | `motion_classification.dynamic_vote_ego_accel_suppress_mps2`, `dynamic_vote_suppress_hold_sec`, `ego_accel_smoothing_sec` | 급제동·런치킥의 위치추정 jitter 구간에서 dynamic vote만 보류 (기본 0.0 = 비활성) |
 | 분류 수치 안정성 | `motion_classification.covariance_regularization_epsilon`, `minimum_velocity_covariance`, `static_score_forgetting_factor` | 속도 공분산 regularization과 confidence decay |
 | 레이어 병합 | `layer_merge_enable`, `layer_merge_gap_s/d` | tracking 후 같은 레이어 객체 병합 |
 | 상대차 간섭 (하류 미소비) | `interference_check_enable`, `interference_distance_m`, `interference_distance_margin_ratio`, `interference_time_horizon_sec`, `interference_min_closing_speed_mps`, `interference_lateral_margin_m`, `interference_ego_half_width_m`, `interference_ego_front_offset_m` | ego corridor 횡겹침과 현재/예측 후면 간격으로 `is_interfering` 판정. 기본 1.0 m 진입, 같은 ID는 1.2 m에서 해제 |

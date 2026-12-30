@@ -233,8 +233,18 @@ def declare_common_args(
             )
         ),
         DeclareLaunchArgument(
+            'odom_reengage_timeout', default_value='0.5',
+            description='자율 체결 중 odom이 이 시간(s) 넘게 끊기면 위치가 돌아와도 정지 유지. '
+                        '수동(X) 뒤 자율(A)을 다시 눌러야 출발. 0이면 비활성 (팀 합의안 16-2)'
+        ),
+        DeclareLaunchArgument(
             'local_fresh_timeout', default_value='0.3',
-            description='이 시간(s) 넘게 /local_waypoints 미수신 시 글로벌 경로로 폴백'
+            description='이 시간(s) 넘게 /local_waypoints 미수신 시 정지 (팀 합의안 16-4)'
+        ),
+        DeclareLaunchArgument(
+            'allow_global_fallback', default_value='false',
+            description='true: /local_waypoints가 없어도 글로벌 경로로 주행. 장애물을 피하지 못하므로 '
+                        '회피 없이 달리는 시험에서만 사용'
         ),
         DeclareLaunchArgument(
             'closest_idx_max_heading_err', default_value='1.40',
@@ -973,7 +983,10 @@ def build_control_map_node(*, odom_topic, max_speed, max_lateral_accel, base_max
             'speed_lookahead': LaunchConfiguration('speed_lookahead'),
             'speed_lookahead_for_steering': LaunchConfiguration('speed_lookahead_for_steering'),
             'odom_timeout': LaunchConfiguration('odom_timeout'),
+            'odom_reengage_timeout': LaunchConfiguration('odom_reengage_timeout'),
             'local_fresh_timeout': LaunchConfiguration('local_fresh_timeout'),
+            'allow_global_fallback': ParameterValue(
+                LaunchConfiguration('allow_global_fallback'), value_type=bool),
             'closest_idx_max_heading_err': LaunchConfiguration('closest_idx_max_heading_err'),
             'cruise_limit_enable': ParameterValue(
                 LaunchConfiguration('cruise_enable'), value_type=bool),

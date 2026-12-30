@@ -426,9 +426,8 @@ local_planner_node:
 
     # map-frame Cartesian AABB를 CLCS로 내부 투영한 정적 물체만 담당합니다.
     require_obstacles_message: true
-    # 한 번 유효하게 받은 뒤 이 시간이 지나면 degraded mode로 전환합니다. stale은 장애물 소멸로
-    # 해석하지 않고 마지막 경로/스냅샷을 유지하며, 새 유효 배열(빈 배열 포함)이 기억을 교체합니다.
-    obstacle_stale_timeout_sec: 0.75
+    # 장애물 메시지가 이 시간 넘게 끊기면 정지합니다 (팀 합의안 16-3). 빈 메시지는 끊김이 아닙니다.
+    obstacle_stale_timeout_sec: 1.0
     # Frenet 위치 자체가 stale이면 최악 상황으로 보고 마지막 위치에서 zero-speed hold를 발행합니다.
     odometry_stale_timeout_sec: 5.0
 

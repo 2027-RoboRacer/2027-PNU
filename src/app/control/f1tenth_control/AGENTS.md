@@ -59,6 +59,13 @@ Package-specific rules for `src/app/control/f1tenth_control`.
 - A stale active opponent or stale CRUISE heartbeat must fail safe to the configured blind speed.
   A cruise node outside STATE_CRUISE must not alter GLOBAL/AVOID driving behavior.
 
+- Stop rules from the team interface agreement (`control_map_node`):
+  - 16-4: no fresh `/local_waypoints` means stop. `allow_global_fallback` (default false) is only for
+    tests that deliberately run without a planner.
+  - 16-2: localization lost for `odom_reengage_timeout` while engaged keeps the car stopped until
+    `/drive_mode` leaves `autonomous` (X) and returns (A). Without `/drive_mode` (sim) it resumes.
+- `use_sim_time` is a launch argument of both control entrypoints; true only for rosbag replay.
+
 ## Host Tools
 
 - `tools/usbc_power.sh` controls the Jetson USB-C port that carries the LiDAR USB-Ethernet

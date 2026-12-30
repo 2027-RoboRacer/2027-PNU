@@ -140,6 +140,7 @@ src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
   1.2에서 5.5 rad/m로 커져 차가 돌 수 없는 경로가 되고, 로컬 플래너가 장애물 앞에서 멈춘다.
 - **목표 속도:** 최대 4.0 m/s가 기본이며 `--max-speed`로 바꾼다.
 - **화면에서 조정:** `python3 src/app/planning/offline_trajectory_generator/trajectory_gui.py`
+- **시뮬에서 새 지도 쓰기:** `bringup/sim/new_map.py` 하나로 끝난다([사용법](src/ifac_bringup/README.md#새-맵으로-시뮬-돌리기)).
 - **새 지도를 추가했을 때:** `resources/maps/kinematic_localization/`에 넣고 `colcon build`를 다시 한다.
 - **경로를 바꿨을 때:** `global_planning`을 다시 시작한다.
 - **실차에 쓰지 않는 경로:** `resources/raceline/sim_fast/`는 목표 속도가 최대 8.7 m/s인 시뮬 전용 경로다.
