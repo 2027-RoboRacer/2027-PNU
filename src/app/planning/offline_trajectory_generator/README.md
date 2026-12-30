@@ -151,7 +151,7 @@ resources/raceline/<map_yaml_file_name>/
     벽에 닿는다. `kinematic_localization/map` 시뮬(`safety-width` 0.35, `max-speed` 4.0)에서
     `0.03`~`0.30`은 충돌했고 `0.40` 이상은 완주했다. `0.50`부터 시작하는 것을 권장한다.
 - `--wheelbase`, `--max-steer-left`, `--max-steer-right`: `feasible`의 조향 한계이다(기본 `0.33` m,
-  `0.410` rad, `0.361` rad). 방향별 곡률 한계는 `tan(조향각)/wheelbase`와 `--max-curvature` 중 작은 값이다.
+  `0.38` rad, `0.31` rad). 방향별 곡률 한계는 `tan(조향각)/wheelbase`와 `--max-curvature` 중 작은 값이다.
 - `--max-steer-rate`: `feasible`의 조향 속도 한계[rad/s]이다(기본 `7.0`). `--max-speed`로 달릴 때를
   기준으로 적용하므로 느린 코너에서는 보수적이다.
 - `--max-optimizer-iter`: 최소 곡률 최적화(L-BFGS-B)의 최대 반복 횟수이다. 기본값은 `200`이다. `optimizer-step`을 적정 범위로 두면 보통 이 한도 안에서 정상 수렴한다. 변수가 많거나 map이 어려운 경우에만 한도에 도달하는데, 이때도 그때까지 찾은 최적 경로를 그대로 사용하므로 별도 경고를 출력하지 않는다. 경고가 자주 보인다면 `optimizer-step`을 키우는 것이 정석적인 해결책이다.

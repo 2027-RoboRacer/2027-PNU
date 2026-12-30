@@ -93,7 +93,8 @@ SENSOR = QoSProfile(depth=10,
 
 # ── 차량·컨트롤러 상수 (CLAUDE.md / control_map_node와 동일 기준) ────────────
 WHEELBASE       = 0.33
-MAX_STEER       = 0.410     # 좌우 공통 실제 바퀴각 [rad]
+MAX_STEER_LEFT  = 0.38      # control_real.launch.py의 max_steering_left [rad]
+MAX_STEER_RIGHT = 0.31      # control_real.launch.py의 max_steering_right [rad]
 STEERING_REACH  = 0.85      # steering_reach_ratio
 CAR_HALF_WIDTH  = 0.153     # 차폭 0.306의 절반 (2026-12-28 실측)
 LASER_DX        = 0.295     # base_link → laser (2026-12-28 실측)
@@ -675,7 +676,7 @@ class SectorLearner(Node):
 
         delta = self.steer_delayed()
         if delta is not None:
-            if abs(delta) > 0.95 * MAX_STEER:
+            if abs(delta) > 0.95 * (MAX_STEER_LEFT if delta > 0 else MAX_STEER_RIGHT):
                 a["sat"] += 1
             # K_us = (δ_도달 − L·κ_실측) / a_lat   — 고하중 표본만 의미가 있다
             a_lat = self.v * self.wz
