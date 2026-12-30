@@ -5,7 +5,11 @@ Package-specific rules for `src/app/control/drive_calibration`.
 ## Scope
 
 - `drive_calibration_node` drives short test runs and recommends `steering_angle_to_servo_offset`,
-  `steering_angle_to_servo_gain_left/right`, and `speed_to_erpm_gain`. It never edits `vesc.yaml`.
+  `steering_angle_to_servo_gain_left/right`, and `speed_to_erpm_gain`. The node never edits `vesc.yaml`.
+- `scripts/update_vesc.py` is the only writer of `vesc.yaml`. It must ask first, keep a backup, change
+  only the calibrated numbers, and reject implausible or stale input.
+- Current servo and ERPM values come from `vesc.yaml` through the launch file. Do not copy them into
+  `config/drive_calibration.yaml` or give them defaults in the node.
 - It publishes `/drive` directly, so it must not run together with `f1tenth_control`. The node
   refuses to move while another `/drive` publisher exists; keep that check.
 
@@ -28,5 +32,5 @@ Package-specific rules for `src/app/control/drive_calibration`.
 - Messages: `ackermann_msgs`, `nav_msgs`, `sensor_msgs`, `std_msgs/String` only.
 - Parameters: `config/drive_calibration.yaml`. Launch: `launch/drive_calibration.launch.py`.
 - Keep `docs/drive_calibration_node.md` (Korean) in sync with behavior.
-- Tests: `test/test_calibration_math.cpp`, and `test/test_virtual_car.py`, which runs the real node
+- Tests: `test/test_calibration_math.cpp`, `test/test_update_vesc.py`, and `test/test_virtual_car.py`, which runs the real node
   against a simulated car with known true values.

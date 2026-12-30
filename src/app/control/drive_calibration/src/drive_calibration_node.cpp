@@ -1,5 +1,5 @@
 // drive_calibration_node: 직진 중립·거리 스케일·좌우 조향 게인을 실차 주행으로 측정한다.
-// 자율 체결 한 번에 측정 한 번. 값은 화면과 파일로 추천만 하고 vesc.yaml은 고치지 않는다.
+// 자율 체결 한 번에 측정 한 번. 값은 화면과 파일로 추천만 하고, vesc.yaml은 scripts/update_vesc.py가 고친다.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -56,12 +56,13 @@ public:
   : Node("drive_calibration_node")
   {
     mode_ = declare_parameter<std::string>("mode", "straight");
-    map_.offset = declare_parameter<double>("steering_angle_to_servo_offset", 0.49);
-    map_.gain_left = declare_parameter<double>("steering_angle_to_servo_gain_left", -0.5785);
-    map_.gain_right = declare_parameter<double>("steering_angle_to_servo_gain_right", -0.4702);
-    map_.servo_min = declare_parameter<double>("servo_min", 0.23);
-    map_.servo_max = declare_parameter<double>("servo_max", 0.66);
-    erpm_gain_ = declare_parameter<double>("speed_to_erpm_gain", 4420.0);
+    // vesc.yaml에서 와야 하는 값이라 기본값을 두지 않는다. 없으면 시작하지 않는다.
+    map_.offset = declare_parameter<double>("steering_angle_to_servo_offset");
+    map_.gain_left = declare_parameter<double>("steering_angle_to_servo_gain_left");
+    map_.gain_right = declare_parameter<double>("steering_angle_to_servo_gain_right");
+    map_.servo_min = declare_parameter<double>("servo_min");
+    map_.servo_max = declare_parameter<double>("servo_max");
+    erpm_gain_ = declare_parameter<double>("speed_to_erpm_gain");
     wheelbase_ = declare_parameter<double>("wheelbase", 0.33);
     understeer_left_ = declare_parameter<double>("understeer_gradient_left", 0.014);
     understeer_right_ = declare_parameter<double>("understeer_gradient_right", 0.019);
@@ -154,8 +155,7 @@ public:
       [this]() {if (phase_ != Phase::Wait) {publish(0.0, 0.0);}});
 
     RCLCPP_INFO(get_logger(),
-      "캘리브레이션 [%s] 시작. 기준값: offset %.4f / 좌 게인 %.4f / 우 게인 %.4f / erpm %.0f "
-      "(젯슨 vesc.yaml과 같은지 먼저 확인하세요)",
+      "캘리브레이션 [%s] 시작. 기준값: offset %.4f / 좌 게인 %.4f / 우 게인 %.4f / erpm %.0f ",
       mode_.c_str(), map_.offset, map_.gain_left, map_.gain_right, erpm_gain_);
     announce_next();
   }
@@ -256,7 +256,10 @@ private:
     const double steering = index_ < commands_.size() ? commands_[index_] : 0.0;
     if (phase_ == Phase::Stop) {
       publish(0.0, stop_steering_);
+      total_distance_ += velocity_ * dt;
       if (std::abs(velocity_) < still_speed_) {
+        RCLCPP_INFO(get_logger(), "출발부터 정지까지 휠 거리: %.3f m (줄자와 비교할 값)",
+          total_distance_);
         phase_ = Phase::Wait;
         announce_next();
       }
@@ -269,8 +272,10 @@ private:
       return;
     }
 
+    total_distance_ += velocity_ * dt;
     switch (phase_) {
       case Phase::Still:
+        total_distance_ = 0.0;
         publish(0.0, steering);
         update_still();
         break;
@@ -547,6 +552,7 @@ private:
   std::vector<double> commands_;
   size_t index_{0};
   double stop_steering_{0.0}, bias_{0.0}, distance_{0.0}, heading_{0.0}, duration_{0.0};
+  double total_distance_{0.0};
   std::vector<double> bias_samples_, distance_ratios_;
   std::vector<dc::SteeringSample> samples_;
   std::optional<PosePoint> pose_first_, pose_last_;

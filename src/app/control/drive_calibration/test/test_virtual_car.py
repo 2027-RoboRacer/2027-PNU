@@ -112,6 +112,10 @@ def session(tmp_path):
             'mode': mode, 'speed': 2.0, 'straight_distance': 4.0, 'straight_runs': 2,
             'steering_angles': '[0.15, 0.35]', 'circle_turns': 0.5, 'still_time': 0.6,
             'settle_time': 0.4, 'result_directory': tmp_path,
+            'steering_angle_to_servo_offset': CONFIG['offset'],
+            'steering_angle_to_servo_gain_left': CONFIG[1],
+            'steering_angle_to_servo_gain_right': CONFIG[-1],
+            'servo_min': 0.23, 'servo_max': 0.66, 'speed_to_erpm_gain': 4420.0,
         }
         args = [os.environ['NODE_BINARY'], '--ros-args']
         for key, value in params.items():

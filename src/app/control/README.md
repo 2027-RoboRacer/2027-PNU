@@ -4,5 +4,5 @@
 위해 패키지명을 유지하며 시뮬레이션 상대차 제어와 레거시 맵 컨트롤러를 포함한다.
 
 `drive_calibration`은 시험 주행으로 직진 중립·거리 스케일·좌우 조향 게인을 재서 젯슨 `vesc.yaml`
-추천값을 낸다. `/drive`를 직접 발행하므로 `f1tenth_control`과 동시에 켜지 않는다. 사용법은
+추천값을 내고, 확인을 받아 적용한다. `/drive`를 직접 발행하므로 `f1tenth_control`과 동시에 켜지 않는다. 사용법은
 [drive_calibration_node.md](drive_calibration/docs/drive_calibration_node.md)를 참고한다.

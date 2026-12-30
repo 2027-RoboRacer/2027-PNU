@@ -3,14 +3,8 @@ drive_calibration_node:
     # straight: 직진 중립(offset)과 거리 스케일 / steering: 좌우 조향 게인
     mode: straight
 
-    # ── 젯슨 f1tenth_stack/config/vesc.yaml 의 현재 값. 실행 전에 반드시 일치시킬 것 ──
-    # 이 값에서 출발해 새 값을 계산하므로, 다르면 추천값도 그만큼 틀린다.
-    steering_angle_to_servo_offset: 0.49
-    steering_angle_to_servo_gain_left: -0.5785
-    steering_angle_to_servo_gain_right: -0.4702
-    servo_min: 0.23
-    servo_max: 0.66
-    speed_to_erpm_gain: 4420.0
+    # servo offset·게인·한계와 speed_to_erpm_gain은 여기 적지 않는다.
+    # launch가 젯슨 f1tenth_stack의 vesc.yaml에서 직접 읽어 넘긴다.
 
     # ── 차량 모델 (control_map_node 와 같은 값) ──
     wheelbase: 0.33

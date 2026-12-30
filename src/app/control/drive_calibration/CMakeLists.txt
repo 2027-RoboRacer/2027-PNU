@@ -30,6 +30,10 @@ install(TARGETS drive_calibration_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
+install(PROGRAMS scripts/update_vesc.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 install(DIRECTORY config launch docs
   DESTINATION share/${PROJECT_NAME}
 )
@@ -42,6 +46,7 @@ if(BUILD_TESTING)
   endif()
 
   find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_update_vesc test/test_update_vesc.py)
   ament_add_pytest_test(test_virtual_car test/test_virtual_car.py
     TIMEOUT 180
     ENV NODE_BINARY=$<TARGET_FILE:drive_calibration_node>

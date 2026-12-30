@@ -1,7 +1,8 @@
 # drive_calibration_node 사용법
 
-차를 직접 짧게 주행시켜 직진 중립, 거리 스케일, 좌우 조향 게인을 재고, 젯슨 `vesc.yaml`에 넣을
-값을 추천하는 노드다. 값은 화면과 파일로 알려 주기만 하고 `vesc.yaml`은 고치지 않는다.
+차를 직접 짧게 주행시켜 직진 중립, 거리 스케일, 좌우 조향 게인을 재는 노드다. 현재 값은 젯슨
+`vesc.yaml`에서 직접 읽는다. 새 값은 `update_vesc.py`로 `vesc.yaml`에 적용한다. 노드가 센서로 잰
+결과를 적용할 수도 있고, 줄자로 직접 잰 값을 넣어 계산할 수도 있다.
 
 | 모드 | 주행 | 추천하는 값 |
 |---|---|---|
@@ -15,8 +16,9 @@
 
 1. 서보암과 타이로드가 풀리지 않았는지, 바퀴가 눈으로 보기에 곧은지 확인한다. 크게 틀어졌으면
    offset이 아니라 서보암 위치부터 고친다. offset을 옮긴 만큼 한쪽 최대 조향각이 줄어든다.
-2. `config/drive_calibration.yaml`의 offset, 좌우 게인, `servo_min/max`, `speed_to_erpm_gain`을
-   젯슨 `f1tenth_stack/config/vesc.yaml`의 현재 값과 똑같이 맞춘다. 추천값은 이 값에서 출발해 계산한다.
+2. `source ~/f1tenth_ws/install/setup.zsh`를 한다. 그러면 `f1tenth_stack`의 `config/vesc.yaml`을 자동으로
+   찾는다. 시작할 때 `기준값을 읽은 파일:`에 나오는 경로가 실제로 bringup이 쓰는 파일인지 확인한다.
+   다른 파일이면 노드에는 `vesc_config:=<경로>`, 적용할 때는 `--vesc-config <경로>`를 준다.
 3. 공간을 확보한다. `straight`는 앞으로 약 9 m, `steering`은 가장 큰 원의 지름이 약 4.4 m이므로
    여유를 포함해 약 7 m × 7 m가 필요하다. 좁으면 `steering_angles`에서 0.15를 빼거나 키운다.
 4. E-stop을 바로 누를 수 있는 사람이 옆에 있어야 한다.
@@ -33,7 +35,7 @@ source install/setup.zsh
 ## 3. 직진 측정
 
 1. `f110` bringup을 켠다. **`f1tenth_control`은 끈다.** `/drive` 발행자가 둘이면 출발하지 않는다.
-2. 거리 스케일도 재려면 `kinematic_localization`을 켜고 초기 위치를 맞춘다. 없으면 offset만 나온다.
+2. 거리 스케일도 재려면 위치추정(MCL)을 켜고 초기 위치를 맞춘다. 없으면 offset만 나온다.
 3. 수동(자율 해제) 상태에서 실행한다.
 
    ```bash
@@ -43,7 +45,7 @@ source install/setup.zsh
 4. 차를 세우고 자율을 체결한다. 2초 동안 자이로 영점을 잡은 뒤 출발해 스스로 멈춘다.
    **체결 한 번에 한 번만 달린다.**
 5. 자율을 해제하고 차를 반대 방향으로 돌려 놓은 뒤 다시 체결한다. 화면의 안내대로 4회 반복한다.
-6. 추천값을 `vesc.yaml`에 적용하고 bringup을 다시 켠다. 이 패키지의 YAML도 같은 값으로 고친다.
+6. 5번의 방법으로 값을 적용하고 bringup을 다시 켠다.
 7. 한 번 더 재서 쏠림이 주행 간 편차 수준으로 줄었는지 확인한다.
 
 ## 4. 조향 측정
@@ -53,6 +55,7 @@ ros2 launch drive_calibration drive_calibration.launch.py mode:=steering
 ```
 
 각도마다 좌, 우 순서로 한 바퀴씩 총 6회 달린다. 매번 자율을 해제했다가 다시 체결한다.
+끝나면 5번의 방법으로 적용한다.
 
 ## 5. 결과 적용
 
@@ -64,6 +67,45 @@ steering_angle_to_servo_offset: 0.5047  # 기존 0.4900
 # 이 값을 적용했을 때 낼 수 있는 최대 조향각: 좌 0.475 / 우 0.330 rad
 speed_to_erpm_gain: 4561.3  # 기존 4420.0
 ```
+
+### 5-1. 센서로 잰 결과를 적용
+
+```bash
+ros2 run drive_calibration update_vesc.py --result ~/.f1tenth/calibration/<결과 파일>.yaml
+```
+
+측정한 뒤에 `vesc.yaml`이 바뀌었으면 오래된 결과로 보고 거부한다. 같은 결과를 두 번 적용할 수 없다.
+
+### 5-2. 직접 잰 값을 적용
+
+뒤 차축 중앙을 기준으로 잰다. 주행은 위와 똑같이 하고, 센서 결과 대신 줄자로 잰 값을 넣는다.
+
+| 재는 것 | 옵션 | 예시의 뜻 |
+|---|---|---|
+| 실제 이동거리 | `--distance 7.52:7.30` | 화면의 `출발부터 정지까지 휠 거리` 7.52 m, 줄자 7.30 m |
+| 옆으로 쏠린 거리 | `--drift 7.30:L0.21` | 앞으로 7.30 m 가는 동안 왼쪽으로 0.21 m. 오른쪽은 `R0.21` |
+| 원의 지름 | `--circle L0.25:2.61` | 좌 0.25 rad 원의 지름 2.61 m. 우회전은 `R0.25:2.61` |
+
+```bash
+# 직진 측정 뒤. 여러 번 잰 값은 옵션을 반복하면 평균한다
+ros2 run drive_calibration update_vesc.py \
+  --distance 7.52:7.30 --distance 7.49:7.28 --drift 7.30:L0.21 --drift 7.28:L0.19
+
+# 적용하고 bringup을 다시 켠 뒤, 조향 측정
+ros2 run drive_calibration update_vesc.py --circle L0.25:2.61 --circle R0.25:2.75
+```
+
+- 쏠림은 출발할 때 차가 기준선과 나란해야 맞다. 1도 틀어지면 7 m에서 약 0.12 m가 어긋난다.
+- 원의 지름은 안쪽과 바깥쪽 뒷바퀴 자국 지름의 평균을 쓴다.
+- 한 번에 넣는 값은 모두 같은 `vesc.yaml`로 달린 측정이어야 한다.
+
+### 5-3. 공통 동작
+
+- 기존 값과 새 값을 보여 주고 `y`를 입력해야 바꾼다. 원본은 옆에 `vesc.yaml.bak.<시각>`으로 남긴다.
+- 해당 숫자만 바꾸고 주석과 다른 값은 그대로 둔다. 적용한 뒤 bringup을 다시 켜야 반영된다.
+- 새 offset이 servo 범위를 벗어나거나 게인이 50% 넘게 바뀌면 입력 실수로 보고 바꾸지 않는다.
+- `vesc.yaml`에 좌우 공용 `steering_angle_to_servo_gain` 하나만 있으면 좌우 평균을 쓴다.
+- 되돌리려면 백업 파일을 `vesc.yaml`로 복사한다.
 
 값을 적용했으면 다음도 함께 처리한다.
 
