@@ -2,6 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>F1TENTH Bag Analyzer</title>
+<meta name="claude:search" content="F1TENTH rosbag analyzer. Drop a ROS 2 bag folder (.db3 or .mcap) to check autonomous driving: path, speed and steering tracking, calibration values, servo limits, VESC state, topic gaps, laps, corners and a 3D replay. Dark dashboard in Korean. Files stay in the browser.">
 <style>
 /* 다크 계열 계기(RViz 스타일)로 의도적으로 단일 테마 고정 — 3D 포인트클라우드 가독성 우선 */
 :root{--bg:#0e1116;--panel:#161b22;--line:#2a313c;--fg:#e6edf3;--dim:#9aa4b2;--accent:#4c8dff}
@@ -549,7 +550,8 @@ let GRIP=6.5;const GRIP_ASSUMED=6.5;
 //    실제로는 타이어가 멀쩡했고(K_us 무증가·조향 38% 여유) 가정값 6.5가 낡았을 뿐이다.
 //    **코너 판정의 기본 기준은 MLA**(아는 숫자·조치 가능)이고, GRIP은 실측됐을 때만 덧댄다.
 const MLA_KEY='f1ba_mla';
-let MLA=(()=>{const v=parseFloat(localStorage.getItem(MLA_KEY));return isFinite(v)&&v>0?v:6.0;})();
+let MLA=(()=>{let v=NaN;try{v=parseFloat(localStorage.getItem(MLA_KEY));}catch(e){}   // 아티팩트에서는 저장소가 막힐 수 있다
+  return isFinite(v)&&v>0?v:6.0;})();
 
 // ══ bag 파싱: 한 파일 → 원시 메시지(절대 타임스탬프). 토픽명 우선 분류(겹치는 타입 자동 구분) ══
 const RAW_KEYS=["odom_vesc","odom_pf","odom_gen","imu_raw","imu_data","imu_gen","scanRaw","tfRaw",
@@ -3012,7 +3014,7 @@ function renderReport(D,name){
     mlaIn.oninput=()=>{
       const v=parseFloat(mlaIn.value);
       if(!isFinite(v)||v<=0)return;
-      MLA=v;localStorage.setItem(MLA_KEY,String(v));
+      MLA=v;try{localStorage.setItem(MLA_KEY,String(v));}catch(e){}
       cxRender();computeClusterScales();fillExplain(DATA);draw();};
   }
   fillExplain(D);renderControl(D.control);drawSpeedBinTable();cxInit();renderLaps();computeClusterScales();
