@@ -1,8 +1,10 @@
 // drive_calibration_node: 직진 중립·거리 스케일·좌우 조향 게인을 실차 주행으로 측정한다.
 // 자율 체결 한 번에 측정 한 번. 값은 화면과 파일로 알려 주기만 하고 vesc.yaml은 고치지 않는다.
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
@@ -16,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "ackermann_msgs/msg/ackermann_drive_stamped.hpp"
@@ -33,6 +36,9 @@ using std::placeholders::_1;
 
 namespace
 {
+// SSH나 터미널이 끊기면 온다. 바로 죽지 않고 정지 명령을 낸 뒤 끝낸다.
+volatile std::sig_atomic_t g_hangup = 0;
+
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kDeg = 180.0 / kPi;
 
@@ -179,7 +185,15 @@ public:
 
     // 주행 중 Ctrl-C로 끝내도 마지막 명령이 정지가 되게 한다.
     get_node_base_interface()->get_context()->add_pre_shutdown_callback(
-      [this]() {if (phase_ != Phase::Wait) {publish(0.0, 0.0);}});
+      [this]() {
+        if (phase_ == Phase::Wait) {return;}
+        stopping_ = true;   // 그사이 tick이 주행 명령을 내도 속도 0으로 나간다
+        // 보내자마자 끝나면 전달되기 전에 사라지므로 잠깐 되풀이한다.
+        for (int i = 0; i < 10; ++i) {
+          publish(0.0, 0.0);
+          std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+      });
 
     RCLCPP_INFO(get_logger(),
       "캘리브레이션 [%s] 시작. 기준값: offset %.4f / 좌 게인 %.4f / 우 게인 %.4f / erpm %.0f ",
@@ -287,6 +301,10 @@ private:
   {
     const double dt = tick_time_ ? age(tick_time_) : 0.0;
     tick_time_ = Clock::now();
+    if (g_hangup) {
+      rclcpp::shutdown();
+      return;
+    }
 
     bool engaged = false;
     bool released = false;
@@ -467,7 +485,7 @@ private:
     ackermann_msgs::msg::AckermannDriveStamped msg;
     msg.header.stamp = now();
     msg.header.frame_id = "base_link";
-    msg.drive.speed = static_cast<float>(speed);
+    msg.drive.speed = stopping_ ? 0.0F : static_cast<float>(speed);
     msg.drive.steering_angle = static_cast<float>(steering);
     drive_pub_->publish(msg);
   }
@@ -661,6 +679,7 @@ private:
   std::optional<Clock::time_point> unlock_time_, deadman_seen_, moving_time_;
 
   // 진행 상태
+  std::atomic<bool> stopping_{false};
   Phase phase_{Phase::Wait};
   bool armed_{false}, launched_{false}, completed_{false};
   std::optional<Clock::time_point> phase_start_, settle_start_;
@@ -684,6 +703,8 @@ private:
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
+  std::signal(SIGHUP, [](int) {g_hangup = 1;});
+  std::signal(SIGPIPE, SIG_IGN);   // 화면을 읽던 calibrate.py가 죽어도 정지 명령까지는 낸다
   int code = 0;
   try {
     rclcpp::spin(std::make_shared<DriveCalibrationNode>());

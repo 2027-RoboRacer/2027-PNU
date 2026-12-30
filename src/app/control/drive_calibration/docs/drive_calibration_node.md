@@ -162,6 +162,7 @@ ros2 launch drive_calibration drive_calibration.launch.py mode:=steering   # 0.1
 |---|---|
 | `/drive에 다른 발행자가 있습니다` | `f1tenth_control`을 끈다 |
 | `RB를 1초쯤 완전히 뗐다가…` | 켤 때 이미 눌려 있었거나 너무 짧게 뗐다. 완전히 뗀 뒤 다시 누른다 |
+| Ctrl-C에 `^C`도 안 찍힘 | 터미널이나 SSH가 멈춘 것이다. **RB를 누르지 말고** 다른 터미널에서 `pkill -INT -f drive_calibration_node`로 끈다 |
 | 아무 반응이 없음 | RB를 누른 채 `ros2 topic hz /autonomous_unlock`이 약 20 Hz인지 확인한다 |
 | `IMU` / `odom` / `scan이 끊겼습니다` | `ros2 topic hz`로 해당 토픽을 확인한다 |
 | `전방 장애물이 가깝습니다` | 공간을 더 확보한다 |

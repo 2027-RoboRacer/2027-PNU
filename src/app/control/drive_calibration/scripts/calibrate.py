@@ -4,9 +4,11 @@
 vesc.yaml은 읽기만 하고 고치지 않는다. 조이스틱 RB를 누르고 있는 동안만 달린다.
 """
 import argparse
+import ctypes
 import math
 import os
 import re
+import signal
 import subprocess
 import sys
 
@@ -175,6 +177,25 @@ def ask(prompt, parse):
             print('  다시 입력하세요.')
 
 
+def die_with_parent(sig):
+    """부모가 어떻게 죽든 이 프로세스가 sig를 받게 한다(Linux prctl PR_SET_PDEATHSIG).
+
+    노드만 남으면 RB를 누를 때 차가 혼자 출발한다.
+    """
+    ctypes.CDLL(None).prctl(1, int(sig))
+
+
+def stop_process(process):
+    """Ctrl-C로 이미 끝나는 중이면 기다리고, 끝나지 않으면 강제로 끝낸다."""
+    for stop in (lambda: None, process.terminate, process.kill):
+        stop()
+        try:
+            process.wait(3)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+
+
 def drive(params_file, vesc, mode, name, value):
     """노드로 한 번 달린다. 휠 거리 [m]를 돌려주고, 끝까지 못 달렸으면 None."""
     values = {**vesc, 'mode': mode, name: float(value)}
@@ -186,7 +207,8 @@ def drive(params_file, vesc, mode, name, value):
         command += ['-p', f'drive_calibration_node:{key}:={v}']
     distance = None
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, text=True)
+                               stderr=subprocess.STDOUT, text=True,
+                               preexec_fn=lambda: die_with_parent(signal.SIGINT))
     try:
         for line in process.stdout:
             print(' ', re.sub(r'^\[(\w+)\] \[[\d.]+\] \[\w+\]: ', '', line.rstrip()))
@@ -195,7 +217,8 @@ def drive(params_file, vesc, mode, name, value):
                 distance = float(match.group(1))
     except KeyboardInterrupt:
         distance = None   # 노드도 같은 Ctrl-C를 받아 정지 명령을 내고 끝난다
-    process.wait()
+    finally:
+        stop_process(process)
     return distance
 
 
@@ -244,6 +267,7 @@ def main(argv=None):
     params_file = args.params_file or os.path.join(
         get_package_share_directory('drive_calibration'), 'config', 'drive_calibration.yaml')
 
+    die_with_parent(signal.SIGTERM)
     measured, last_vesc = ([], [], []), None
     try:
         path = find_vesc_yaml(args.vesc_config)

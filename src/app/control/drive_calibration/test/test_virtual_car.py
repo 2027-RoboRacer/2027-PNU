@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import random
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -241,6 +242,35 @@ def test_does_not_move_with_another_drive_publisher(session):
     car.engaged = True
     car.spin(2.5)
     assert car.max_v == 0.0
+
+
+@pytest.mark.parametrize('sig', [signal.SIGKILL, signal.SIGHUP])
+def test_node_stops_and_exits_when_front_end_dies(tmp_path, sig):
+    """calibrate.py만 죽어도 노드가 정지 명령을 내고 끝난다. 남으면 RB로 차가 출발한다."""
+    vesc = tmp_path / 'vesc.yaml'
+    vesc.write_text('speed_to_erpm_gain: 4420.0\nsteering_angle_to_servo_offset: 0.49\n'
+                    'steering_angle_to_servo_gain: -0.5785\nservo_min: 0.23\nservo_max: 0.66\n')
+    os.environ['ROS_DOMAIN_ID'] = str(100 + os.getpid() % 100)
+    rclpy.init()
+    car = VirtualCar(odom_sign=-1.0)
+    process = subprocess.Popen(
+        [sys.executable, str(Path(__file__).parents[1] / 'scripts' / 'calibrate.py'),
+         '--vesc-config', str(vesc)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+    try:
+        process.stdin.write('1\n20\n')
+        process.stdin.flush()
+        assert car.spin_until(lambda: car.node.count_publishers('/drive') == 1, 15)
+        car.spin(1.0)
+        car.engaged = True
+        assert car.spin_until(lambda: car.v > 0.95, 10)
+        process.send_signal(sig)
+        process.wait(5)
+        assert car.spin_until(lambda: car.cmd[0] == 0.0, 1)
+        assert car.spin_until(lambda: car.node.count_publishers('/drive') == 0, 5)
+    finally:
+        process.kill()
+        car.node.destroy_node()
+        rclpy.shutdown()
 
 
 def test_interactive_tape_calibration(tmp_path):
