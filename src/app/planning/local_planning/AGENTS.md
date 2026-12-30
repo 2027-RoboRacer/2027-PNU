@@ -186,8 +186,9 @@ YAML/C++/하니스를 같이 맞추십시오. control의 `base_max_accel`/`prebr
   `docs/local_planner.md`) are the only valid source, and low-speed rows need dedicated
   speed-capped laps because racing never visits those cells. A monotone-filled cell silently
   becomes the span-maximum reserve and can block gaps the car could actually hold.
-- `maximum_curvature_radpm` equals the vehicle's full-lock curvature (tan(0.41)/0.33 = 1.317),
-  which is also the race line's own maximum. Treat it as physics, not a tunable: an obstacle
+- `maximum_curvature_radpm` equals the vehicle's larger full-lock curvature: tan(0.38)/0.33 = 1.210
+  on the 2027 car (left; the right side is capped at tan(0.31)/0.33 = 0.971), 1.316 in the
+  simulator YAML. Treat it as physics, not a tunable: an obstacle
   inside or just after a maximum-curvature corner is unavoidable on both sides (the shifted
   line must exceed full lock), and safe-stop there is the correct verdict. Do not "fix" such a
   scenario by raising this limit.
