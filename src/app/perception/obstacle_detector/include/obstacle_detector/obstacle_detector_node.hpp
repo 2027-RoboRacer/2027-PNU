@@ -137,6 +137,9 @@ class ObstacleDetectorNode : public rclcpp::Node
     // ---- pipeline helpers ----
     bool lookupScanToMap(const std_msgs::msg::Header &scan_header, double &tx, double &ty,
                          double &yaw);
+    // 위치추정의 yaw 오차를 이 스캔에서만 바로잡은 센서 yaw. 끄거나 지도가 없으면 yaw 그대로.
+    double wallAlignedYaw(const sensor_msgs::msg::LaserScan &scan, double tx, double ty,
+                          double yaw) const;
     std::vector<std::vector<ScanPoint>> clusterScan(const sensor_msgs::msg::LaserScan &scan,
                                                     double tx, double ty, double yaw,
                                                     ScanProcessingStats &stats) const;
@@ -221,6 +224,7 @@ class ObstacleDetectorNode : public rclcpp::Node
     int map_occupied_thresh_;
     // 구조적 벽 필터(WallDistanceFilter) 파라미터 — 팀 edge_test 계열 포팅 (2026-08-13)
     double wall_assoc_distance_m_;
+    double wall_align_max_yaw_error_rad_;  // 스캔을 벽에 맞춰 바로잡을 최대 yaw 오차. 0이면 끔
     double wall_min_length_m_;
     // per-layer 2nd-stage merge
     bool layer_merge_enable_;

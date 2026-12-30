@@ -4,6 +4,7 @@
 
 #include "obstacle_detector/wall_distance_filter.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -243,6 +244,54 @@ bool WallDistanceFilter::isWallPoint(double x_map, double y_map, double assoc_di
 {
     const double d = distanceToWall(x_map, y_map);
     return d >= 0.0 && d < assoc_dist;
+}
+
+double WallDistanceFilter::alignYaw(
+    const std::vector<std::pair<double, double>> &points, double tx, double ty, double yaw,
+    double max_error_rad, double cap_dist) const
+{
+    if (!active_ || points.empty() || !(max_error_rad > 0.0))
+    {
+        return yaw;
+    }
+    const auto cost = [&](double candidate) {
+        const double c = std::cos(candidate);
+        const double s = std::sin(candidate);
+        double sum = 0.0;
+        for (const auto &[x, y] : points)
+        {
+            const double d = distanceToWall(tx + c * x - s * y, ty + s * x + c * y);
+            sum += d < 0.0 ? cap_dist : std::min(d, cap_dist);
+        }
+        return sum;
+    };
+    // 0.5도 간격으로 훑은 뒤 가장 좋은 곳 둘레를 0.1도 간격으로 다시 본다.
+    // 같은 값이면 처음 yaw에 가까운 쪽을 남기도록 안쪽부터 검사한다.
+    const auto search = [&cost](double center, double step, int count) {
+        double best = center;
+        double best_cost = cost(center);
+        for (int i = 1; i <= count; ++i)
+        {
+            for (const double candidate : {center - i * step, center + i * step})
+            {
+                const double candidate_cost = cost(candidate);
+                if (candidate_cost < best_cost)
+                {
+                    best_cost = candidate_cost;
+                    best = candidate;
+                }
+            }
+        }
+        return best;
+    };
+    constexpr double kDeg = M_PI / 180.0;
+    const int steps = std::max(1, static_cast<int>(std::lround(max_error_rad / (0.5 * kDeg))));
+    const double coarse = search(yaw, 0.5 * kDeg, steps);
+    if (std::abs(coarse - yaw) > (steps - 0.5) * 0.5 * kDeg)
+    {
+        return yaw;
+    }
+    return search(coarse, 0.1 * kDeg, 4);
 }
 
 }  // namespace obstacle_detector

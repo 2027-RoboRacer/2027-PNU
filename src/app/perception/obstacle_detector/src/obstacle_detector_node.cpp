@@ -183,6 +183,7 @@ void ObstacleDetectorNode::declareParameters()
     this->declare_parameter<bool>("use_map_filter", true);
     this->declare_parameter<int>("map_occupied_thresh", 50);
     this->declare_parameter<double>("wall_assoc_distance_m", 0.2);
+    this->declare_parameter<double>("wall_align_max_yaw_error_deg", 0.0);
     this->declare_parameter<double>("wall_min_length_m", 1.0);
 
     // per-layer 2nd-stage merge (object-level output)
@@ -342,6 +343,9 @@ void ObstacleDetectorNode::loadParameters()
     map_occupied_thresh_ = this->get_parameter("map_occupied_thresh").as_int();
     wall_assoc_distance_m_ =
         std::max(0.0, this->get_parameter("wall_assoc_distance_m").as_double());
+    wall_align_max_yaw_error_rad_ =
+        std::clamp(this->get_parameter("wall_align_max_yaw_error_deg").as_double(), 0.0, 10.0) *
+        M_PI / 180.0;
     wall_min_length_m_ = this->get_parameter("wall_min_length_m").as_double();
 
     layer_merge_enable_ = this->get_parameter("layer_merge_enable").as_bool();
@@ -891,6 +895,28 @@ bool ObstacleDetectorNode::envelopeInRearBlindCone(
         }
     }
     return true;
+}
+
+double ObstacleDetectorNode::wallAlignedYaw(const sensor_msgs::msg::LaserScan &scan, double tx,
+                                            double ty, double yaw) const
+{
+    if (!use_map_filter_ || !wall_filter_.active() || wall_align_max_yaw_error_rad_ <= 0.0)
+    {
+        return yaw;
+    }
+    constexpr std::size_t kBeamStep = 4;  // 1도 간격이면 벽 방향을 정하기에 충분하다.
+    std::vector<std::pair<double, double>> points;
+    points.reserve(scan.ranges.size() / kBeamStep + 1);
+    for (std::size_t i = 0; i < scan.ranges.size(); i += kBeamStep)
+    {
+        const double r = scan.ranges[i];
+        if (std::isfinite(r) && r >= scan.range_min && r < max_range_)
+        {
+            const double ang = scan.angle_min + static_cast<double>(i) * scan.angle_increment;
+            points.emplace_back(r * std::cos(ang), r * std::sin(ang));
+        }
+    }
+    return wall_filter_.alignYaw(points, tx, ty, yaw, wall_align_max_yaw_error_rad_);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1630,6 +1656,8 @@ void ObstacleDetectorNode::scanCallback(const sensor_msgs::msg::LaserScan::Share
     // static structure) plus everything outside the drivable corridor / viewing window. What
     // survives is a candidate obstacle NOT part of the map. The map layer is a filter only.
     // ============================================================================================
+    // 위치추정의 yaw가 2도만 틀어져도 6 m 앞의 벽이 0.2 m 옮겨 보여 벽 필터를 빠져나간다.
+    yaw = wallAlignedYaw(*msg, tx, ty, yaw);
     const auto clusters = clusterScan(*msg, tx, ty, yaw, stats);
     std::vector<Detection> detections;
     detections.reserve(clusters.size());

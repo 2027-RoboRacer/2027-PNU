@@ -64,6 +64,10 @@ detection으로 복원해 하나의 Kalman track이 생성되도록 하는 segme
    구조물로 제거된다 — 2026-08-13에 셀 점유 투표(`map_point_reject_ratio`)를
    WallDistanceFilter(연결성분+PCA 벽 추출+거리변환)로 대체. 실차의 맵-스캔 불일치에서
    점유 투표는 맵 셀 위의 실제 장애물을 지우고 맵 벽에서 벗어난 벽 반사를 통과시켰다.
+   거르기 전에 스캔을 지도 벽에 맞춰 yaw 오차를 바로잡는다(`wall_align_max_yaw_error_deg`,
+   0이면 끔). 위치추정의 yaw가 2도 틀어지면 6 m 앞의 벽이 0.2 m 옮겨 보여 필터를 빠져나가기
+   때문이다. 바로잡은 yaw는 이 노드에서 그 스캔을 처리할 때만 쓰고 발행하지 않는다.
+   벽이 실제로 지도와 다른 곳은 고치지 못하므로 지도를 다시 만들어야 한다.
 
 Layer 1은 벽과 알려진 지도 구조물을 제거하는 필터이며 별도 토픽으로 발행하지 않는다.
 
@@ -508,7 +512,7 @@ record/replay 원인 분석용 출력일 뿐 planner 입력이 아니다. 일반
 | 파편 병합 | `cluster_merge_enable`, `cluster_merge_distance`, `cluster_merge_min_fragment_points` | tracking 전 작은 LiDAR 파편 병합 |
 | 크기 | `min_cluster_points`, `max_obs_size` | 병합 후 최소 beam 수와 최대 객체 크기 |
 | 경계 | `boundaries_inflation`, `fallback_track_halfwidth` | 트랙 내부 통과 조건 |
-| 지도 | `use_map_filter`, `map_occupied_thresh`, `wall_assoc_distance_m`, `wall_linear_ratio`, `wall_min_length_m` | 구조적 벽 필터 (WallDistanceFilter) |
+| 지도 | `use_map_filter`, `map_occupied_thresh`, `wall_assoc_distance_m`, `wall_align_max_yaw_error_deg`, `wall_linear_ratio`, `wall_min_length_m` | 구조적 벽 필터 (WallDistanceFilter) |
 | 측정 불확실성 | `meas_range_var_scale`, `meas_sparse_var_scale`, `meas_yaw_rate_var_scale`, `meas_reference_points`, `meas_variance_scale_max`, `meas_motion_timeout` | Detection별 adaptive Kalman `R` |
 | 추적 | `meas_var_s/d`, `process_var_vs/vd`, `process_var_vs_dynamic`, `assoc_gate`, `aggro_multi`, `assoc_use_mahalanobis`, `assoc_mahalanobis_gate` | Kalman 1차 association |
 | 물리 객체 ID 연속성 | `physical_id_reassociation_enable`, `physical_id_reassociation_gap_s/d/map`, `physical_id_memory_sec` | 안정 실측 anchor와 Frenet/map AABB 기반 track 폐기 뒤 ID 재식별 |

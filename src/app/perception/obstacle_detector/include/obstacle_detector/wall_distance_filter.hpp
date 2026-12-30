@@ -32,6 +32,7 @@
 #ifndef OBSTACLE_DETECTOR__WALL_DISTANCE_FILTER_HPP_
 #define OBSTACLE_DETECTOR__WALL_DISTANCE_FILTER_HPP_
 
+#include <utility>
 #include <vector>
 
 #include <nav_msgs/msg/occupancy_grid.hpp>
@@ -60,6 +61,11 @@ class WallDistanceFilter
     double distanceToWall(double x_map, double y_map) const;
     // Layer-1 membership test: the point lies within assoc_dist [m] of a wall structure.
     bool isWallPoint(double x_map, double y_map, double assoc_dist) const;
+    // 스캔을 센서 위치 (tx, ty) 둘레로 돌려 벽과 가장 잘 맞는 yaw를 찾는다. points는 센서 좌표
+    // [x, y]. 물체에 맞은 점이 결과를 끌지 않도록 점마다 벽거리를 cap_dist까지만 센다.
+    // yaw ± max_error_rad 안에서 찾고, 범위 끝에서 가장 잘 맞으면 믿을 수 없으므로 yaw 그대로 돌려준다.
+    double alignYaw(const std::vector<std::pair<double, double>> &points, double tx, double ty,
+                    double yaw, double max_error_rad, double cap_dist = 0.3) const;
 
   private:
     double origin_x_{0.0};

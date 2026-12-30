@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 #include "obstacle_detector/wall_distance_filter.hpp"
 
@@ -161,6 +164,41 @@ TEST(WallDistanceFilter, InactiveOrOutOfBoundsIsNeverWall)
     WallDistanceFilter invalid_filter;
     invalid_filter.buildFromMap(invalid, testParams());
     EXPECT_FALSE(invalid_filter.active());
+}
+
+// 6 m 앞까지 이어진 벽을 yaw가 2.6도 틀어진 자세로 본다 (2026-12-31 실차에서 나온 크기).
+// 물체에 맞은 점이 섞여 있어도 바로잡아야 한다. 지도 해상도는 실차와 같은 2.5 cm.
+TEST(WallDistanceFilter, AlignYawRemovesHeadingErrorDespiteObstaclePoints)
+{
+    nav_msgs::msg::OccupancyGrid map;
+    map.info.resolution = 0.025F;
+    map.info.width = 320;
+    map.info.height = 160;
+    map.data.assign(320U * 160U, 0);
+    std::fill_n(map.data.begin() + 40 * 320, 320, 100);  // y = 1.0 m, 길이 8 m
+    WallDistanceFilter filter;
+    filter.buildFromMap(map, testParams());
+    constexpr double kDeg = M_PI / 180.0;
+    const double tx = 1.0;
+    const double ty = 2.0;
+    std::vector<std::pair<double, double>> points;  // 참 yaw = 0
+    for (double x = 0.0; x < 6.0; x += 0.05)
+    {
+        points.emplace_back(x, 1.0125 - ty);
+    }
+    for (double x = 2.0; x < 2.5; x += 0.05)
+    {
+        points.emplace_back(x, 1.5 - ty);
+    }
+    for (const double error : {-2.6, 2.6})
+    {
+        EXPECT_NEAR(filter.alignYaw(points, tx, ty, error * kDeg, 4.0 * kDeg), 0.0, 0.4 * kDeg);
+    }
+    // 이미 맞으면 그대로, 범위 밖이면 믿지 않고 그대로, 끄면 그대로
+    EXPECT_DOUBLE_EQ(filter.alignYaw(points, tx, ty, 0.0, 4.0 * kDeg), 0.0);
+    EXPECT_DOUBLE_EQ(filter.alignYaw(points, tx, ty, 8.0 * kDeg, 4.0 * kDeg), 8.0 * kDeg);
+    EXPECT_DOUBLE_EQ(filter.alignYaw(points, tx, ty, 2.6 * kDeg, 0.0), 2.6 * kDeg);
+    EXPECT_DOUBLE_EQ(WallDistanceFilter().alignYaw(points, tx, ty, 0.1, 4.0 * kDeg), 0.1);
 }
 
 }  // namespace
