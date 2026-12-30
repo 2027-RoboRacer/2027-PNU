@@ -106,7 +106,7 @@ ros2 launch drive_calibration drive_calibration.launch.py mode:=steering   # 0.1
 
 - 출력된 최대 조향각이 `control_real.launch.py`의 `max_steering_left/right`,
   `local_planning.yaml`의 `control_max_steering_left/right_rad`보다 작으면 두 곳을 그 값 이하로 낮춘다.
-  최대 조향각이 더 크게 나와도 기계 간섭 한계(약 0.41 rad)를 넘겨 올리지 않는다.
+  최대 조향각이 더 크게 나와도 바퀴가 차체에 닿는 각을 넘겨 올리지 않는다.
 - offset이나 게인을 바꿨으면 학습된 트림을 지운다: `rm ~/.f1tenth/steering_trim.yaml`
 - 제어기의 `steering_reach_ratio`는 현재 값 1.0(보상 없음)을 그대로 둔다. 조향 게인이 이미 도달각 손실을
   보상하므로, 1.0보다 낮추면 같은 손실을 두 번 보상해 과조향이 된다.
