@@ -165,6 +165,9 @@ a.reload{color:var(--accent);cursor:pointer;font-size:13px;margin-left:auto}
 #tunetbl input[type=number]{width:92px;background:#0a0d12;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font:inherit}
 #tunetbl .tstage td{color:var(--dim);font-size:12px;font-weight:600;padding-top:12px}
 .trec{color:#7ee787;font-size:11.5px}
+.savebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.savebar .pjbtn{margin-left:0;padding:6px 12px}
+#rep_out{background:#0a0d12;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;max-height:260px;overflow:auto;font-size:12.5px;user-select:text;-webkit-user-select:text}
 .tcmd{margin-top:14px}.tcmdh{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #tunecmd pre{background:#0a0d12;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:6px 0;overflow-x:auto;font-size:12.5px}
 #ctltbl th,#ctltbl td{text-align:left;white-space:normal;vertical-align:top}
@@ -200,6 +203,9 @@ a.reload{color:var(--accent);cursor:pointer;font-size:13px;margin-left:auto}
 
   <div id="results">
     <div class="tiles" id="tiles"></div>
+    <div class="savebar"><button class="pjbtn" id="rep_save">결과 파일로 저장</button><button class="pjbtn" id="rep_copy">결과 복사</button>
+      <span class="hint" id="rep_msg" role="status">점검 표, 수치 수정 표, 명령을 글로 저장합니다. 그래프는 들어가지 않습니다.</span></div>
+    <pre id="rep_out" style="display:none"></pre>
 
     <h2>컨트롤 점검 <span class="hint" id="ctl_src"></span></h2>
     <div class="tblscroll"><table id="ctltbl" class="bintbl"></table></div>
@@ -2810,6 +2816,49 @@ function selectSectorYaml(cp){
   if(cp){cp.textContent='선택됨 — Ctrl+C';setTimeout(()=>cp.textContent='복사',2500);}
 }
 
+// ══ 결과 저장 ═════════════════════════════════════════════════════════════════
+// 화면의 표를 마크다운 글로 옮긴다. 아티팩트에서는 앵커 다운로드가 막혀 claude의 downloads 기능을 쓴다.
+let BAGNAME='bag';
+const DL=window.claude&&window.claude.use?window.claude.use('downloads').catch(()=>null):null;
+function reportText(){
+  const cell=h=>{const d=document.createElement('div');d.innerHTML=String(h).replace(/<br\s*\/?>/g,' / ');return d.textContent.replace(/\s+/g,' ').replace(/\|/g,'\\|').trim();};
+  const table=(head,rows)=>[head,head.map(()=>'---'),...rows].map(x=>'| '+x.map(cell).join(' | ')+' |').join('\n');
+  const V={ok:'정상',warn:'확인 필요',bad:'문제',na:'데이터 없음'},C=DATA.control,c=tuneCommands(),L=DATA.laps&&DATA.laps.list||[];
+  const code=t=>'```bash\n'+t+'\n```';
+  return [`# 컨트롤 분석 결과: ${BAGNAME}`,
+    `- 분석한 때: ${new Date().toLocaleString('ko-KR')}\n- 분석 구간: ${C.src?`자율주행 ${C.nSeg}개 구간, 총 ${C.autoT.toFixed(1)}초`:`자율/수동 구분 없이 전체 ${C.autoT.toFixed(1)}초`}`
+      +(L.length?`\n- 랩 타임: ${L.map(l=>l.time.toFixed(2)+'초').join(', ')}`:''),
+    '## 컨트롤 점검',table(['항목','측정값','판정','기준','해석과 할 일'],C.rows.map(r=>[r.name,r.val,V[r.st],r.ref||'-',r.note])),
+    '## 수치 수정',cell(document.getElementById('tune_note').innerHTML),
+    table(['적용','설정값','지금 값','바꿀 값','추천값','이유'],TROWS.map(r=>[r.on?'예':'',r.k,rosNum(r.cur,r.dg),isFinite(r.val)?rosNum(r.val,r.dg):'-',r.rec!=null?rosNum(r.rec,r.dg):'-',r.why])),
+    ...(c.err?[c.err]:[...(c.vesc?['### ① 차량 보정값 저장 (Jetson)',code(c.vesc),'되돌리기',code(c.undo)]:[]),'### ② 제어기 실행',code(c.launch)])].join('\n\n')+'\n';
+}
+function wireReport(){
+  const msg=document.getElementById('rep_msg'),out=document.getElementById('rep_out');
+  const show=(t,why)=>{out.textContent=t;out.style.display='';getSelection().selectAllChildren(out);msg.textContent=why+' 아래 글이 선택되어 있으니 Ctrl+C로 복사하세요.';};
+  const hide=()=>{out.style.display='none';};
+  hide();
+  document.getElementById('rep_save').onclick=async()=>{
+    const t=reportText(),filename=BAGNAME+'_analysis.md';hide();
+    if(!DL){
+      const url=URL.createObjectURL(new Blob([t],{type:'text/markdown'})),a=document.createElement('a');
+      a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),60000);msg.textContent=`${filename} 파일을 다운로드 폴더에 저장했습니다.`;return;}
+    msg.textContent='확인 창이 뜨면 Save file(파일 저장)을 누르세요.';
+    const d=await DL;
+    if(!d){show(t,'여기서는 파일로 저장할 수 없습니다.');return;}
+    try{await d.save({filename,data:t});msg.textContent=`${filename} 파일을 저장했습니다. 다운로드 폴더를 확인하세요.`;}
+    catch(e){if(e&&e.code==='declined')msg.textContent='저장을 취소했습니다.';
+      else if(e&&e.code==='rate_limited')msg.textContent='저장 확인 창이 이미 열려 있거나 요청이 많습니다. 잠시 뒤 다시 눌러 주세요.';
+      else show(t,'파일로 저장하지 못했습니다.');}
+  };
+  document.getElementById('rep_copy').onclick=async()=>{
+    const t=reportText();hide();
+    try{await navigator.clipboard.writeText(t);msg.textContent='복사했습니다. 노션이나 메모장에 붙여 넣으세요.';}
+    catch(e){show(t,'자동 복사가 막혀 있습니다.');}
+  };
+}
+
 // ── 계기판 클러스터 (재생 시점 실시간) ──────────────────────────────────────
 // 왼쪽 종가속도(±) · 가운데 속도 · 오른쪽 횡g. 횡g에는 실측 그립을 레드라인으로 그려
 // "지금 한계를 넘었나"가 바로 보이게 한다.
@@ -3194,7 +3243,7 @@ function renderReport(D,name){
       MLA=v;try{localStorage.setItem(MLA_KEY,String(v));}catch(e){}
       cxRender();computeClusterScales();fillExplain(DATA);draw();};
   }
-  fillExplain(D);renderControl(D.control);renderTuning(D);drawSpeedBinTable();cxInit();renderLaps();computeClusterScales();
+  fillExplain(D);renderControl(D.control);renderTuning(D);wireReport();drawSpeedBinTable();cxInit();renderLaps();computeClusterScales();
   computeBounds();defcam();cur=T0;playing=false;
   wireControls();
   const paint=()=>{resizeAll();drawStaticCharts();cxDrawMap();syncSeek();draw();};
@@ -3252,6 +3301,7 @@ async function handleFiles(files){
     const D=await analyze(buffers);
     drop.style.display='none';results.style.display='block';again.style.display='inline';status.textContent='';
     void results.offsetHeight;   // 표시 직후 레이아웃 강제 → 캔버스 clientWidth 확정(첫 렌더 0폭 방지)
+    BAGNAME=bags[0].name.replace(/\.(db3|mcap)$/,'');
     renderReport(D,label);
   }catch(err){status.innerHTML=`<span class="err">실패: ${err.message}</span>`;console.error(err);}
 }
