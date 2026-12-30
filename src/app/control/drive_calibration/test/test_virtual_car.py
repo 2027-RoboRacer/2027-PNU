@@ -252,7 +252,7 @@ def test_node_stops_and_exits_when_front_end_dies(tmp_path, sig):
                     'steering_angle_to_servo_gain: -0.5785\nservo_min: 0.23\nservo_max: 0.66\n')
     os.environ['ROS_DOMAIN_ID'] = str(100 + os.getpid() % 100)
     rclpy.init()
-    car = VirtualCar(odom_sign=-1.0)
+    car = VirtualCar()
     process = subprocess.Popen(
         [sys.executable, str(Path(__file__).parents[1] / 'scripts' / 'calibrate.py'),
          '--vesc-config', str(vesc)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
@@ -284,8 +284,7 @@ def test_interactive_tape_calibration(tmp_path):
     before = vesc.read_text()
     os.environ['ROS_DOMAIN_ID'] = str(100 + os.getpid() % 100)
     rclpy.init()
-    # 기본 설정 파일(odom_speed_sign: -1.0)을 그대로 쓰므로 실차처럼 속도가 음수로 나온다.
-    car = VirtualCar(true_map=true_map, distance_ratio=1.03, odom_sign=-1.0)
+    car = VirtualCar(true_map=true_map, distance_ratio=1.03)
     log = open(tmp_path / 'log', 'w+')
     process = subprocess.Popen(
         [sys.executable, '-u', str(Path(__file__).parents[1] / 'scripts' / 'calibrate.py'),

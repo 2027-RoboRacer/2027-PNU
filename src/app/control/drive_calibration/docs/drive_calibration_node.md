@@ -152,7 +152,7 @@ ros2 launch drive_calibration drive_calibration.launch.py mode:=steering   # 0.1
 | `circle_turns` | 1.0 | 원을 도는 바퀴 수 |
 | `target_distance` / `target_angle` | 5.0 / 0.25 | `calibrate.py`가 입력값으로 덮어쓴다 |
 | `imu_angular_scale` | 0.01745 | IMU가 rad/s로 나오면 1.0 |
-| `odom_speed_sign` | -1.0 | 2027 차는 앞으로 돌 때 `/odom` 속도가 음수라 뒤집어 읽는다. `/odom` 자체를 고치면 1.0으로 바꾼다. 바퀴가 뒤로 돌면 이 값이 아니라 모터 방향을 고친다 |
+| `odom_speed_sign` | 1.0 | 바퀴가 앞으로 도는데 `/odom` 속도가 음수인 차만 -1.0. 2027 차는 `vesc_to_odom`을 고쳐 1.0이 맞다. 바퀴가 뒤로 돌면 이 값이 아니라 모터 방향을 고친다 |
 | `launch_timeout` | 2.0 | 휠 속도가 오르지 않을 때 멈추기까지의 시간 [s] |
 | `obstacle_stop_distance` | 1.0 | 전방 정지 거리 [m]. 전방 ±20°만 본다 |
 

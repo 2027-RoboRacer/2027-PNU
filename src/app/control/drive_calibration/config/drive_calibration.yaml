@@ -16,8 +16,9 @@ drive_calibration_node:
     # ── 토픽 ──
     drive_topic: /drive
     odom_topic: /odom                 # VESC 휠 속도
-    # 2027 차는 바퀴가 앞으로 돌 때 /odom 속도가 음수로 나온다(2026-12-30 바퀴를 띄워 확인). 정상이면 1.0.
-    odom_speed_sign: -1.0
+    # 바퀴가 앞으로 도는데 /odom 속도가 음수로 나오는 차만 -1.0. 2027 차는 2026-12-30에 vesc_to_odom을
+    # 고쳐 양수로 나온다.
+    odom_speed_sign: 1.0
     pose_topic: /pf/pose/odom         # 거리 기준. 없으면 거리 스케일만 생략한다
     imu_topic: /sensors/imu/raw
     scan_topic: /scan
