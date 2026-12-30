@@ -159,6 +159,8 @@ a.reload{color:var(--accent);cursor:pointer;font-size:13px;margin-left:auto}
 .bintbl th{text-align:right;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--dim);
   font-weight:600;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 .bintbl th:first-child{text-align:left}
+#ctltbl th,#ctltbl td{text-align:left;white-space:normal;vertical-align:top}
+#ctltbl td:first-child,#ctltbl td:nth-child(3){white-space:nowrap}
 .bintbl td{padding:6px 10px;border-bottom:1px solid #191f28;text-align:right;
   font-variant-numeric:tabular-nums;color:var(--fg);white-space:nowrap}
 .bintbl td:first-child{text-align:left;color:var(--dim)}
@@ -190,6 +192,9 @@ a.reload{color:var(--accent);cursor:pointer;font-size:13px;margin-left:auto}
 
   <div id="results">
     <div class="tiles" id="tiles"></div>
+
+    <h2>컨트롤 점검 <span class="hint" id="ctl_src"></span></h2>
+    <div class="tblscroll"><table id="ctltbl" class="bintbl"></table></div>
 
     <h2>3D 주행 리플레이 <span class="hint">— 드래그: 회전 · 휠: 줌 · Shift+드래그: 이동</span></h2>
     <div class="viewer">
@@ -259,7 +264,7 @@ a.reload{color:var(--accent);cursor:pointer;font-size:13px;margin-left:auto}
       <div class="explain" id="ex_x"></div>
     </div>
     <div class="chartrow" id="wrap_steer" style="display:none">
-      <div class="chart"><div class="clab">명령 조향각 [rad] <span class="hint">(±0.41 = 물리한계)</span></div><canvas id="c_steer" style="height:140px"></canvas></div>
+      <div class="chart"><div class="clab">조향각 [rad] — 명령(노랑) · 실제(파랑, 요레이트로 계산) <span class="hint">(±0.41 = 물리한계)</span></div><canvas id="c_steer" style="height:140px"></canvas></div>
       <div class="explain" id="ex_steer"></div>
     </div>
     <div class="chartrow" id="wrap_vesc" style="display:none">
@@ -325,11 +330,17 @@ function pVesc(c){
   //   temp_fet, temp_motor, current_motor, current_input, avg_id, avg_iq, duty_cycle, speed, voltage_input
   // ⚠️ voltage_input이 선두라고 가정했던 이전 코드는 volt/erpm/duty가 전부 엉뚱한 필드를 읽었다.
   hdr(c);
-  c.f64(); c.f64();                       // temp_fet, temp_motor
+  const tf=c.f64(), tm=c.f64();           // temp_fet, temp_motor
   const cm=c.f64(), ci=c.f64();           // current_motor, current_input
   c.f64(); c.f64();                       // avg_id, avg_iq
   const duty=c.f64(), erpm=c.f64(), volt=c.f64();
-  return {volt:volt,curr:cm,curr_in:ci,erpm:erpm,duty:duty};}
+  for(let i=0;i<4;i++)c.f64();            // charge_drawn/regen, energy_drawn/regen
+  c.i32(); c.i32();                       // displacement, distance_traveled
+  const fault=c.i32();
+  return {volt:volt,curr:cm,curr_in:ci,erpm:erpm,duty:duty,tfet:tf,tmot:tm,fault:fault};}
+// vesc_msgs/VescImuStamped: ypr, linear_acceleration, angular_velocity(deg/s), ...
+function pVescImu(c){hdr(c);for(let i=0;i<3;i++)c.f64();const ax=c.f64(),ay=c.f64();c.f64();
+  c.f64();c.f64();return {gz:c.f64(),ax:ax,ay:ay};}
 
 // ══ 상수 (control_map_node 기준) ══
 const WHEELBASE=0.33,MAX_STEER=0.41,CAR_W=0.306,CAR_L=0.55,DEG2RAD=Math.PI/180;
@@ -350,7 +361,8 @@ let MLA=(()=>{const v=parseFloat(localStorage.getItem(MLA_KEY));return isFinite(
 
 // ══ bag 파싱: 한 파일 → 원시 메시지(절대 타임스탬프). 토픽명 우선 분류(겹치는 타입 자동 구분) ══
 const RAW_KEYS=["odom_vesc","odom_pf","odom_gen","imu_raw","imu_data","imu_gen","scanRaw","tfRaw",
-  "estop","mppi","drive","drive_auto","drive_mppi","vesc","cmd_erpm","cmd_brake","cmd_servo","mode"];
+  "estop","mppi","drive","drive_auto","drive_mppi","vesc","cmd_erpm","cmd_brake","cmd_servo","mode",
+  "acker","teleop","servo_fb","imu_vesc","t_local"];
 // ⚠️ 2026-08-15: 플롯 탭(임의 토픽 시계열)과 함께 **모든 토픽의 원시 CDR 보관**(최대 180 MB)도
 //    제거했다. 이제 아래 손으로 짠 파서가 아는 토픽만 메모리에 남으므로 큰 bag에서 훨씬 가볍다.
 //    되살리려면 git 이력에서 genericAdd/parseMsgSchema/walkCdr/PJ*를 함께 꺼낼 것.
@@ -372,7 +384,13 @@ function dispatchMsg(R,nm,ty,ts,u8){
     else if(nm==="/drive_autonomous")R.drive_auto.push(P(pAckermann));
     else if(nm==="/drive_mppi")R.drive_mppi.push(P(pAckermann));
     else if(nm==="/global_waypoints")R.wpnts=pWpntArray(new CDR(u8));
-    else if(nm==="/local_waypoints")R.lwpnts=pWpntArray(new CDR(u8));
+    else if(nm==="/local_waypoints"){R.lwpnts=pWpntArray(new CDR(u8));R.t_local.push([ts]);}
+    // 이름으로 먼저 거른다. 아래 타입 폴백에 맡기면 수동 명령이 /drive 에 섞인다.
+    else if(nm==="/ackermann_cmd")R.acker.push(P(pAckermann));
+    else if(nm==="/teleop")R.teleop.push(P(pAckermann));
+    else if(nm==="/drive_gated"){}
+    else if(nm==="/sensors/imu")R.imu_vesc.push(P(pVescImu));
+    else if(nm==="/sensors/servo_position_command")R.servo_fb.push([ts,pFloat(new CDR(u8))]);
     else if(nm==="/sensors/core")R.vesc.push(P(pVesc));
     else if(nm==="/commands/motor/speed")R.cmd_erpm.push([ts,pFloat(new CDR(u8))]);
     else if(nm==="/commands/motor/brake")R.cmd_brake.push([ts,pFloat(new CDR(u8))]);
@@ -483,17 +501,26 @@ async function analyze(buffers){
   // 겹치는 토픽 자동 선택 (우선순위)
   const odom=R.odom_vesc.length?R.odom_vesc:(R.odom_pf.length?R.odom_pf:R.odom_gen);
   const odomLabel=R.odom_vesc.length?"/odom":(R.odom_pf.length?"/pf/pose/odom":"odom");
-  const imu=R.imu_raw.length?R.imu_raw:(R.imu_data.length?R.imu_data:R.imu_gen);
-  const drive=R.drive.length?R.drive:(R.drive_auto.length?R.drive_auto:R.drive_mppi);
-  const driveLabel=R.drive.length?"/drive":(R.drive_auto.length?"/drive_autonomous":(R.drive_mppi.length?"/drive_mppi":""));
+  const imu=R.imu_raw.length?R.imu_raw:(R.imu_data.length?R.imu_data:(R.imu_gen.length?R.imu_gen:R.imu_vesc));
+  const drive=R.drive.length?R.drive:(R.drive_auto.length?R.drive_auto:(R.drive_mppi.length?R.drive_mppi:R.acker));
+  const driveLabel=R.drive.length?"/drive":(R.drive_auto.length?"/drive_autonomous":(R.drive_mppi.length?"/drive_mppi":(R.acker.length?"/ackermann_cmd":"")));
   const scanRaw=R.scanRaw,tfRaw=R.tfRaw,estop=R.estop,mppi=R.mppi,vesc=R.vesc;
   // t0 = 전체 최소 타임스탬프 → 상대시간 + 정렬
   const getT=m=>Array.isArray(m)?m[0]:m.t;
-  const all=[odom,imu,scanRaw,tfRaw,estop,mppi,drive,vesc,R.cmd_erpm,R.cmd_brake,R.cmd_servo,R.mode];
+  const all=[odom,imu,scanRaw,tfRaw,estop,mppi,drive,vesc,R.cmd_erpm,R.cmd_brake,R.cmd_servo,R.mode,
+    R.teleop,R.servo_fb,R.t_local];
+  if(R.acker!==drive)all.push(R.acker);
   if(R.odom_pf!==odom)all.push(R.odom_pf);
   let t0=Infinity;all.forEach(a=>a.forEach(m=>{const v=getT(m);if(v<t0)t0=v;}));if(!isFinite(t0))t0=0;
   all.forEach(a=>{a.forEach(m=>{if(Array.isArray(m))m[0]=(m[0]-t0)/1e9;else m.t=(m.t-t0)/1e9;});a.sort((x,y)=>getT(x)-getT(y));});
   if(!odom.length)throw new Error("odom 메시지가 없습니다 (/odom·/pf/pose/odom).");
+
+  // ── 자율주행 구간만 남긴다 (모드·E-stop·TF 는 구간 판단과 위치 계산에 필요해 그대로 둔다) ──
+  const auto=autoSegments(R,odom);
+  if(!auto.segs.length)throw new Error("자율주행 구간이 없습니다. 자율(A 버튼) 상태로 달린 bag인지 확인하세요.");
+  all.forEach(a=>{if(a===R.mode||a===estop||a===mppi||a===tfRaw)return;
+    const f=a.filter(m=>inSegs(auto.segs,getT(m)));a.length=0;for(const m of f)a.push(m);});
+  if(!odom.length)throw new Error("자율주행 구간에 odom 메시지가 없습니다.");
 
   // TF 합성 (map→odom→base_link)
   const mo=tfRaw.flatMap(f=>f.tr.filter(x=>x.fid==="map"&&x.child==="odom").map(x=>({t:f.t,...x})));
@@ -532,6 +559,9 @@ async function analyze(buffers){
       const f=Math.max(0,Math.min(1,(t-t0)/(t1-t0)));return ig[k]+(ig[Math.min(k+1,ig.length-1)]-ig[k])*f;};
     alatSource='imu';
   }
+  // IMU 부호·크기를 MCL 방향 변화와 맞춘다(장착 방향이나 단위가 달라도 실측으로 쓰기 위함)
+  const scale=motionScale(odom,pf,imu,auto.segs);
+  if(wzMeasAt&&scale.imu!=null){const f=wzMeasAt,k=scale.imu;wzMeasAt=t=>f(t)/k;}
   const track=[];
   for(let i=0;i<N;i++){const o=odom[i];const p=mapPoseBest(o.t)||{x:o.x,y:o.y,yaw:o.yaw};
     // [t, x, y, yaw, vx, a_lat(실측), dvx, wz(실측), wz(명령), a_lat(명령)]
@@ -586,7 +616,7 @@ async function analyze(buffers){
     plannedVx={t:wt,v:wv};xtrack={t:wt,v:xv};
     const pvv=wpnts.map(w=>w.vx).filter(v=>v>0.01);plannedStats=pvv.length?{mx:Math.max(...pvv),mn:Math.min(...pvv)}:null;
   }
-  const laps=computeLaps(track,wpIdx,wpnts?wpnts.length:0);
+  const laps=computeLaps(track,wpIdx,wpnts?wpnts.length:0,auto.segs);
 
   // ── VESC / 커맨드 / 모드 ──
   const vescS=vesc.length?{t:vesc.map(v=>v.t),curr:vesc.map(v=>v.curr),volt:vesc.map(v=>v.volt),erpm:vesc.map(v=>v.erpm)}:null;
@@ -626,7 +656,9 @@ async function analyze(buffers){
     cmd,plannedVx,xtrack,plannedStats,vesc:vescS,cmdErpm,cmdBrake,cmdServo,modeStr,odomLabel,poseSrc,
     loc,scanRate,stallDur,hasLocal:!!(lwpnts&&lwpnts.length)};
   const D=diagnose(S);
-  return Object.assign(S,D);
+  Object.assign(S,D);
+  S.control=computeControl(S,R,{odom,pf,imu,drive,vesc,scanRaw,auto,scale,driveLabel});
+  return S;
 }
 
 // ══ 적응형 진단 보조: 실측 그립 · 코너 분할(주행 요레이트 기반, 맵 불일치와 무관) ══
@@ -637,7 +669,7 @@ async function analyze(buffers){
 // 두 방법 모두 '한 바퀴를 실제로 돌았는가'를 확인한다 — 결승선 근처에서 왔다갔다 하거나
 // MCL이 튀는 것만으로 랩이 카운트되면 랩타임이 통째로 거짓이 된다.
 const LAP_MIN_TIME=3.0;              // 이보다 짧으면 랩으로 안 침 [s]
-function computeLaps(track,wpIdx,M){
+function computeLaps(track,wpIdx,M,segs){
   const N=track.length;
   if(N<20)return null;
   const marks=[];                    // 결승선 통과 시각
@@ -676,7 +708,8 @@ function computeLaps(track,wpIdx,M){
   const list=[];
   for(let k=1;k<marks.length;k++){
     const time=marks[k]-marks[k-1];
-    if(time>=LAP_MIN_TIME)list.push({n:list.length+1,t0:marks[k-1],t1:marks[k],time});
+    // 중간에 수동으로 바뀐 랩은 자율 랩이 아니다
+    if(time>=LAP_MIN_TIME&&segs.some(s=>s[0]<=marks[k-1]&&s[1]>=marks[k]))list.push({n:list.length+1,t0:marks[k-1],t1:marks[k],time});
   }
   if(!list.length)return null;
   let best=0;for(let k=1;k<list.length;k++)if(list[k].time<list[best].time)best=k;
@@ -1206,7 +1239,8 @@ function diagnose(S){
   const t=tr.map(p=>p[0]),vx=tr.map(p=>p[4]),wz=tr.map(p=>p[7]),alat=tr.map(p=>p[5]),dvx=tr.map(p=>p[6]);
   const wzCmd=tr.map(p=>p[8]),alatCmd=tr.map(p=>p[9]);
   const absmax=a=>a.reduce((m,v)=>Math.max(m,Math.abs(v)),0);
-  const driving=i=>{let st=false;for(const[et,ev]of S.estop){if(et<=t[i])st=!ev;}return st&&vx[i]>1.0;};
+  const driving=i=>{let st=!S.estop.length;   // /estop_lock 이 없는 bag은 이미 자율 구간만 남아 있다
+    for(const[et,ev]of S.estop){if(et<=t[i])st=!ev;}return st&&vx[i]>1.0;};
   const dm=tr.map((_,i)=>driving(i));
   const peakV=Math.max(...vx),peakAl=absmax(alat);
   const gi=estimateGrip(tr);
@@ -1460,6 +1494,254 @@ function diagnose(S){
   try{sectorClr=computeSectorClearance(S,mapCorners);}
   catch(e){console.warn('섹터 벽여유 계산 실패',e);}
   return {stats,gripUsed:grip,mlaAtAnalysis:MLA,corners,cornerSrc,mapCorners,turnInfo,sectorClr};
+}
+
+// ══ 컨트롤 점검 (자율주행 구간만) ═════════════════════════════════════════════
+// 판정 기준값. 확정된 규정이 아니라 첫 주행용 기본값이며, 끊김 기준만 실제 정지 조건에서 왔다.
+const CT={
+  latWarn:0.20,latBad:0.35,latBias:0.05,      // 경로 오차 p95 / 평균 쏠림 [m]
+  weaveAmp:0.05,weaveHz:0.5,                  // 직선 조향 흔들림 진폭 [rad] / 횟수 [회/s]
+  speedErr:0.05,distErr:0.03,                 // 정속 속도 오차 / 주행거리 오차 (비율)
+  steerGain:0.10,steerOff:0.01,               // 조향 크기 오차(비율) / 중심 오차 [rad]
+  lagWarn:0.20,                               // 반응 지연 [s]
+  servoMin:0.310,servoMax:0.870,              // 2026-12-30 vesc.yaml (클리핑 토픽이 없을 때만 사용)
+  lowErpm:2300,                               // 이 아래에서 모터가 뻑뻑했다 (2026-12-30 실측)
+  cells:3,cellWarn:3.5,cellBad:3.3,           // 배터리 3셀로 가정 [V/셀]
+};
+// 자율주행 구간 [[시작,끝],...]. /drive_mode → 명령 비교 → 전체 순으로 판단한다.
+function autoSegments(R,odom){
+  const build=(arr,maxGap)=>{const segs=[];let s=null,last=null;
+    for(const[t,on]of arr){
+      if(s!=null&&t-last>maxGap){segs.push([s,last]);s=null;}
+      if(on){if(s==null)s=t;last=t;}
+      else if(s!=null){segs.push([s,last]);s=null;}}
+    if(s!=null)segs.push([s,last]);
+    return segs.filter(g=>g[1]-g[0]>0.5);};
+  if(R.mode.length)return {src:'/drive_mode',
+    segs:build(R.mode.map(m=>[m[0],m[1]==='autonomous']),1.0)};
+  if(R.acker.length&&R.drive.length&&R.drive!==R.acker){
+    // 모드 토픽이 없으면 VESC로 나간 명령이 직전 /drive 와 같은 동안을 자율로 본다
+    let j=0;const same=[];
+    for(const a of R.acker){while(j+1<R.drive.length&&R.drive[j+1].t<=a.t)j++;
+      const lo=Math.max(0,j-1),hi=Math.min(R.drive.length-1,j+1);let ok=false;
+      for(let k=lo;k<=hi;k++){const d=R.drive[k];
+        if(Math.abs(d.t-a.t)<0.1&&Math.abs(d.speed)>0.01&&Math.abs(d.speed-a.speed)<1e-3&&Math.abs(d.steer-a.steer)<1e-3)ok=true;}
+      same.push([a.t,ok]);}
+    return {src:'/ackermann_cmd 와 /drive 비교',segs:build(same,0.5)};}
+  return {src:null,segs:[[odom[0].t,odom[odom.length-1].t]]};
+}
+function inSegs(segs,t){for(const g of segs)if(t>=g[0]&&t<=g[1])return true;return false;}
+function wrapPi(a){return Math.atan2(Math.sin(a),Math.cos(a));}
+// 0.5초 창마다 odom 이동거리 / MCL 이동거리, IMU 회전 / MCL 회전을 비교한다.
+function motionScale(odom,pf,imu,segs){
+  const out={dist:null,distM:0,imu:null,imuRad:0};
+  if(pf.length<20)return out;
+  const W=0.5,ot=odom.map(o=>o.t),ov=odom.map(o=>o.vx),cum=[0],it=imu.map(m=>m.t),ic=[0];
+  for(let i=1;i<odom.length;i++)cum.push(cum[i-1]+(odom[i].vx+odom[i-1].vx)/2*(ot[i]-ot[i-1]));
+  for(let i=1;i<imu.length;i++)ic.push(ic[i-1]+(imu[i].gz+imu[i-1].gz)/2*DEG2RAD*(it[i]-it[i-1]));
+  const pt=pf.map(p=>p.t),px=pf.map(p=>p.x),py=pf.map(p=>p.y),yaw=[pf[0].yaw];
+  for(let i=1;i<pf.length;i++)yaw.push(yaw[i-1]+wrapPi(pf[i].yaw-pf[i-1].yaw));
+  let so=0,sp=0,xy=0,yy=0,rad=0;
+  for(const[a,b]of segs)for(let t=a;t+W<=b;t+=W){
+    const d=(ts,v)=>interpAt(ts,v,t+W)-interpAt(ts,v,t);
+    const dYaw=d(pt,yaw),dO=d(ot,cum);
+    if(imu.length>20&&Math.abs(dYaw)<2.5){xy+=dYaw*d(it,ic);yy+=dYaw*dYaw;rad+=Math.abs(dYaw);}
+    // 급가감속·급회전은 바퀴가 미끄러지므로 거리 비교에서 뺀다
+    const v0=interpAt(ot,ov,t),v1=interpAt(ot,ov,t+W);
+    if(dO/W<0.5||Math.abs(v1-v0)/W>1.5||Math.abs(dO/W*dYaw/W)>3)continue;
+    const h=Math.abs(dYaw)/2,chord=Math.hypot(d(pt,px),d(pt,py));
+    so+=dO;sp+=chord*(h>1e-3?h/Math.sin(h):1);}   // 현 → 호 길이
+  if(sp>=10){out.dist=so/sp;out.distM=sp;}
+  if(rad>=6){out.imu=xy/yy;out.imuRad=rad;}
+  if(out.imu!=null&&Math.abs(out.imu)<1e-3)out.imu=null;
+  return out;
+}
+// y = k·x + b (잔차가 큰 표본을 한 번 버리고 다시 맞춘다)
+function fitLine(xs,ys){
+  const fit=(X,Y)=>{const n=X.length;let mx=0,my=0;for(let i=0;i<n;i++){mx+=X[i];my+=Y[i];}mx/=n;my/=n;
+    let sxx=0,sxy=0;for(let i=0;i<n;i++){sxx+=(X[i]-mx)**2;sxy+=(X[i]-mx)*(Y[i]-my);}
+    if(!(sxx/n>1e-6))return null;const k=sxy/sxx,b=my-k*mx;let e=0;
+    for(let i=0;i<n;i++)e+=(Y[i]-k*X[i]-b)**2;return {k,b,n,rms:Math.sqrt(e/n)};};
+  if(xs.length<20)return null;
+  const f=fit(xs,ys);if(!f)return null;
+  const r=xs.map((x,i)=>Math.abs(ys[i]-f.k*x-f.b)),lim=3*secMedian(r)+1e-9,X=[],Y=[];
+  r.forEach((e,i)=>{if(e<=lim){X.push(xs[i]);Y.push(ys[i]);}});
+  return X.length>=20?fit(X,Y):f;
+}
+// 변환 노드가 실제로 쓴 gain/offset 복원: 출력(servo, erpm)과 시각이 가장 가까운 명령을 짝지운다
+function fitConversion(act,out,key,skip){
+  const xs=[],ys=[];let j=0;
+  for(const[t,v]of out){while(j+1<act.length&&Math.abs(act[j+1].t-t)<=Math.abs(act[j].t-t))j++;
+    if(act.length&&Math.abs(act[j].t-t)<0.03&&!skip(act[j][key])){xs.push(act[j][key]);ys.push(v);}}
+  return fitLine(xs,ys);
+}
+function computeControl(S,R,ctx){
+  const {odom,pf,imu,drive,vesc,scanRaw,auto,scale}=ctx;
+  const rows=[],add=(name,val,ref,st,note)=>rows.push({name,val,ref,st,note});
+  const act=R.acker.length?R.acker:drive;          // VESC로 실제로 나간 명령
+  const segs=auto.segs,tr=S.track,N=tr.length;
+  const cm=v=>`${(v*100).toFixed(0)} cm`,pc=v=>`${v>=0?'+':''}${(v*100).toFixed(1)} %`;
+  const autoT=segs.reduce((a,g)=>a+g[1]-g[0],0);
+  const isAuto=t=>inSegs(segs,t);
+
+  // ── 1·2. 경로 오차, 직선 흔들림 ──
+  const line=S.wpFull&&S.wpFull.length>3?buildLineIndex(S.wpFull,0.05):null;
+  const mapOk=pf.length||S.hasMap;
+  if(line&&mapOk){
+    const all=[],st=[],co=[];
+    for(let i=0;i<N;i++){if(tr[i][4]<MOVING_MIN)continue;
+      const q=lineProject(line,tr[i][1],tr[i][2]);
+      const d=q?q.d:S.xtrack.v[i];all.push(d);
+      (Math.abs(S.wpFull[S.wpIdx[i]].kap)>CORNER_KTHR?co:st).push(d);}
+    if(all.length>20){
+      const p95=a=>a.length>10?secPct(a.map(Math.abs),0.95):NaN,mean=all.reduce((a,b)=>a+b,0)/all.length;
+      const p=p95(all),mx=all.reduce((m,v)=>Math.max(m,Math.abs(v)),0),side=mean>0?'왼쪽':'오른쪽';
+      add('경로 추종 오차',`95% ${cm(p)} · 최대 ${cm(mx)} · 직선 ${isFinite(p95(st))?cm(p95(st)):'—'} · 코너 ${isFinite(p95(co))?cm(p95(co)):'—'}`,
+        `95% 값이 ${cm(CT.latWarn)} 이하`,p>CT.latBad?'bad':p>CT.latWarn?'warn':'ok',
+        p>CT.latWarn?'속도와 조향 추종 항목을 먼저 확인하세요. 회피 주행이 있으면 오차가 크게 나오는 것이 정상입니다.':'레이싱 라인을 잘 따라갑니다.');
+      const biased=Math.abs(mean)>CT.latBias;
+      add('한쪽 쏠림',`평균 ${side} ${cm(Math.abs(mean))}`,`${cm(CT.latBias)} 이하`,biased?'warn':'ok',
+        biased?`라인보다 ${side}으로 치우쳐 달립니다. 아래 조향 중심(offset)과 위치추정을 확인하세요.`:'좌우로 치우치지 않습니다.');
+    }else add('경로 추종 오차','움직인 표본 부족','','na','차가 움직인 자율주행 bag이 필요합니다.');
+    // 직선에서 조향 명령이 앞뒤 0.5초 평균을 기준으로 몇 번 오가는지 (이력폭 ±0.02 rad).
+    // 평균을 빼야 코너로 들어가고 나오는 정상적인 조향 변화가 흔들림으로 세어지지 않는다.
+    const ct=act.map(a=>a.t),cs=act.map(a=>a.steer),cum=[0],ss=[];let T=0;
+    for(let i=1;i<ct.length;i++)cum.push(cum[i-1]+(cs[i]+cs[i-1])/2*(ct[i]-ct[i-1]));
+    for(let i=1;i<N;i++){const dt=tr[i][0]-tr[i-1][0];
+      if(tr[i][4]>1&&dt<0.2&&Math.abs(S.wpFull[S.wpIdx[i]].kap)<CORNER_KTHR&&act.length){
+        const t=tr[i][0];ss.push(interpAt(ct,cs,t)-(interpAt(ct,cum,t+0.5)-interpAt(ct,cum,t-0.5)));T+=dt;}}
+    if(T>3){const amp=(secPct(ss,0.95)-secPct(ss,0.05))/2;let sg=0,n=0;
+      for(const v of ss){const q=v>0.02?1:v<-0.02?-1:0;if(q&&q!==sg){if(sg)n++;sg=q;}}
+      const hz=n/2/T,bad=amp>CT.weaveAmp&&hz>CT.weaveHz;
+      add('직선 흔들림',`진폭 ±${amp.toFixed(3)} rad · ${hz.toFixed(1)} 회/초`,`±${CT.weaveAmp} rad, ${CT.weaveHz} 회/초를 함께 넘지 않음`,bad?'warn':'ok',
+        bad?'직선에서 핸들이 좌우로 흔들립니다. 조향 반응 지연과 위치추정 흔들림을 확인하고, 앞보기 거리를 늘려 보세요.':'직선에서 안정적입니다.');
+    }else add('직선 흔들림','직선 표본 부족','','na','직선에서 1 m/s 이상으로 3초 넘게 달린 기록이 필요합니다.');
+  }else add('경로 추종 오차','계산 불가','','na',!line?'/global_waypoints가 bag에 없습니다.':'/pf/pose/odom이 bag에 없어 지도 위 위치를 알 수 없습니다.');
+
+  // ── 변환 gain 복원 ──
+  const gS=fitConversion(act,R.cmd_servo,'steer',()=>false);
+  const gE=fitConversion(act,R.cmd_erpm,'speed',v=>Math.abs(v)<0.05);
+  const speedGain=gE&&gE.rms<20?gE.k:null, servoOk=gS&&gS.rms<0.005;
+
+  // ── 3. 속도 추종 ──
+  const LAGS=[];for(let l=0;l<=0.6001;l+=0.02)LAGS.push(l);
+  const at=act.map(a=>a.t),av=act.map(a=>a.speed),as=act.map(a=>a.steer);
+  const bestLag=(pts,cmdV,cost)=>{let b=null;
+    for(const l of LAGS){const X=[],Y=[];
+      for(const p of pts){const t=p[0]-l;if(isAuto(t)&&t>=at[0]){X.push(interpAt(at,cmdV,t));Y.push(p[1]);}}
+      const e=cost(X,Y);if(e!=null&&(!b||e<b.e))b={l,e};}
+    return b&&b.l<0.6?b.l:null;};
+  const mse=(X,Y)=>X.length<50?null:X.reduce((a,x,i)=>a+(x-Y[i])**2,0)/X.length;
+  if(act.length>20){
+    const mv=tr.filter(p=>p[4]>MOVING_MIN),spd=mv.map(p=>[p[0],p[4]]);
+    const cs=spd.map(p=>interpAt(at,av,p[0])),sd=cs.length?secPct(cs,0.9)-secPct(cs,0.1):0;
+    const lag=sd>0.3?bestLag(spd,av,mse):null,L=lag||0,rel=[],err=[];
+    for(const[t,v]of spd){const c=interpAt(at,av,t-L);err.push(Math.abs(v-c));
+      const c0=interpAt(at,av,t-L-0.2),c1=interpAt(at,av,t-L+0.2);
+      if(c>0.5&&Math.abs(c1-c0)<0.1)rel.push((v-c)/c);}
+    if(err.length>20){const r=rel.length>20?secMedian(rel):NaN,bad=Math.abs(r)>CT.speedErr;
+      add('속도 추종',`정속 오차 ${isFinite(r)?pc(r):'표본 부족'} · 95% 오차 ${secPct(err,0.95).toFixed(2)} m/s · 지연 ${lag!=null?lag.toFixed(2)+' 초':'측정 불가'}`,
+        `정속 오차 ±${CT.speedErr*100} %, 지연 ${CT.lagWarn} 초 이하`,bad||lag>CT.lagWarn?'warn':isFinite(r)?'ok':'na',
+        (bad?`명령보다 ${r<0?'느리게':'빠르게'} 돕니다. VESC 전류 한계와 저속 구간 비율을 확인하세요. `:'')+(lag>CT.lagWarn?'속도 반응이 늦습니다. 가속 제한 때문에 천천히 오르는 시간도 여기에 포함됩니다. ':'')
+        +(!bad&&!(lag>CT.lagWarn)&&isFinite(r)?'명령 속도를 잘 따라갑니다. ':'')+'바퀴 회전 기준이라, 실제 이동거리가 맞는지는 다음 줄에서 봅니다.');}
+    else add('속도 추종','움직인 표본 부족','','na','');
+  }else add('속도 추종','계산 불가','','na','/ackermann_cmd 또는 /drive가 bag에 없습니다.');
+
+  // ── 5a. 속도 환산값 ──
+  if(scale.dist!=null){const e=scale.dist-1,bad=Math.abs(e)>CT.distErr;
+    add('속도 환산값 (speed_to_erpm_gain)',`바퀴 거리가 실제보다 ${pc(e)} (${scale.distM.toFixed(0)} m 비교)${speedGain?` · 사용 중인 값 ${speedGain.toFixed(0)}`:''}`,
+      `±${CT.distErr*100} %`,bad?'warn':'ok',
+      bad?(speedGain?`추천값: <b>speed_to_erpm_gain ${(speedGain*scale.dist).toFixed(0)}</b>. 줄자로 잰 3 m 직진으로 한 번 확인한 뒤 바꾸세요.`
+        :`추천값: 지금 값 × ${scale.dist.toFixed(3)}`):'바퀴로 잰 거리와 지도 위에서 움직인 거리가 맞습니다.');
+  }else add('속도 환산값 (speed_to_erpm_gain)','계산 불가','','na','위치추정(/pf/pose/odom)이 있고 자율로 10 m 이상 달린 기록이 필요합니다.');
+
+  // ── 4·5b. 조향 추종, 조향 환산값 ──
+  // 실제 조향각 = atan(축거 × 요레이트 / 속도). 속도는 MCL로 확인된 배율을 적용한다.
+  const steerAct={t:[],v:[]},pts=[],vk=scale.dist||1,measured=S.alatSource!=='odom_kinematic';
+  if(measured)for(const p of tr){const v=p[4]/vk;if(v<0.8)continue;
+    const d=Math.atan(WHEELBASE*p[7]/v);steerAct.t.push(p[0]);steerAct.v.push(d);
+    if(Math.abs(v*p[7])<2)pts.push([p[0],d]);}      // 타이어가 밀리지 않는 저횡가속만
+  if(measured&&act.length>20&&pts.length>50){
+    const resid=(X,Y)=>{const f=X.length<50?null:fitLine(X,Y);return f?f.rms:null;};
+    const lag=bestLag(pts,as,resid),L=lag||0,X=[],Y=[];
+    for(const[t,d]of pts){const c=interpAt(at,as,t-L),c0=interpAt(at,as,t-L-0.05),c1=interpAt(at,as,t-L+0.05);
+      if(isAuto(t-L)&&Math.abs(c)<0.28&&Math.abs(c1-c0)<0.1){X.push(c);Y.push(d);}}
+    const f=fitLine(X,Y),wide=X.length?secPct(X,0.95)-secPct(X,0.05):0;
+    if(f&&wide>0.1&&f.k>0.3){
+      // 중심 오차 b는 거의 직진인 표본에서, 좌우 배율은 꺾은 표본에서 구한다 (좌우가 다른 차도 섞이지 않게)
+      let b=f.b,l=f.k,r=f.k,nl=0,nr=0;
+      for(let it=0;it<5;it++){const A=[],B=[],C=[];
+        X.forEach((x,i)=>{if(x>0.08)A.push((Y[i]-b)/x);else if(x<-0.08)B.push((Y[i]-b)/x);
+          if(Math.abs(x)<0.05)C.push(Y[i]-(x>0?l:r)*x);});
+        nl=A.length;nr=B.length;if(nl>=30)l=secMedian(A);if(nr>=30)r=secMedian(B);if(C.length>=30)b=secMedian(C);}
+      const hasL=nl>=30,hasR=nr>=30,both=hasL&&hasR,k=both?(l+r)/2:hasL?l:hasR?r:f.k;
+      const off=v=>Math.abs(v-1)>CT.steerGain,badK=(hasL&&off(l))||(hasR&&off(r))||(!hasL&&!hasR&&off(k));
+      const badB=Math.abs(b)>CT.steerOff,slow=lag>CT.lagWarn,f2=(h,v)=>h?(v*100).toFixed(0)+' %':'표본 부족';
+      const uneven=both&&Math.abs(l-r)>CT.steerGain;
+      add('조향 추종',`명령 대비 실제 왼쪽 ${f2(hasL,l)} · 오른쪽 ${f2(hasR,r)} · 지연 ${lag!=null?lag.toFixed(2)+' 초':'측정 불가'}`,
+        `${100-CT.steerGain*100}~${100+CT.steerGain*100} %, 지연 ${CT.lagWarn} 초 이하`,badK||slow?'warn':'ok',
+        (badK?'명령한 각도와 실제 각도가 다릅니다. ':'')+(uneven?'좌우 차이가 커서 gain 하나로는 양쪽을 다 맞출 수 없습니다. 링크 길이와 유격을 먼저 확인하세요. ':'')
+        +(slow?'조향 반응이 늦습니다. 흔들림의 원인이 될 수 있습니다. ':'')+(!badK&&!slow?'명령한 만큼 꺾입니다.':''));
+      const canK=badK&&both,g2=servoOk?(canK?gS.k/k:gS.k):NaN,o2=servoOk?gS.b-g2*b:NaN;
+      add('조향 환산값 (gain, offset)',`중심 오차 ${b>=0?'왼쪽':'오른쪽'} ${Math.abs(b).toFixed(3)} rad${servoOk?` · 사용 중인 값 gain ${gS.k.toFixed(4)}, offset ${gS.b.toFixed(3)}`:''}`,
+        `중심 오차 ${CT.steerOff} rad 이하`,badK||badB?'warn':'ok',
+        !(badK||badB)?'바꿀 필요가 없습니다.'
+        :!servoOk?'/commands/servo/position이 없어 추천값을 계산하지 못했습니다.'
+        :!canK&&!badB?'좌우 코너를 모두 도는 기록이 있어야 gain 추천값을 계산할 수 있습니다.'
+        :'추천값: '+(canK?`<b>steering_angle_to_servo_gain ${g2.toFixed(4)}</b>, `:'')+`<b>steering_angle_to_servo_offset ${o2.toFixed(3)}</b>. `
+          +'bag 2개 이상에서 비슷하게 나올 때만 적용하세요.'+(canK?' gain을 바꾸면 최대 조향각도 달라지므로 제어기의 max_steering_left/right도 다시 확인해야 합니다.':''));
+    }else add('조향 추종','코너 표본 부족','','na','좌우 코너를 천천히(횡가속 2 m/s² 미만) 도는 기록이 필요합니다.');
+  }else add('조향 추종','계산 불가','','na',measured?'명령이 없거나, 0.8 m/s 이상으로 천천히 도는 구간이 부족합니다.':'IMU와 위치추정이 모두 없어 실제 조향각을 알 수 없습니다.');
+  if(scale.imu!=null){const bad=scale.imu<0||Math.abs(scale.imu-1)>0.1;
+    add('IMU 회전 방향·크기',`위치추정 회전의 ${(scale.imu*100).toFixed(0)} %`,'90~110 %',bad?'warn':'ok',
+      scale.imu<0?'IMU 부호가 반대입니다. 이 보고서는 뒤집어서 계산했지만, 제어기에 넣는 /imu/data 부호는 따로 확인하세요.'
+      :bad?'IMU 단위나 장착 방향을 확인하세요. 이 보고서는 위치추정에 맞춰 보정했습니다.':'IMU를 그대로 믿을 수 있습니다.');}
+
+  // ── 6. 서보 한계 ──
+  if(R.cmd_servo.length>20){let n=0;const fb=R.servo_fb.length>20,ft=R.servo_fb.map(x=>x[0]),fv=R.servo_fb.map(x=>x[1]);
+    const lo=fb?fv.reduce((a,b)=>Math.min(a,b)):CT.servoMin,hi=fb?fv.reduce((a,b)=>Math.max(a,b)):CT.servoMax;
+    for(const[,v]of R.cmd_servo)if(v<lo-0.003||v>hi+0.003)n++;
+    const r=n/R.cmd_servo.length;
+    add('서보 한계',`걸린 시간 ${(r*100).toFixed(1)} %`,'1 % 이하',r>0.05?'bad':r>0.01?'warn':'ok',
+      (r>0.01?`서보가 ${lo.toFixed(3)}~${hi.toFixed(3)} 밖을 명령받아 더 꺾지 못했습니다. 속도를 낮추거나 라인을 완만하게 하세요.`:'조향 여유가 있습니다.')
+      +(fb?'':` 한계값은 ${CT.servoMin}~${CT.servoMax}로 가정했습니다.`));
+  }else add('서보 한계','계산 불가','','na','/commands/servo/position이 bag에 없습니다.');
+
+  // ── 7. VESC ──
+  if(vesc.length){
+    const mn=secPct(vesc.map(v=>v.volt),0.01),mxA=vesc.reduce((m,v)=>Math.max(m,Math.abs(v.curr)),0);
+    const tf=vesc.reduce((m,v)=>Math.max(m,v.tfet),-99),faults=[...new Set(vesc.map(v=>v.fault).filter(v=>v))];
+    const cell=mn/CT.cells;
+    add('배터리 전압',`최저 ${mn.toFixed(1)} V`,`${(CT.cells*CT.cellWarn).toFixed(1)} V 이상 (${CT.cells}셀 가정)`,cell<CT.cellBad?'bad':cell<CT.cellWarn?'warn':'ok',
+      cell<CT.cellWarn?'배터리를 충전하거나 교체하고 다시 측정하세요.':'충분합니다.');
+    add('VESC 상태',`오류 코드 ${faults.length?faults.join(', '):'없음'} · 최대 전류 ${mxA.toFixed(0)} A · 최고 온도 ${tf.toFixed(0)} ℃`,'오류 없음',faults.length?'bad':'ok',
+      faults.length?'VESC Tool에서 해당 오류를 확인하기 전에는 다시 달리지 마세요. (1 과전압, 2 저전압, 4 과전류, 5 VESC 과열, 6 모터 과열)':'정상입니다.');
+  }else add('VESC 상태','계산 불가','','na','/sensors/core가 bag에 없습니다.');
+  if(R.cmd_erpm.length>20){const mv=R.cmd_erpm.filter(x=>Math.abs(x[1])>1),r=mv.length?mv.filter(x=>Math.abs(x[1])<CT.lowErpm).length/mv.length:0;
+    add('저속 구간 비율',`${(r*100).toFixed(0)} % 가 ${CT.lowErpm} ERPM 미만${speedGain?` (약 ${(CT.lowErpm/speedGain).toFixed(1)} m/s)`:''}`,'10 % 이하',r>0.1?'warn':'ok',
+      r>0.1?'모터가 뻑뻑하게 도는 속도 구간입니다. 코너 최저 속도를 이보다 높게 잡으세요.':'저속 구간을 거의 쓰지 않습니다.');}
+
+  // ── 8. 토픽 끊김 ── 구간 안에서 연속한 두 메시지 사이의 최대 간격
+  const ts=a=>a.map(m=>Array.isArray(m)?m[0]:m.t),gaps=[];let anyBad=false;
+  [['/pf/pose/odom',pf,0.35],['/local_waypoints',R.t_local,0.3],[ctx.driveLabel||'/drive',drive,0.2],['/ackermann_cmd',R.acker,0.2],
+   ['/odom',R.odom_vesc,0.2],['/sensors/core',vesc,0.2],['IMU',imu,0.2],['/scan',scanRaw,0.2]].forEach(([n,a,lim],i,arr)=>{
+    if(arr.findIndex(x=>x[1]===a)!==i)return;
+    if(!a.length){gaps.push(`${n} 없음`);return;}
+    const T=ts(a);let g=0;
+    for(const[s,e]of segs){let last=s;for(const t of T){if(t<s||t>e)continue;g=Math.max(g,t-last);last=t;}g=Math.max(g,e-last);}
+    const bad=g>lim;anyBad=anyBad||bad;
+    const txt=`${n} ${(T.length/autoT).toFixed(0)} Hz, 최대 ${(g*1000).toFixed(0)} ms`;gaps.push(bad?`<b style="color:#f5a623">${txt}</b>`:txt);});
+  add('토픽 끊김',gaps.join('<br>'),'위치 350 ms, 회피 경로 300 ms, 나머지 200 ms',anyBad?'warn':'ok',
+    anyBad?'주황색 토픽이 기준보다 오래 끊겼습니다. 위치나 회피 경로가 이만큼 끊기면 제어기가 차를 세웁니다. 노트북에서 무선으로 녹화했다면 녹화 중 빠진 것일 수도 있습니다.':'끊김이 없습니다.');
+  return {rows,steerAct,autoT,nSeg:segs.length,src:auto.src,servo:servoOk?gS:null,speedGain};
+}
+function renderControl(C){
+  const V={ok:['정상','#7ee787'],warn:['확인 필요','#f5a623'],bad:['문제','#ff6b70'],na:['데이터 없음','#9aa4b2']};
+  document.getElementById('ctl_src').textContent=C.src
+    ?`— 자율주행 ${C.nSeg}개 구간, 총 ${C.autoT.toFixed(1)}초만 분석 (${C.src} 기준). 아래 모든 그래프도 같습니다.`
+    :`— ⚠️ 자율/수동을 구분할 토픽(/drive_mode)이 없어 전체 ${C.autoT.toFixed(1)}초를 분석했습니다.`;
+  document.getElementById('ctltbl').innerHTML='<thead><tr><th>항목</th><th>측정값</th><th>판정</th><th>기준</th><th>해석 · 할 일</th></tr></thead><tbody>'
+    +C.rows.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.val}</td><td>${vBadge({lab:V[r.st][0],col:V[r.st][1]})}</td><td>${r.ref||'—'}</td><td>${r.note}</td></tr>`).join('')+'</tbody>';
 }
 
 // ══ 렌더/뷰어 (데스크톱 도구의 3D 뷰어 코드 기반) ══
@@ -2352,7 +2634,8 @@ function drawCharts(){const T=track.map(p=>p[0]);
   drawChart(chA,[{t:T,v:track.map(p=>p[9]),color:'#6b7280'},{t:T,v:track.map(p=>p[5]),color:'#e5484d'}],{zeroCenter:true,grip:MLA,playhead:true});
   drawChart(chD,[{t:T,v:track.map(p=>p[6]),color:'#2dd4bf'}],{zeroCenter:true,playhead:true});}
 function drawStaticCharts(){drawSpeedBins();const T=track.map(p=>p[0]);
-  if(DATA.cmd)drawChart(chSteer,[{t:DATA.cmd.t,v:DATA.cmd.steer,color:'#e3b341'}],{zeroCenter:true,grip:MAX_STEER});
+  if(DATA.cmd)drawChart(chSteer,[{t:DATA.control.steerAct.t,v:DATA.control.steerAct.v,color:'#4c8dff',w:1},
+    {t:DATA.cmd.t,v:DATA.cmd.steer,color:'#e3b341'}],{zeroCenter:true,grip:MAX_STEER});
   if(DATA.xtrack)drawChart(chX,[{t:DATA.xtrack.t,v:DATA.xtrack.v,color:'#4c8dff'}],{});
   if(DATA.vesc)drawChart(chVesc,[{t:DATA.vesc.t,v:DATA.vesc.curr,color:'#e5484d'},{t:DATA.vesc.t,v:DATA.vesc.volt,color:'#39d353'}],{});
   if(DATA.cmdBrake)drawChart(chCmd,[{t:DATA.cmdBrake.t,v:DATA.cmdBrake.v,color:'#e5484d'}],{});
@@ -2540,7 +2823,7 @@ function renderReport(D,name){
       MLA=v;localStorage.setItem(MLA_KEY,String(v));
       cxRender();computeClusterScales();fillExplain(DATA);draw();};
   }
-  fillExplain(D);drawSpeedBinTable();cxInit();renderLaps();computeClusterScales();
+  fillExplain(D);renderControl(D.control);drawSpeedBinTable();cxInit();renderLaps();computeClusterScales();
   computeBounds();defcam();cur=T0;playing=false;
   wireControls();
   const paint=()=>{resizeAll();drawStaticCharts();cxDrawMap();syncSeek();draw();};

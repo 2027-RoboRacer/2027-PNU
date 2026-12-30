@@ -78,6 +78,10 @@ Package-specific rules for `src/app/control/f1tenth_control`.
   `/scan` and `/joy`. Only `--force` may override.
 - Keep `docs/usbc_power.md` synchronized with the script's commands and measured results.
 
+- `tools/bag_analyzer/webapp` analyzes only autonomous segments. Edit `app.html`, then run `build.py`;
+  never edit `webapp.html` or `webapp.fragment.html` by hand. Verdict thresholds live in `CT`. Keep its
+  `README.md` synchronized with the checks.
+
 ## Documentation and Verification
 
 - Keep `docs/cruise_controller_node.md` synchronized with behavior and interfaces, and
