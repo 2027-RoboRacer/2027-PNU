@@ -33,6 +33,13 @@ struct Opponent
   double half_width{0.0};
 };
 
+// start_s부터 다음 구간 시작 전까지 전역 경로 속도에 scale을 곱한다.
+struct SpeedZone
+{
+  double start_s{0.0};
+  double scale{1.0};
+};
+
 struct Ego
 {
   double s{0.0};
@@ -95,6 +102,8 @@ public:
 
   // 같은 경로를 다시 넣으면 진행 중인 오프셋을 지우므로 경로가 바뀔 때만 부른다.
   void setReference(const std::vector<RefPoint> & reference, double track_length_m);
+  // 구간은 start_s 오름차순이고 첫 구간은 0에서 시작해야 한다. 비우면 배율은 모두 1이다.
+  void setSpeedZones(const std::vector<SpeedZone> & zones);
   bool ready() const {return !reference_.empty();}
   // cautions는 아직 정적으로 확정되지 않은 물체다. 피하지 않고 경로가 겹칠 때 감속만 한다.
   Plan plan(
@@ -116,12 +125,14 @@ private:
     int first, int start_d, int start_step, const std::vector<Obstacle> & obstacles,
     double ego_s, double margin_scale, std::vector<int> & offsets) const;
   double offsetAt(double s) const;
+  double speedScaleAt(double s) const;
   int wrapStation(int index) const;
   double relativeS(double s, double origin) const;
 
   Params params_;
   std::vector<RefPoint> reference_;
   std::vector<Station> stations_;
+  std::vector<SpeedZone> speed_zones_;
   std::vector<double> offsets_;  // 스테이션별 현재 계획 d [m]
   bool blocked_{false};
   double length_{0.0};

@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,9 +14,15 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "visualization_msgs/msg/marker_array.hpp"
 
 namespace lattice_planner
 {
+namespace
+{
+constexpr double kMinZoneScale = 0.1;
+constexpr double kMaxZoneScale = 1.5;
+}  // namespace
 
 class LatticePlannerNode : public rclcpp::Node
 {
@@ -28,6 +36,7 @@ public:
     allow_cruise_ = declare_parameter<bool>("allow_cruise_transition", true);
     opponent_timeout_sec_ = declare_parameter<double>("opponent_stale_timeout_sec", 0.3);
     cruise_hold_sec_ = declare_parameter<double>("cruise_hold_sec", 1.5);
+    readSpeedZones();
     const double rate_hz = declare_parameter<double>("rate_hz", 20.0);
     if (!(rate_hz > 0.0)) {
       throw std::invalid_argument("rate_hz must be positive");
@@ -41,6 +50,8 @@ public:
       topic("local_path_topic", "/local_waypoints/path"), reliable);
     state_pub_ = create_publisher<f110_msgs::msg::StateMachine>(
       topic("state_topic", "/state"), latched);
+    zone_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(
+      topic("speed_zone_markers_topic", "/speed_zones/markers"), latched);
 
     global_sub_ = create_subscription<f110_msgs::msg::WpntArray>(
       topic("global_waypoints_topic", "/global_waypoints"), latched,
@@ -74,6 +85,8 @@ public:
       });
     timer_ = create_wall_timer(
       std::chrono::duration<double>(1.0 / rate_hz), [this]() {publish();});
+    // 늦게 켠 RViz에도 보이도록 1초마다 다시 낸다.
+    zone_timer_ = create_wall_timer(std::chrono::seconds(1), [this]() {publishZones();});
   }
 
 private:
@@ -115,6 +128,99 @@ private:
     read("interference_distance_m", p.interference_distance_m);
     read("interference_lateral_margin_m", p.interference_lateral_margin_m);
     return p;
+  }
+
+  static std::string zoneName(size_t index) {return "speed_zone_" + std::to_string(index);}
+
+  // 구간마다 파라미터를 하나씩 두어 주행 중에 한 구간만 바꿀 수 있게 한다.
+  void readSpeedZones()
+  {
+    rcl_interfaces::msg::ParameterDescriptor fixed;
+    fixed.description = "Start s of each speed zone on the global path [m]";
+    fixed.read_only = true;
+    const auto starts = declare_parameter<std::vector<double>>(
+      "speed_zone_starts_m", std::vector<double>{0.0}, fixed);
+
+    rcl_interfaces::msg::ParameterDescriptor scale;
+    scale.description = "Multiplier on the global path speed inside this zone";
+    scale.floating_point_range.resize(1);
+    scale.floating_point_range[0].from_value = kMinZoneScale;
+    scale.floating_point_range[0].to_value = kMaxZoneScale;
+    if (starts.empty()) {
+      throw std::invalid_argument("speed_zone_starts_m must not be empty");
+    }
+    for (size_t i = 0; i < starts.size(); ++i) {
+      zones_.push_back({starts[i], declare_parameter<double>(zoneName(i), 1.0, scale)});
+    }
+    core_.setSpeedZones(zones_);
+    // 허용 범위와 자료형은 위 descriptor로 rclcpp가 먼저 검사한다.
+    zone_callback_ = add_on_set_parameters_callback(
+      [this](const std::vector<rclcpp::Parameter> & parameters) {
+        for (const auto & parameter : parameters) {
+          for (size_t i = 0; i < zones_.size(); ++i) {
+            if (parameter.get_name() == zoneName(i)) {
+              zones_[i].scale = parameter.as_double();
+              RCLCPP_INFO(
+                get_logger(), "속도 구간 %zu 배율: %.2f", i, zones_[i].scale);
+            }
+          }
+        }
+        core_.setSpeedZones(zones_);
+        publishZones();
+        rcl_interfaces::msg::SetParametersResult result;
+        result.successful = true;
+        return result;
+      });
+  }
+
+  // 구간별 선(느림 빨강, 그대로 흰색, 빠름 초록)과 "번호: 배율" 글자
+  void publishZones()
+  {
+    if (global_.empty()) {
+      return;
+    }
+    visualization_msgs::msg::MarkerArray markers;
+    for (size_t i = 0; i < zones_.size(); ++i) {
+      visualization_msgs::msg::Marker line;
+      line.header.frame_id = "map";
+      line.header.stamp = now();
+      line.ns = "speed_zone_line";
+      line.id = static_cast<int>(i);
+      line.type = visualization_msgs::msg::Marker::LINE_STRIP;
+      line.pose.orientation.w = 1.0;
+      line.scale.x = 0.08;
+      const double scale = zones_[i].scale;
+      line.color.a = 1.0;
+      line.color.r = scale > 1.0 ? 0.0 : 1.0;
+      line.color.g = scale < 1.0 ? 0.0 : 1.0;
+      line.color.b = scale == 1.0 ? 1.0 : 0.0;
+      const double end = i + 1 < zones_.size() ? zones_[i + 1].start_s :
+        std::numeric_limits<double>::infinity();
+      for (const auto & w : global_) {
+        if (w.s_m >= zones_[i].start_s && w.s_m < end) {
+          geometry_msgs::msg::Point point;
+          point.x = w.x_m;
+          point.y = w.y_m;
+          line.points.push_back(point);
+        }
+      }
+      if (line.points.size() < 2) {
+        continue;
+      }
+      visualization_msgs::msg::Marker text = line;
+      text.ns = "speed_zone_text";
+      text.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
+      text.pose.position = line.points[line.points.size() / 2];
+      text.pose.position.z = 0.5;
+      text.points.clear();
+      text.scale.z = 0.4;
+      char label[32];
+      std::snprintf(label, sizeof(label), "%zu: x%.2f", i, scale);
+      text.text = label;
+      markers.markers.push_back(line);
+      markers.markers.push_back(text);
+    }
+    zone_pub_->publish(markers);
   }
 
   static std::vector<Obstacle> toObstacles(const f110_msgs::msg::ObstacleArray & msg)
@@ -170,6 +276,12 @@ private:
     global_ = msg.wpnts;
     RCLCPP_INFO(
       get_logger(), "전역 경로 수신: %zu점, %.1f m", reference.size(), last.s + closing);
+    if (zones_.back().start_s >= last.s) {
+      RCLCPP_WARN(
+        get_logger(), "속도 구간이 경로(%.1f m)보다 뒤에서 시작한다. speed_zone_starts_m을 고칠 것",
+        last.s + closing);
+    }
+    publishZones();
   }
 
   void publish()
@@ -260,6 +372,7 @@ private:
   bool interference_seen_{false};
   std::vector<f110_msgs::msg::Wpnt> global_;
   std::vector<Obstacle> cautions_;
+  std::vector<SpeedZone> zones_;
   nav_msgs::msg::Odometry::ConstSharedPtr odom_;
   f110_msgs::msg::ObstacleArray::ConstSharedPtr obstacles_;
   rclcpp::Time odom_time_;
@@ -276,7 +389,10 @@ private:
   rclcpp::Subscription<f110_msgs::msg::ObstacleArray>::SharedPtr obstacle_sub_;
   rclcpp::Subscription<f110_msgs::msg::ObstacleArray>::SharedPtr caution_sub_;
   rclcpp::Subscription<f110_msgs::msg::ObstacleArray>::SharedPtr opponent_sub_;
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr zone_pub_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr zone_callback_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::TimerBase::SharedPtr zone_timer_;
 };
 
 }  // namespace lattice_planner

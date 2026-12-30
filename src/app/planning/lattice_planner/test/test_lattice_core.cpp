@@ -178,3 +178,45 @@ TEST(LatticeCore, FindsTheOpponentItShouldFollow)
   EXPECT_FALSE(core.opponentInterferes(ego, Opponent{10.0, 0.9, 0.15}));  // 멀고 비켜 있음
   EXPECT_FALSE(core.opponentInterferes(ego, Opponent{kLength - 5.0, 0.0, 0.15}));  // 뒤
 }
+
+TEST(LatticeCore, ScalesSpeedOnlyInsideTheZone)
+{
+  auto core = makeCore();
+  const auto speedAt = [&core](double s) {
+      const Plan plan = core.plan(Ego{2.0, 0.0, 0.0}, {});
+      return std::min_element(
+        plan.points.begin(), plan.points.end(), [s](const auto & a, const auto & b) {
+          return std::abs(a.ref.s - s) < std::abs(b.ref.s - s);
+        })->speed;
+    };
+  core.setSpeedZones({{0.0, 1.0}, {20.0, 0.5}, {30.0, 1.2}});
+  EXPECT_NEAR(speedAt(10.0), 4.0, 1e-6);
+  EXPECT_NEAR(speedAt(25.0), 2.0, 1e-6);
+  EXPECT_NEAR(speedAt(40.0), 4.8, 1e-6);
+  // 느린 구간에 들어가기 전부터 감속 한계에 맞춰 줄인다.
+  EXPECT_LT(speedAt(19.0), 3.0);
+  // 배율을 올려도 횡가속도 상한(4.8 m/s^2, 반지름 8 m)은 넘지 않는다.
+  core.setSpeedZones({{0.0, 3.0}});
+  EXPECT_NEAR(speedAt(10.0), std::sqrt(4.8 * kRadius), 0.05);
+}
+
+TEST(LatticeCore, FasterZoneStillStopsForABlockedTrack)
+{
+  auto core = makeCore();
+  core.setSpeedZones({{0.0, 1.5}});
+  const Plan plan = core.plan(Ego{2.0, 0.0, 0.0}, {Obstacle{8.0, 8.4, -1.0, 1.0}});
+  EXPECT_TRUE(plan.blocked);
+  for (const auto & point : plan.points) {
+    if (point.ref.s > 7.6 && point.ref.s < 9.0) {
+      EXPECT_EQ(point.speed, 0.0);
+    }
+  }
+}
+
+TEST(LatticeCore, RejectsBadSpeedZones)
+{
+  auto core = makeCore();
+  EXPECT_THROW(core.setSpeedZones({{1.0, 1.0}}), std::invalid_argument);
+  EXPECT_THROW(core.setSpeedZones({{0.0, 1.0}, {0.0, 1.0}}), std::invalid_argument);
+  EXPECT_THROW(core.setSpeedZones({{0.0, 0.0}}), std::invalid_argument);
+}

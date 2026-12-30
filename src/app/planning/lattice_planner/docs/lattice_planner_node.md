@@ -36,6 +36,37 @@ CRUISE는 회피보다 우선한다. 경로는 상태와 상관없이 같고, �
 `cruise_controller`는 `blind_trailing_speed`로 달리므로 가려진 상대차 쪽으로 가속하지 않는다.
 대신 상대차가 정말 없어졌을 때 재가속이 그만큼 늦다.
 
+## 구간별 속도
+
+전역 경로를 `speed_zone_starts_m`의 거리(s)로 나누고, 구간마다 속도에 `speed_zone_<번호>`를 곱한다.
+기본값은 모두 1.0이라 원래 속도 그대로다.
+
+```
+전역 경로 속도 × 구간 배율 → 코너 상한 → 장애물 감속 → 정지 → 감속 거리 맞추기
+```
+
+배율을 먼저 곱하므로 구간을 빠르게 해도 코너·장애물·정지 상한을 넘지 않는다. 이미 코너 상한에 걸린
+곳은 배율을 올려도 빨라지지 않는다. 시뮬에서 모든 구간을 1.5로 올렸을 때 빨라진 곳은 긴
+직선(1번 구간, 평균 5.8 → 6.3 m/s)뿐이었다. 느린 구간 앞에서는 `decel_mps2`에 맞춰 미리 줄인다.
+최고 속도는 제어의 `max_speed`가 따로 제한한다.
+
+주행 중에 바꾸기(0.1~1.5, 정수 대신 `1.0`처럼 소수로 쓴다):
+
+```bash
+ros2 param set /lattice_planner_node speed_zone_3 0.5
+```
+
+`ros2 run rqt_reconfigure rqt_reconfigure`의 `lattice_planner_node`에서도 바꿀 수 있다.
+구간 번호와 배율은 RViz에서 `/speed_zones/markers`로 본다(빨강 느림, 흰색 그대로, 초록 빠름).
+
+```bash
+rviz2 -d $(ros2 pkg prefix lattice_planner)/share/lattice_planner/rviz/speed_zones.rviz
+```
+
+이렇게 바꾼 값은 노드를 끄면 사라진다. 계속 쓰려면 실차는 `config/lattice_planner.yaml`, 시뮬은
+`ifac_bringup/config/sim_lattice_planner.yaml`에 적고 다시 빌드한다. 두 라인은 길이가 달라 구간 경계가
+따로 있다. **라인을 다시 만들면 경계도 고쳐야 한다.**
+
 ## 토픽
 
 | 방향 | 토픽 | 타입 |
@@ -47,6 +78,7 @@ CRUISE는 회피보다 우선한다. 경로는 상태와 상관없이 같고, �
 | 구독 | `/opp_obs` | `f110_msgs/ObstacleArray` (크루즈 판단) |
 | 발행 | `/local_waypoints` | `f110_msgs/WpntArray` |
 | 발행 | `/local_waypoints/path` | `nav_msgs/Path` (RViz용) |
+| 발행 | `/speed_zones/markers` | `visualization_msgs/MarkerArray` (구간 표시, RViz용) |
 | 발행 | `/state` | `f110_msgs/StateMachine` (GLOBAL, AVOID, CRUISE) |
 
 `state_machine`도 `/local_waypoints`와 `/state`를 발행하므로 **두 노드를 같이 켜면 안 된다.**
@@ -66,6 +98,8 @@ CRUISE는 회피보다 우선한다. 경로는 상태와 상관없이 같고, �
 | `caution_speed_mps` | 2.8 | 확정되지 않은 물체 앞에서의 속도 상한 |
 | `interference_distance_m` | 4.0 | 이 안이면 크루즈. `cruise_controller`의 `trailing_gap`(3.0) 이상이어야 한다 |
 | `cruise_hold_sec` | 1.5 | 상대차를 놓친 뒤 크루즈를 유지하는 시간 |
+| `speed_zone_starts_m` | 9개 구간 | 구간 시작 거리(s). 첫 값은 0. 주행 중에는 바꿀 수 없다 |
+| `speed_zone_0` ~ `speed_zone_8` | 1.0 | 구간 속도 배율(0.1~1.5). 주행 중 변경 가능 |
 | `allow_cruise_transition` | true | false면 크루즈를 내지 않는다 |
 
 위치가 `odom_timeout_sec`, 장애물 토픽이 `obstacle_timeout_sec`보다 오래 끊기면 속도 0을 낸다.

@@ -12,6 +12,7 @@
   <depend>nav_msgs</depend>
   <depend>geometry_msgs</depend>
   <depend>f110_msgs</depend>
+  <depend>visualization_msgs</depend>
 
   <exec_depend>obstacle_detector</exec_depend>
   <exec_depend>kinematic_localization</exec_depend>

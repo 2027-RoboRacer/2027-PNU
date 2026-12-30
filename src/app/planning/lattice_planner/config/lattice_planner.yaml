@@ -36,6 +36,20 @@ lattice_planner_node:
     decel_mps2: 2.0
     obstacle_speed_mps: 2.0      # 장애물 옆을 지날 때 상한
 
+    # 구간별 속도 배율. 전역 경로 속도에 곱하며 0.1~1.5, 주행 중에도 바꿀 수 있다.
+    # 코너(max_lateral_accel_mps2)·장애물·정지 상한은 그대로라 올려도 그 이상 빨라지지 않는다.
+    # 경계는 resources/raceline/map 라인의 s[m]다. 라인을 다시 만들면 함께 고친다.
+    speed_zone_starts_m: [0.0, 6.6, 13.7, 20.7, 25.0, 28.5, 31.5, 36.7, 42.3]
+    speed_zone_0: 1.0
+    speed_zone_1: 1.0
+    speed_zone_2: 1.0
+    speed_zone_3: 1.0
+    speed_zone_4: 1.0
+    speed_zone_5: 1.0
+    speed_zone_6: 1.0
+    speed_zone_7: 1.0
+    speed_zone_8: 1.0
+
     # 아직 확정되지 않은 물체(/static_obs)가 경로를 막으면 미리 줄인다
     caution_speed_mps: 2.8
     caution_hold_sec: 1.0        # 검출이 끊겨도 감속을 유지하는 시간
@@ -55,3 +69,4 @@ lattice_planner_node:
     local_waypoints_topic: "/local_waypoints"
     local_path_topic: "/local_waypoints/path"
     state_topic: "/state"
+    speed_zone_markers_topic: "/speed_zones/markers"

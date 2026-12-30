@@ -9,11 +9,15 @@
 - It publishes `/local_waypoints` and `/state`, so it must never run together with `state_machine`.
 - It owns the CRUISE decision from `/opp_obs`. CRUISE outranks AVOID because the published path is the
   same either way; keep the hold after losing the opponent, or the speed cap is released into it.
+- Speed zones (`speed_zone_starts_m`, `speed_zone_<i>`) multiply the raceline speed before every other
+  limit. Never let a zone raise the cornering, obstacle, or stop caps. Boundaries are `s` on one
+  raceline: the real and simulator lines differ, so each YAML has its own; update them with the line.
 - `/static_obs` (unconfirmed) may only lower speed, never change geometry.
 - The YAML holds the measured real chassis. The gym footprint is overridden in
   `ifac_bringup/config/sim_lattice_planner.yaml`.
 - `lattice_planner.launch.py` also starts `obstacle_detector` with the wall-only reference map.
-- Messages: `f110_msgs/{WpntArray,ObstacleArray,StateMachine}`, `nav_msgs/{Odometry,Path}` only.
+- Messages: `f110_msgs/{WpntArray,ObstacleArray,StateMachine}`, `nav_msgs/{Odometry,Path}`,
+  `visualization_msgs/MarkerArray` (speed-zone display) only.
 - Tunables live in `config/lattice_planner.yaml` with the same defaults in `Params`.
 - Add a case to `test/test_lattice_core.cpp` for every avoidance failure found in simulation, and
   keep `docs/lattice_planner_node.md` (Korean) current.

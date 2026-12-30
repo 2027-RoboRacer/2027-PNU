@@ -31,6 +31,33 @@ LatticeCore::LatticeCore(const Params & params)
   }
 }
 
+void LatticeCore::setSpeedZones(const std::vector<SpeedZone> & zones)
+{
+  for (size_t i = 0; i < zones.size(); ++i) {
+    const bool ordered = i == 0 ? zones[i].start_s == 0.0 :
+      zones[i].start_s > zones[i - 1].start_s;
+    if (!ordered || !std::isfinite(zones[i].start_s) || !(zones[i].scale > 0.0) ||
+      !std::isfinite(zones[i].scale))
+    {
+      throw std::invalid_argument(
+              "lattice_planner: speed zones must start at 0, ascend and have positive scales");
+    }
+  }
+  speed_zones_ = zones;
+}
+
+double LatticeCore::speedScaleAt(double s) const
+{
+  double scale = 1.0;
+  for (const auto & zone : speed_zones_) {
+    if (s < zone.start_s) {
+      break;
+    }
+    scale = zone.scale;
+  }
+  return scale;
+}
+
 void LatticeCore::setReference(const std::vector<RefPoint> & reference, double track_length_m)
 {
   if (reference.size() < 8 || !(track_length_m > 2.0 * params_.horizon_m)) {
@@ -304,8 +331,9 @@ Plan LatticeCore::plan(
     point.yaw = std::remainder(in_yaw + 0.5 * turn, 2.0 * M_PI);
     point.kappa = 2.0 * turn / std::max(1e-6, in_length + out_length);
 
+    // 구간 배율은 코너·장애물·정지 상한보다 먼저 곱한다. 그래서 빠르게 해도 그 상한을 넘지 않는다.
     point.speed = std::min(
-      point.ref.speed,
+      point.ref.speed * speedScaleAt(point.ref.s),
       std::sqrt(params_.max_lateral_accel_mps2 / std::max(1e-3, std::abs(point.kappa))));
     const auto beside = [&](const Obstacle & obstacle) {
         const double length = std::max(0.0, relativeS(obstacle.s_end, obstacle.s_start));

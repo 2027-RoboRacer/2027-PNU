@@ -12,16 +12,17 @@ find_package(rclcpp REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(f110_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
 
 add_library(lattice_core STATIC src/lattice_core.cpp)
 target_include_directories(lattice_core PUBLIC include)
 
 add_executable(lattice_planner_node src/lattice_planner_node.cpp)
 target_link_libraries(lattice_planner_node lattice_core)
-ament_target_dependencies(lattice_planner_node rclcpp nav_msgs geometry_msgs f110_msgs)
+ament_target_dependencies(lattice_planner_node rclcpp nav_msgs geometry_msgs f110_msgs visualization_msgs)
 
 install(TARGETS lattice_planner_node DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY config docs launch DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY config docs launch rviz DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)

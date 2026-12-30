@@ -5,3 +5,16 @@ lattice_planner_node:
     half_width_m: 0.155
     front_length_m: 0.29
     rear_length_m: 0.29
+
+    # 시뮬 라인(resources/raceline/sim_fast/map)은 실차 라인과 길이가 달라 구간 경계도 다르다.
+    # 배율은 시뮬과 실차가 섞이지 않게 여기서 따로 정한다.
+    speed_zone_starts_m: [0.0, 6.0, 13.0, 20.0, 24.0, 27.0, 30.0, 34.5, 40.0]
+    speed_zone_0: 1.0
+    speed_zone_1: 1.0
+    speed_zone_2: 1.0
+    speed_zone_3: 1.0
+    speed_zone_4: 1.0
+    speed_zone_5: 1.0
+    speed_zone_6: 1.0
+    speed_zone_7: 1.0
+    speed_zone_8: 1.0
