@@ -58,7 +58,7 @@ flowchart LR
 │   │   ├── planning/              # 경로 생성기, global/local planning, state machine
 │   │   └── control/               # 주행 제어, 조이스틱 주행 모드, 캘리브레이션, 시뮬 상대차
 │   ├── rte/                       # f110_msgs 공용 메시지
-│   └── tools/                     # 랩 계측, 장애물 지도 도구
+│   └── tools/                     # 랩 계측, 장애물 지도, rosbag 분석 도구
 ├── third_party/                   # 외부 소스·라이브러리
 ├── install_scripts/               # 의존성 설치 스크립트
 ├── docs/                          # 구조 가이드, 차량 제원, 보고서
@@ -87,6 +87,7 @@ flowchart LR
 | 공통 | `f110_msgs` | 공용 메시지 | [정의](src/rte/f110_msgs/) |
 | 공통 | `ifac_bringup` | 시뮬 통합 launch | [문서](src/ifac_bringup/README.md) |
 | 공통 | `lap_referee`, `lap_timer` | 랩 판정과 랩타임 계측 | [문서](src/tools/README.md) |
+| 공통 | `rosbag_analyzer` | rosbag을 브라우저에서 자동 분석(ROS 패키지가 아닌 도구) | [문서](src/tools/rosbag_analyzer/README.md) |
 
 `lattice_planner`는 `/state`와 `/local_waypoints`를 직접 발행하므로 `state_machine`과 함께 켜지 않는다.
 
