@@ -135,7 +135,7 @@ cp ~/slam_toolbox/map.png ~/slam_toolbox/map.yaml \
 ```bash
 cd ~/2026_IFAC
 python3 src/app/planning/offline_trajectory_generator/trajectory_gui.py \
-  --map-yaml resources/maps/maps/map/map.yaml
+  --map-yaml resources/maps/map/map.yaml
 ```
 - 파라미터는 `src/app/planning/offline_trajectory_generator/gui_params.yaml`에 **자동 저장**
 - `Save` → `output/map/`에 `global_waypoints.json`/`.csv`, `centerline.csv`, `metadata.json`
@@ -144,8 +144,8 @@ python3 src/app/planning/offline_trajectory_generator/trajectory_gui.py \
 ```bash
 cd ~/2026_IFAC
 python3 src/app/planning/offline_trajectory_generator/generate_global_trajectory.py \
-  --map-yaml resources/maps/maps/map/map.yaml \
-  --output-dir resources/raceline/map_raceline \
+  --map-yaml resources/maps/map/map.yaml \
+  --output-dir resources/raceline/real/map \
   --optimizer mincurv --width-mode hybrid \
   --waypoint-step 0.25 --optimizer-step 0.46 \
   --safety-width 0.5 --boundary-margin 0.5 --max-width-distance 2.0 \
@@ -178,7 +178,7 @@ python3 src/app/planning/offline_trajectory_generator/generate_global_trajectory
 ```bash
 cd ~/2026_IFAC && python3 -c "
 import csv
-r=[x for x in list(csv.reader(open('resources/raceline/map_raceline/global_waypoints.csv')))[1:] if x]
+r=[x for x in list(csv.reader(open('resources/raceline/real/map/global_waypoints.csv')))[1:] if x]
 k=[abs(float(x[5])) for x in r]
 print('최대 kappa %.3f -> R_min %.3f m  (차량 한계 R 0.759 m = kappa 1.317)' % (max(k), 1/max(k)))
 print('차량 한계 초과 점: %d / %d' % (sum(1 for v in k if v > 1.317), len(k)))
@@ -195,8 +195,8 @@ print('차량 한계 초과 점: %d / %d' % (sum(1 for v in k if v > 1.317), len
 cd ~/2026_IFAC
 cp ~/slam_toolbox/map.png ~/slam_toolbox/map.yaml resources/maps/kinematic_localization/
 python3 src/app/localization/kinematic_localization/scripts/pgm_to_kissmap.py \
-  resources/maps/maps/map/map.yaml \
-  resources/maps/maps/map/map.kissmap \
+  resources/maps/map/map.yaml \
+  resources/maps/map/map.kissmap \
   --voxel-size 1.0 --max-range 30 --downsample 0.1
 ```
 
@@ -209,15 +209,15 @@ python3 src/app/localization/kinematic_localization/scripts/pgm_to_kissmap.py \
 # 지도 — 재빌드 필요
 scp ~/slam_toolbox/map.png ~/slam_toolbox/map.yaml \
     jetson:~/2026_IFAC/resources/maps/kinematic_localization/
-scp ~/2026_IFAC/resources/maps/maps/map/map.kissmap \
+scp ~/2026_IFAC/resources/maps/map/map.kissmap \
     jetson:~/2026_IFAC/resources/maps/kinematic_localization/
 # (구 MCL도 같이 쓸 거면)
 scp ~/slam_toolbox/map.png ~/slam_toolbox/map.yaml \
     jetson:~/2026_IFAC/resources/maps/monte_carlo_localization/
 
 # 글로벌 패스 — 재빌드 불필요
-ssh jetson 'mkdir -p ~/2026_IFAC/resources/raceline/map'
-scp -r ~/2026_IFAC/resources/raceline/map \
+ssh jetson 'mkdir -p ~/2026_IFAC/resources/raceline/real/map'
+scp -r ~/2026_IFAC/resources/raceline/real/map \
     jetson:~/2026_IFAC/resources/raceline/
 ```
 
@@ -241,7 +241,7 @@ free_thresh: 0.25
 ### global path가 이 지도로 만들어졌는지 확인 (젯슨에 jq 없음)
 ```bash
 cd ~/2026_IFAC && python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['map_info_str']['data'])" \
-  resources/raceline/map_raceline/global_waypoints.json
+  resources/raceline/real/map/global_waypoints.json
 ```
 
 ---

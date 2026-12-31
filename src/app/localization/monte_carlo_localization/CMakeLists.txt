@@ -55,7 +55,7 @@ install(
   PATTERN "__pycache__" EXCLUDE
   PATTERN "*.pyc" EXCLUDE
 )
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../../../resources/maps/maps/
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../../../resources/maps/
   DESTINATION share/${PROJECT_NAME}/maps
   FILES_MATCHING PATTERN "*.yaml" PATTERN "*.png" PATTERN "*.pgm")
 install(FILES README.md DESTINATION share/${PROJECT_NAME})

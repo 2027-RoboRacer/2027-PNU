@@ -1,6 +1,6 @@
 {
-  "map_yaml": "resources/maps/maps/Spielberg_map/Spielberg_map.yaml",
-  "map_image": "resources/maps/maps/Spielberg_map/Spielberg_map.png",
+  "map_yaml": "resources/maps/Spielberg_map/Spielberg_map.yaml",
+  "map_image": "resources/maps/Spielberg_map/Spielberg_map.png",
   "resolution": 0.05796,
   "origin": [
     -84.85359914210505,
@@ -15,8 +15,8 @@
   "max_abs_kappa": 1.056350221864442,
   "feasible_length_weight": 0.0,
   "args": {
-    "map_yaml": "resources/maps/maps/Spielberg_map/Spielberg_map.yaml",
-    "output_dir": "resources/raceline/Spielberg_map_raceline",
+    "map_yaml": "resources/maps/Spielberg_map/Spielberg_map.yaml",
+    "output_dir": "resources/raceline/real/Spielberg_map",
     "waypoint_step": 0.25,
     "optimizer_step": 0.2,
     "safety_width": 0.35,

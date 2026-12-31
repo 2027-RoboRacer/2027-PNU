@@ -1,6 +1,6 @@
 {
   "map_info_str": {
-    "data": "offline generator; map=resources/maps/maps/Spielberg_map/Spielberg_map.yaml; optimizer=centerline; estimated_lap_time=43.385s"
+    "data": "offline generator; map=resources/maps/Spielberg_map/Spielberg_map.yaml; optimizer=centerline; estimated_lap_time=43.385s"
   },
   "est_lap_time": {
     "data": 43.38529583694415

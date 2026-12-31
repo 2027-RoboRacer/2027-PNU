@@ -39,7 +39,7 @@ def generate_launch_description():
     # 🔴 검출기 벽 필터의 기준맵은 **위치추정이 쓰는 지도와 같은 좌표계**여야 한다.
     # 좌표계가 다르면 스캔 점이 기준맵 밖으로 나가 distanceToWall()=-1 로 벽 필터를 통과하고,
     # 벽과 장애물이 한 클러스터로 붙어 검출되지 않는다(2026-08-20 실측).
-    # 그래서 위치추정과 같은 resources/maps/maps/<map_name>/<map_name>.yaml 을 읽는다.
+    # 그래서 위치추정과 같은 resources/maps/<map_name>/<map_name>.yaml 을 읽는다.
     # 지도는 particle_filter_cpp(MCL)가 빌드할 때 자기 share/maps 로 설치한다.
     default_reference_map = PathJoinSubstitution([
         get_package_share_directory('particle_filter_cpp'),

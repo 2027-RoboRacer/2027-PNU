@@ -6,4 +6,4 @@
 - `lattice_planner`: `local_planning` + `state_machine` 대신 쓰는 단순한 회피 플래너(시뮬 기본값).
 - `state_machine`: 주행 상태와 최종 `/local_waypoints`를 선택한다.
 
-오프라인 생성 결과의 공용 위치는 `resources/raceline/<map_name>_raceline/`이다(다른 버전은 폴더 이름만 다르게 둔다).
+오프라인 생성 결과의 공용 위치는 `resources/raceline/real/<map_name>/`이다(다른 버전은 폴더 이름만 다르게 둔다).

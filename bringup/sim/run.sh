@@ -134,7 +134,7 @@ case "$role" in
     # global_planning config may use RELATIVE paths, so run from the workspace root
     # (the `cd "$IFAC"` below guarantees that).
     cmd=(ros2 launch global_planning global_planning.launch.py
-         output_base_dir:="${IFAC_RACELINE_DIR:-$IFAC/resources/raceline/sim_raceline}")
+         output_base_dir:="${IFAC_RACELINE_DIR:-$IFAC/resources/raceline/sim}")
     delay=6
     ;;
   local|avoid)                             # Terminal 4 — local planner (obstacle avoidance)

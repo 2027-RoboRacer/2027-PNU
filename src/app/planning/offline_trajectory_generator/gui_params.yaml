@@ -1,4 +1,4 @@
-map_yaml: resources/maps/maps/map/map.yaml
+map_yaml: resources/maps/map/map.yaml
 output_dir: ''
 velocity_limits_csv: src/app/planning/offline_trajectory_generator/config/velocity_limits.csv
 optimizer: mincurv

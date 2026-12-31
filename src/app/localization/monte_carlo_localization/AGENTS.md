@@ -10,7 +10,7 @@ The root `AGENTS.md` applies in full; entries below only add package detail.
 - `sigma_hit` is in map pixels. Rescale it when the map resolution changes.
 - Never publish a pose before an initial pose is accepted, and keep an auto-init withheld until
   scan-map quality is OK. Nothing downstream reads `/pf/localization_ready`.
-- Maps come from `resources/maps/maps/<name>/<name>.yaml` at build time and are installed to
+- Maps come from `resources/maps/<name>/<name>.yaml` at build time and are installed to
   `share/particle_filter_cpp/maps/<name>/`. `map_name` selects one; an absolute yaml path is used as-is.
 - `third_party/range_libc` is headers only (Apache-2.0); no external checkout is needed.
 - Messages: standard types plus `f110_msgs/WpntArray` (auto-init input).

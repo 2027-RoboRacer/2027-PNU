@@ -210,13 +210,13 @@ ros2 run nav2_map_server map_saver_cli -f ~/slam_toolbox/map
 맵(점유격자):
 
 ```bash
-ssh miru@10.1.1.3 'mkdir -p ~/2026_IFAC/resources/maps/maps/map'
+ssh miru@10.1.1.3 'mkdir -p ~/2026_IFAC/resources/maps/map'
 scp ~/slam_toolbox/map.png ~/slam_toolbox/map.yaml \
-    miru@10.1.1.3:~/2026_IFAC/resources/maps/maps/map/
+    miru@10.1.1.3:~/2026_IFAC/resources/maps/map/
 ```
 
 지도 이름을 `map`이 아닌 것으로 하려면 폴더, 두 파일, yaml 안의 `image:`를 모두 같은 이름으로 맞춘다
-(`resources/maps/maps/<이름>/<이름>.png`, `<이름>.yaml`). 복사한 뒤 젯슨에서 다시 빌드한다.
+(`resources/maps/<이름>/<이름>.png`, `<이름>.yaml`). 복사한 뒤 젯슨에서 다시 빌드한다.
 
 ```bash
 colcon build --packages-select particle_filter_cpp
@@ -225,7 +225,7 @@ colcon build --packages-select particle_filter_cpp
 오프라인 궤적 생성기(GUI) 결과:
 
 ```bash
-scp -r ~/2026_IFAC/resources/raceline/map_raceline \
+scp -r ~/2026_IFAC/resources/raceline/real/map \
     miru@10.1.1.3:~/2026_IFAC/resources/raceline/
 ```
 

@@ -43,7 +43,7 @@ OUTPUT_FILES = ("centerline.csv", "global_waypoints.csv", "global_waypoints.json
 
 
 def default_output_dir(map_yaml: Path) -> Path:
-    return REPO_ROOT / "resources" / "raceline" / f"{map_yaml.stem}_raceline"
+    return REPO_ROOT / "resources" / "raceline" / "real" / map_yaml.stem
 
 
 @dataclass(frozen=True)
@@ -233,7 +233,7 @@ def normalize_gui_values(values: dict[str, Any]) -> dict[str, Any]:
 
 
 def first_existing_map() -> Path:
-    return REPO_ROOT / "resources/maps/maps/map/map.yaml"
+    return REPO_ROOT / "resources/maps/map/map.yaml"
 
 
 def default_gui_values() -> dict[str, Any]:
