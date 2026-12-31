@@ -22,7 +22,8 @@ gym 브리지가 없으면 여기서 기다린다. 같은 `ROS_DOMAIN_ID`에서 
 위치추정은 `localization:=mcl`(기본, `particle_filter_cpp`) 또는 `localization:=kicp`(`kinematic_localization`)다.
 둘 중 하나만 켜진다.
 
-`planner`는 `lattice`(기본, `lattice_planner`) 또는 `p3`(`local_planning` + `state_machine`)다.
+`planner`는 `lattice`(기본, `lattice_planner`) 또는 `p3`(`local_planning` + `state_machine`)다. 둘 다 장애물
+회피와 상대차 크루즈를 하며, 장애물 검출기도 고른 쪽 launch가 함께 켠다.
 
 주요 인자는 `map_name`, `planner`, `use_sim_time`, `start_obstacle_detector`, `start_control`,
 `with_opponent`이다. 현재 gym 브리지는 `/clock`을 발행하지 않으므로 기본값은
@@ -58,10 +59,10 @@ bringup/sim/new_map.py map                           # 기본 트랙으로 돌�
 | `max_speed` | `9.0` m/s | launch 인자 | 40초 주행 2회에서 접촉은 없었으나 헤어핀 장애물과의 간격이 4~13 cm이고, 6번 중 1번은 그 앞에서 거의 멈췄다. 여유가 필요하면 `1.5`(14 cm) |
 | `min_speed` | `2.0` m/s | launch 인자 | 코너 감속의 하한. 3 이상이면 헤어핀 장애물 앞에서 거의 멈추거나 갇힌다 |
 | `localization_match_distance` | `0.5` m | launch 인자 | `kicp`에서만 쓴다. 맵에 없는 장애물이 정합에 섞여 위치가 1 m 이상 틀어지는 것을 막는다 |
-| `safety_margin_m` (`planner:=p3`) | `0.15` m | `config/sim_local_planning.yaml` | 0.08에서는 장애물 여유가 1~7 cm뿐이거나 접촉한다 |
+| `half_width_m`, `front_length_m`, `rear_length_m` | `0.155`, `0.29`, `0.29` m | `config/sim_lattice_planner.yaml` | gym은 차 위치를 차체 중심으로 보고 충돌을 검사한다. 실차 값과 다르다 |
+| `safety_margin_m` (p3, 사용 안 함) | `0.15` m | `config/sim_local_planning.yaml` | 0.08에서는 장애물 여유가 1~7 cm뿐이거나 접촉한다 |
 
-`start_control:=false`로 띄우고 제어를 따로 실행할 때는 속도를 직접 넘긴다. `planner:=p3`는 이 속도로
-시험하지 않았으므로 `max_speed:=1.5`를 함께 준다.
+`start_control:=false`로 띄우고 제어를 따로 실행할 때는 속도를 직접 넘긴다.
 
 ```bash
 ros2 launch f1tenth_control control_sim.launch.py max_speed:=9.0 min_speed:=2.0
