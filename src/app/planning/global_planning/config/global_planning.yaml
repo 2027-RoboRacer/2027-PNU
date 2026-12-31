@@ -7,12 +7,12 @@ global_planning_node:
 global_trajectory_publisher_node:
   ros__parameters:
     # The initial global_waypoints.json is read from <output_base_dir>/<raceline_name>/.
-    # An empty raceline_name means "<map_name>_raceline" (e.g. resources/raceline/map_raceline).
+    # An empty raceline_name means "<map_name>" (e.g. resources/raceline/real/map).
     # Relative paths resolve from the `ros2 launch` working directory, so launch from the
     # repository root.
     # NOTE: global_planning.launch.py overrides map_name and raceline_name with its launch
     # arguments (map_name defaults to the F1_MAP env).
-    output_base_dir: "resources/raceline"
+    output_base_dir: "resources/raceline/real"
     map_name: "map"
     raceline_name: ""
     # map_path: ""   # optional source-directory override

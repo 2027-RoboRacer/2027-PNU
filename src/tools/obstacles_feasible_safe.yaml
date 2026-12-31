@@ -1,8 +1,8 @@
 # map_feasible_safe 레이싱라인 기준 장애물 배치 (d > 0 이면 경로 왼쪽)
-map_yaml: resources/maps/maps/map/map.yaml
-raceline_json: resources/raceline/map_feasible_safe/global_waypoints.json
+map_yaml: resources/maps/map/map.yaml
+raceline_json: resources/raceline/real/map_feasible_safe/global_waypoints.json
 waypoint_key: global_traj_wpnts_iqp
-output_prefix: resources/maps/maps/map_obstacles_feasible_safe/map_obstacles_feasible_safe
+output_prefix: resources/maps/map_obstacles_feasible_safe/map_obstacles_feasible_safe
 start_s: 0.0
 gui:
   default_size: 0.4

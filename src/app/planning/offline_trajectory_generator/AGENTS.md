@@ -10,9 +10,9 @@ There are TWO independent generators here; know which one you are touching:
   "Forza generator" section at the bottom before editing any `forza_*` file.
 
 They share no source file or parameter YAML. Their generated bundles live under
-`resources/raceline/<name>/` (default `<map stem>_raceline`, Forza `<map stem>_raceline/forza`);
+`resources/raceline/real/<name>/` (default `<map stem>`, Forza `<map stem>/forza`);
 keep each generator's map/variant subdirectory distinct. Maps are read from
-`resources/maps/maps/<name>/<name>.yaml`.
+`resources/maps/<name>/<name>.yaml`.
 
 Rules:
 - Do not add ROS 2 runtime dependencies here.

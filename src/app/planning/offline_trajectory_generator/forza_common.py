@@ -110,7 +110,7 @@ def add_generator_arguments(parser: argparse.ArgumentParser) -> None:
         "--output-dir",
         type=Path,
         default=None,
-        help="Output directory. Defaults to resources/raceline/<map_name>_raceline.",
+        help="Output directory. Defaults to resources/raceline/real/<map_name>.",
     )
     parser.add_argument("--waypoint-step", type=float, default=0.25, help="Final waypoint spacing [m].")
     parser.add_argument("--optimizer-step", type=float, default=0.46, help="Internal optimizer spacing [m].")
@@ -252,7 +252,7 @@ def add_generator_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def default_output_dir(map_path: Path) -> Path:
-    return REPO_ROOT / "resources" / "raceline" / f"{Path(map_path).stem}_raceline"
+    return REPO_ROOT / "resources" / "raceline" / "real" / Path(map_path).stem
 
 
 def resolve_output_dir(args: argparse.Namespace) -> Path:

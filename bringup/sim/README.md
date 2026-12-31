@@ -55,7 +55,7 @@ KEEP_SIM=1 ~/2026_IFAC/bringup/sim/run.sh stop   # gym 브리지는 남기고 �
 
 | 변수 | 기본값 | 설명 |
 |---|---|---|
-| `SIM_MAP_NAME` | `map` | 지도 `resources/maps/maps/<이름>/`과 전역 경로 `resources/raceline/sim_raceline/<이름>_raceline/` 선택. 지도를 추가한 뒤에는 `colcon build`를 다시 한다 |
+| `SIM_MAP_NAME` | `map` | 지도 `resources/maps/<이름>/`과 전역 경로 `resources/raceline/sim/<이름>/` 선택. 지도를 추가한 뒤에는 `colcon build`를 다시 한다 |
 | `F1_PLANNER` | `lattice` | `lattice`만 가능. p3(`local_planning`)는 주석 처리해 두었다 |
 | `F1SIM_WS` | `~/f1sim_C` → `~/sim_ws` → `~/f1tenth_gym` 순서로 탐색 | f1tenth_gym_ros 워크스페이스 경로. 현재 PC는 `~/sim_ws` |
 | `IFAC_WS` | 스크립트 위치에서 자동 계산 | 이 저장소의 워크스페이스 루트 |

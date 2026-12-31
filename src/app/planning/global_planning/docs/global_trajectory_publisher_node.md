@@ -10,7 +10,7 @@ RViz 마커를 ROS 2 토픽으로 반복 발행한다. 주행 중 참조 경로�
 1. 시작 시 JSON 디렉터리를 다음 우선순위로 결정한다.
    - `map_path`가 비어 있지 않으면 `<map_path>/global_waypoints.json`
    - 아니면 `raceline_name`이 있으면 `<output_base_dir>/<raceline_name>/global_waypoints.json`
-   - 아니면 `<output_base_dir>/<map_name>_raceline/global_waypoints.json`
+   - 아니면 `<output_base_dir>/<map_name>/global_waypoints.json`
 2. 파일을 열고 JSON 번들로 역직렬화한다. 파일이 없거나 비었거나 파싱에 실패하면 번들을
    발행하지 않는다.
 3. 읽은 번들을 메모리에 유지하고 `publish_period_sec`마다 다시 발행한다.
@@ -50,7 +50,7 @@ RViz 마커를 ROS 2 토픽으로 반복 발행한다. 주행 중 참조 경로�
 | 파라미터 | 기본값 | 설명 |
 | --- | --- | --- |
 | `output_base_dir` | `resources/raceline` | JSON 번들 상위 디렉터리 |
-| `map_name` | `map` | `raceline_name`이 비었을 때 `<output_base_dir>/<map_name>_raceline` 선택 |
+| `map_name` | `map` | `raceline_name`이 비었을 때 `<output_base_dir>/<map_name>` 선택 |
 | `raceline_name` | `""` | `<output_base_dir>` 아래 경로 폴더 이름. 한 지도에 여러 버전의 경로를 둘 때 쓴다 |
 | `map_path` | `""` | 설정하면 위 두 값보다 우선하는 디렉터리 |
 | `publish_markers` | `true` | RViz 마커 발행 |
@@ -81,10 +81,10 @@ ros2 launch global_planning global_planning.launch.py map_name:=map
 같은 지도의 다른 버전 경로나 Forza처럼 별도로 생성한 번들을 쓰려면 폴더 이름을 `raceline`으로 준다.
 
 ```bash
-ros2 launch global_planning global_planning.launch.py map_name:=map raceline:=map_raceline/forza
+ros2 launch global_planning global_planning.launch.py map_name:=map raceline:=map/forza
 ```
 
-이 경우 `resources/raceline/map_raceline/forza/global_waypoints.json`이 시작 전에
+이 경우 `resources/raceline/real/map/forza/global_waypoints.json`이 시작 전에
 존재해야 하며 첫 랩부터 해당 라인을 사용한다.
 
 ## 7. 확인 절차

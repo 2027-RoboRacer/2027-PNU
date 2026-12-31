@@ -8,9 +8,9 @@ Rules:
 - Add or update launch files under `launch/` whenever node parameters are required.
 - Launch files must load installed package-share resources so source and install layouts behave alike.
 - Install `config/`, `launch/`, and `docs/` from the package. The package owns no maps; maps
-  live in `resources/maps/maps/<name>/` and racelines in `resources/raceline/<name>/`.
+  live in `resources/maps/<name>/` and racelines in `resources/raceline/real/<name>/`.
 - Prefer `f110_msgs/WpntArray` for waypoint topics.
 - Keep standalone/offline trajectory generation outside this package; the planning tool under
   `src/app/planning/offline_trajectory_generator` owns generation.
-- Keep the default waypoint CSV (`resources/raceline/sim_raceline/map_raceline/global_waypoints.csv`, resolved from the launch working directory) aligned with the simulator map used by `f1sim`; if `global_waypoints_csv` changes to a different map, update docs and any simulator run instructions in the same change.
+- Keep the default waypoint CSV (`resources/raceline/sim/map/global_waypoints.csv`, resolved from the launch working directory) aligned with the simulator map used by `f1sim`; if `global_waypoints_csv` changes to a different map, update docs and any simulator run instructions in the same change.
 - User-facing package documentation must be written in Korean under `docs/`.

@@ -26,9 +26,9 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[5]
-MAP = REPO / 'resources/maps/maps/map/map.yaml'
+MAP = REPO / 'resources/maps/map/map.yaml'
 REFERENCE_MAP = MAP  # 벽 필터 기준 지도. 위치추정 지도와 같은 좌표계여야 한다
-RACELINE = REPO / 'resources/raceline/sim_raceline/map_raceline/global_waypoints.json'
+RACELINE = REPO / 'resources/raceline/sim/map/global_waypoints.json'
 GYM = Path.home() / 'f1tenth_sim'
 
 # 상대차 속도(중앙값) -> (상대차 speed_scale, 내 차 max_speed). 내 차가 들이받지 않는 조합.

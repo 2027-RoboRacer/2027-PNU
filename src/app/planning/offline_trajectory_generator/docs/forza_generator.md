@@ -23,7 +23,7 @@ SLAM 맵(ROS map_server 호환 YAML + 이미지) 하나로부터
 | 최적화 | L-BFGS-B (`mincurv`, `d_ratio`, `centerline`) | **QP 반복 최소곡률 (`mincurv_iqp`)** |
 | 세선화 | OpenCV ximgproc / Zhang-Suen | **scikit-image Lee thinning** |
 | 트랙폭 | distance/raycast/hybrid | **watershed + distance transform** |
-| 기본 출력 | `resources/raceline/<맵>_raceline/` | `resources/raceline/<맵>_raceline/forza/` |
+| 기본 출력 | `resources/raceline/real/<맵>/` | `resources/raceline/real/<맵>/forza/` |
 
 > ⚠️ 둘은 같은 파일명(`global_waypoints.json` 등)을 씁니다. 출력 디렉터리를 분리해 두었으니
 > 같은 경로로 겹쳐 쓰지 마세요. 마지막에 실행한 쪽이 이깁니다.
@@ -164,7 +164,7 @@ if expected_length > 0.0 and abs(expected_length / length - 1.0) >= 0.15:
    from forza_common import load_map
    from forza_trajectory_gui import forza_filter_map
 
-   MAP = Path("resources/maps/maps/map/map.yaml")   # 대상 맵으로 교체
+   MAP = Path("resources/maps/map/map.yaml")   # 대상 맵으로 교체
    info, image, _ = load_map(MAP, unknown_as_free=False)
    filtered = forza_filter_map(image, info, 17.10619469, 7)  # 쓰려는 임계·커널과 동일하게
    skel = np.asarray(skeletonize(filtered, method="lee"), dtype=np.uint8)
@@ -226,7 +226,7 @@ python3 forza_trajectory_gui.py
 ```bash
 cd src/app/planning/offline_trajectory_generator
 python3 forza_trajectory_gui.py \
-  --map-yaml ../resources/maps/maps/map/map.yaml \
+  --map-yaml ../resources/maps/map/map.yaml \
   --expected-centerline-length 42.7723 \
   --output-dir output/map/forza \
   --render-test /tmp/forza_preview.png
