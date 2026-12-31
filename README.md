@@ -281,6 +281,7 @@ ros2 launch f1tenth_control control_real.launch.py max_speed:=1.5      # 5. 제�
 4. **PR:** 제목 맨 앞에 요청한 사람의 파트를 대괄호로 적는다. AI를 공용으로 쓰면 PR이 모두 같은 계정으로 올라가기
    때문이다. `[Localization]`, `[Perception]`, `[Global Planning]`, `[Local Planning]`, `[Control]` 중 하나를 쓴다.
    예: `[Localization] MCL 초기 위치 검증 추가`
+   AI는 채팅 제목을 보고 파트를 판단하고, 그래도 모르면 PR을 올리기 전에 물어본다.
 
    본문에는 바꾼 것, 이유, 확인한 방법을 적는다. 팀원 2명이 승인하면 병합한다. 승인 뒤에 새로 푸시하면
    승인이 취소되므로 다시 받아야 한다.
