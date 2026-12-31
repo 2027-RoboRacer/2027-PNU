@@ -6,8 +6,8 @@
     bringup/sim/new_map.py mytrack --raceline mytrack_v2   # switch to another raceline version
     bringup/sim/new_map.py map                             # back to the default track
 
-The map is stored as resources/maps/maps/<name>/<name>.{png,yaml} and the raceline in
-resources/raceline/sim_raceline/<name>_raceline/ (or the folder given with --raceline), so localization, the
+The map is stored as resources/maps/<name>/<name>.{png,yaml} and the raceline in
+resources/raceline/sim/<name>/ (or the folder given with --raceline), so localization, the
 obstacle detector, global planning and the gym all read the same map.
 """
 
@@ -24,8 +24,8 @@ import yaml
 from PIL import Image
 
 REPO = Path(__file__).resolve().parents[2]
-MAPS = REPO / "resources" / "maps" / "maps"
-RACELINES = REPO / "resources" / "raceline" / "sim_raceline"
+MAPS = REPO / "resources" / "maps"
+RACELINES = REPO / "resources" / "raceline" / "sim"
 GENERATOR_DIR = REPO / "src/app/planning/offline_trajectory_generator"
 MAX_CURVATURE = 1.25  # lattice_planner max_curvature_radpm
 MIN_WALL_DISTANCE = 0.25  # 차 반폭 0.155 m + 벽 여유 0.10 m
@@ -120,7 +120,7 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name", help="맵 이름 (영문, 숫자, _, -)")
     parser.add_argument("map_yaml", nargs="?", type=Path, help="새 맵의 yaml. 없으면 전환만 한다")
-    parser.add_argument("--raceline", help="resources/raceline/sim_raceline 아래 경로 폴더 이름 (기본: <맵 이름>_raceline)")
+    parser.add_argument("--raceline", help="resources/raceline/sim 아래 경로 폴더 이름 (기본: <맵 이름>)")
     parser.add_argument("--reverse", action="store_true", help="주행 방향을 반대로 만든다")
     parser.add_argument("--force", action="store_true", help="같은 이름으로 만든 맵과 경로를 다시 만든다")
     parser.add_argument("--gym", type=Path, help="f1tenth_gym_ros 워크스페이스",
@@ -129,7 +129,7 @@ def main():
     name_pattern = r"[A-Za-z0-9_-]+"
     if not re.fullmatch(name_pattern, args.name):
         parser.error("맵 이름은 영문, 숫자, _, -만 쓸 수 있습니다")
-    raceline = args.raceline or f"{args.name}_raceline"
+    raceline = args.raceline or args.name
     if not re.fullmatch(name_pattern, raceline):
         parser.error("경로 폴더 이름은 영문, 숫자, _, -만 쓸 수 있습니다")
 

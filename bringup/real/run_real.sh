@@ -23,8 +23,8 @@
 # Env overrides:
 #   F1_HOST=miru@10.1.1.1        # Jetson SSH target
 #   F1_MAP_NAME=map              # map name (mcl/global/local 의 map_name:= 인자).
-#                                #   지도: resources/maps/maps/<이름>/<이름>.yaml
-#   F1_RACELINE=                 # resources/raceline/ 아래 경로 폴더. 비우면 <이름>_raceline
+#                                #   지도: resources/maps/<이름>/<이름>.yaml
+#   F1_RACELINE=                 # resources/raceline/real/ 아래 경로 폴더. 비우면 <이름>
 #   F1_PLANNER=lattice           # local role 이 띄울 플래너: lattice 만 가능 (p3 는 주석 처리)
 #   F1_SCAN_HZ=5                 # foxglove role 이 만드는 /slow_scan 의 Hz
 #

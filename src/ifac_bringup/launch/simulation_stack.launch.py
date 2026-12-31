@@ -50,14 +50,14 @@ def lock_single_instance(context):
 
 
 def select_map(context):
-    """Read the map straight from resources/maps/maps/<name>/, so a new map needs no rebuild."""
+    """Read the map straight from resources/maps/<name>/, so a new map needs no rebuild."""
     name = LaunchConfiguration("map_name").perform(context)
     map_base = Path(LaunchConfiguration("maps_dir").perform(context)) / name / name
     return [
         SetLaunchConfiguration("map_yaml", str(map_base.with_suffix(".yaml"))),
-        # 비우면 지도 이름에 _raceline을 붙인 폴더를 읽는다.
+        # 비우면 지도 이름과 같은 폴더를 읽는다.
         SetLaunchConfiguration(
-            "raceline", LaunchConfiguration("raceline").perform(context) or f"{name}_raceline"),
+            "raceline", LaunchConfiguration("raceline").perform(context) or name),
     ]
 
 
@@ -116,9 +116,9 @@ def generate_launch_description():
     map_name = LaunchConfiguration("map_name")
     use_sim_time = LaunchConfiguration("use_sim_time")
     workspace_root = Path(get_package_prefix("ifac_bringup")).parent.parent
-    default_maps_dir = str(workspace_root / "resources" / "maps" / "maps")
+    default_maps_dir = str(workspace_root / "resources" / "maps")
     default_raceline_dir = os.environ.get(
-        "IFAC_RACELINE_DIR", str(workspace_root / "resources" / "raceline" / "sim_raceline")
+        "IFAC_RACELINE_DIR", str(workspace_root / "resources" / "raceline" / "sim")
     )
 
     localization_args = {
@@ -216,7 +216,7 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "raceline",
             default_value="",
-            description="Raceline folder under raceline_dir (default: <map_name>_raceline)",
+            description="Raceline folder under raceline_dir (default: <map_name>)",
         ),
         DeclareLaunchArgument(
             "use_sim_time",
