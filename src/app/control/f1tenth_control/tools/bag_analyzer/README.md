@@ -1,5 +1,8 @@
 # bag_analyzer — 주행 rosbag 통합 분석 도구
 
+> **컨트롤 점검(경로·속도·조향 추종, 보정값 추천)은 [웹앱](webapp/README.md)에 있다.** 설치 없이 `webapp/webapp.html`을
+> 열고 bag 폴더를 끌어다 놓는다. 자율주행 구간만 분석한다. 아래 `analyze_bag.py`는 전체 구간을 본다.
+
 F1TENTH 실차/시뮬 주행 rosbag 하나를 넣으면 **자체 실행형 `report.html`** 하나를 만든다.
 셰이크다운마다 bag → HTML → 브라우저로 원인 분석 + 튜닝 방향을 바로 본다.
 
