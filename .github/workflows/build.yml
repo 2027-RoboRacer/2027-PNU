@@ -1,0 +1,55 @@
+# PR마다 전체 빌드와 단위 테스트를 돌린다. 설명은 README의 "협업 방법"에 있다.
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 같은 PR에 새로 푸시하면 이전 검사는 취소한다.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    container: ros:humble-ros-base
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y sudo
+          rosdep update
+          ./install_scripts/install_humble_dependencies.sh
+
+      - name: Build ROS packages
+        run: |
+          source /opt/ros/humble/setup.bash
+          colcon build --symlink-install --event-handlers console_cohesion+
+
+      - name: Build offline trajectory generator
+        run: |
+          src=src/app/planning/offline_trajectory_generator
+          cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$src/build" -j"$(nproc)"
+
+      # 노드를 띄우는 테스트끼리 토픽이 섞이지 않도록 한 패키지씩 돌린다.
+      - name: Run unit tests
+        run: |
+          source /opt/ros/humble/setup.bash
+          source install/setup.bash
+          colcon test --executor sequential --event-handlers console_cohesion+
+
+      - name: Check for new test failures
+        run: python3 .github/scripts/check_test_results.py build .github/known_test_failures.txt

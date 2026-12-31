@@ -14,6 +14,9 @@ sudo apt-get install -y \
   libeigen3-dev libopencv-dev libyaml-cpp-dev nlohmann-json3-dev \
   python3-numpy python3-scipy python3-tk python3-yaml
 
+# ROS의 setup.bash는 정의되지 않은 변수를 읽으므로 set -u를 잠시 끈다.
+set +u
 source /opt/ros/humble/setup.bash
+set -u
 cd "$WORKSPACE"
 rosdep install --from-paths src --ignore-src --rosdistro humble -r -y
