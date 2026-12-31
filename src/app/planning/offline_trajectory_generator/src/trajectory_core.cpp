@@ -1251,7 +1251,7 @@ fs::path default_output_dir(const fs::path& map_yaml) {
   while (!current.empty()) {
     if (fs::is_directory(current / "resources" / "raceline") &&
         fs::is_directory(current / "src")) {
-      return current / "resources" / "raceline" / map_yaml.stem();
+      return current / "resources" / "raceline" / (map_yaml.stem().string() + "_raceline");
     }
     if (current == current.root_path()) break;
     current = current.parent_path();

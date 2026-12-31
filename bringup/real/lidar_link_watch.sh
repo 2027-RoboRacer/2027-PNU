@@ -21,7 +21,6 @@
 #   충돌 1.3 초 뒤 라이다가 죽고 urg_node 가 89 초 내내 "Not Connected" 였는데, 현장에서
 #   "이더넷 링크가 끊긴 것"과 "라이다 본체가 죽은 것"을 가를 계기가 없었다. 전자는 허브
 #   재부착으로 살아나고 후자는 안 살아난다.
-#   (docs: src/app/localization/kinematic_localization/docs/kinematic_localization.md §10-7)
 #
 # 환경변수:
 #   LIDAR_PROBE_COUNT=5     기동 점검에 던질 ping 개수

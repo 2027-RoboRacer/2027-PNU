@@ -70,16 +70,6 @@ install(DIRECTORY launch/
   FILES_MATCHING PATTERN "*.py"
 )
 
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../../../../resources/maps/new_map_con/
-  DESTINATION share/${PROJECT_NAME}/maps
-  FILES_MATCHING
-    PATTERN "*.csv"
-    PATTERN "*.yaml"
-    PATTERN "*.yml"
-    PATTERN "*.pgm"
-    PATTERN "*.png"
-)
-
 install(DIRECTORY docs/
   DESTINATION share/${PROJECT_NAME}/docs
   FILES_MATCHING PATTERN "*.md"

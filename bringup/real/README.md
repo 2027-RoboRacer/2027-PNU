@@ -34,7 +34,7 @@ ssh로 붙어 실행합니다. `bringup/sim/`의 런처 구조를 실차용으�
 기본 시각화는 **Foxglove**입니다 — 레이아웃에 페인이 들어 있고, 본체 PC 브라우저에서
 app.foxglove.dev → *Open connection* → `ws://10.1.1.1:8765`로 붙습니다.
 RViz가 필요하면 `~/2026_IFAC/bringup/real/run_real.sh rviz`(젯슨 X-forward + bag) 또는 `... rvizlocal`(본체 RViz만).
-⚠️ `rvizlocal`이 싣는 `kicp_real.rviz`는 **safety 브랜치에 없습니다**(main에만 있음) — 기본 `rviz2`로 뜹니다.
+`rvizlocal`은 `F1_RVIZ_CFG`로 준 설정 파일을 싣고, 없으면 기본 `rviz2`로 뜹니다.
 rosbag 녹화는 젯슨에서 `f1rec` alias로 따로 돌립니다.
 
 ⚠️ **2번 창이 진단의 반쪽이다.** 응답이 끊기면 라이다 **이더넷 링크**가 죽은 것이고,
@@ -139,10 +139,8 @@ ping은 되는데 `/scan`만 멈추면 **라이다 본체/드라이버**다. 202
   - 되돌리기: 그 export 한 줄 삭제 (백업 `~/.zshrc.bak.20260826`).
   - 검증(2026-08-26 젯슨): 같은 범위의 두 노드 간 토픽 목록·`topic echo` 왕복 정상.
 - terminator 템플릿의 `title`에 **쉼표(,)를 넣으면 크래시**합니다(리스트로 파싱됨). 쉼표 금지.
-- 🔑 **RViz는 `src/app/localization/kinematic_localization/rviz/kicp_real.rviz`를 기본으로 싣습니다** — 모든 구독이
-  **BEST_EFFORT · Depth 1**입니다. 경기장 WiFi가 시끄러울 때 RELIABLE 구독자는 발행자에게
-  역압을 걸고, KICP는 단일스레드 실행기라 그 역압에 노드가 통째로 섭니다
-  (`docs/kinematic_localization.md` §10-7-7 — ⚠️ 이 절은 **main 브랜치에만** 있습니다).
+- 🔑 **RViz 설정(`F1_RVIZ_CFG`)은 모든 구독을 BEST_EFFORT · Depth 1로 둡니다.** 경기장 WiFi가 시끄러울 때 RELIABLE 구독자는 발행자에게
+  역압을 걸어 발행 노드가 멈출 수 있습니다.
   RELIABLE 발행자 ↔ BEST_EFFORT 구독자는 정상
   매칭이라 **데이터는 그대로 옵니다**. 다른 설정을 쓰려면 `F1_RVIZ_CFG=<경로>`.
   ⚠️ `/map` 구독이 Volatile이라 **맵이 뜨는 데 최대 10초** 걸립니다(고장 아님).
@@ -216,14 +214,22 @@ ros2 run nav2_map_server map_saver_cli -f ~/slam_toolbox/map
 맵(점유격자):
 
 ```bash
+ssh miru@10.1.1.3 'mkdir -p ~/2026_IFAC/resources/maps/maps/map'
 scp ~/slam_toolbox/map.png ~/slam_toolbox/map.yaml \
-    miru@10.1.1.3:~/2026_IFAC/resources/maps/kinematic_localization/
+    miru@10.1.1.3:~/2026_IFAC/resources/maps/maps/map/
+```
+
+지도 이름을 `map`이 아닌 것으로 하려면 폴더, 두 파일, yaml 안의 `image:`를 모두 같은 이름으로 맞춘다
+(`resources/maps/maps/<이름>/<이름>.png`, `<이름>.yaml`). 복사한 뒤 젯슨에서 다시 빌드한다.
+
+```bash
+colcon build --packages-select particle_filter_cpp
 ```
 
 오프라인 궤적 생성기(GUI) 결과:
 
 ```bash
-scp -r ~/2026_IFAC/resources/raceline/map \
+scp -r ~/2026_IFAC/resources/raceline/map_raceline \
     miru@10.1.1.3:~/2026_IFAC/resources/raceline/
 ```
 

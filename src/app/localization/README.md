@@ -1,8 +1,7 @@
 # Localization
 
-`/pf/pose/odom`, `map -> odom` TF, `/map`을 발행하는 패키지가 두 개 있다. 둘을 동시에 켜지 않는다.
+`/pf/pose/odom`, `map -> odom` TF, `/map`은 `monte_carlo_localization`(패키지명 `particle_filter_cpp`, 파티클 필터)이 발행한다.
+위치추정 패키지는 이것 하나다.
 
-- `monte_carlo_localization`(패키지명 `particle_filter_cpp`): 파티클 필터. 기본값이다.
-- `kinematic_localization`: Kinematic-ICP. `F1_LOCALIZATION=kicp`로 선택한다.
-
-원본 맵은 `resources/maps/kinematic_localization/`에 있고 빌드 시 각 패키지 share로 설치된다.
+원본 맵은 `resources/maps/maps/<지도 이름>/<지도 이름>.yaml`, `.png`에 있고 빌드 시 `particle_filter_cpp` share의
+`maps/<지도 이름>/`으로 설치된다.

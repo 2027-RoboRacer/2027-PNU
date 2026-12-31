@@ -6,7 +6,7 @@
 #   ./bringup/real/local.sh
 #
 # Panes (실차 실행 순서, 전부 젯슨 ssh):
-#   1 bringup(시각동기화 → sudo jetson_clocks && f110) · 2 ping 192.168.0.10 · 3 kinematic_localization
+#   1 bringup(시각동기화 → sudo jetson_clocks && f110) · 2 ping 192.168.0.10 · 3 MCL(particle_filter_cpp)
 #   4 global_planning · 5 local_planning(+obstacle_detector) · 6 state_machine · 7 control
 #   RViz+bag 은 이 레이아웃에 없다 — 별도 창에서 ./bringup/real/run_real.sh rviz
 #

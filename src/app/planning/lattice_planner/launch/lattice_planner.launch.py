@@ -7,14 +7,17 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    # 검출기 벽 필터의 기준맵은 런타임 /map과 좌표계가 같은 kissmap 렌더여야 한다.
-    default_reference_map = os.path.join(
-        get_package_share_directory("kinematic_localization"), "maps", "map_kissmap_render.yaml")
+    # 검출기 벽 필터의 기준맵은 위치추정이 쓰는 지도와 좌표계가 같아야 한다.
+    # 지도는 particle_filter_cpp(MCL)가 빌드할 때 자기 share/maps로 설치한다.
+    default_reference_map = PathJoinSubstitution([
+        get_package_share_directory("particle_filter_cpp"), "maps",
+        LaunchConfiguration("map_name"), [LaunchConfiguration("map_name"), ".yaml"],
+    ])
     detector = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(
             get_package_share_directory("obstacle_detector"), "launch",
@@ -46,6 +49,11 @@ def generate_launch_description():
             description="true: detector uses /ego_racecar/odom; false: real vehicle /pf/pose/odom",
         ),
         DeclareLaunchArgument("start_obstacle_detector", default_value="true"),
+        DeclareLaunchArgument(
+            "map_name",
+            default_value=os.environ.get("F1_MAP", "map"),
+            description="Selects the default reference_map maps/<map_name>/<map_name>.yaml",
+        ),
         DeclareLaunchArgument(
             "reference_map",
             default_value=default_reference_map,

@@ -20,6 +20,97 @@ jazzy의 rosbag2 **기본 저장 형식이 mcap**이라 `--storage sqlite3` 없�
 2. **URL 공유:** claude.ai 아티팩트로 게시된 링크를 팀원에게. (아티팩트 CSP가 WASM을 막으면
    1번 또는 자체 호스팅으로. GitHub Pages 등에 `webapp.html` 올리면 영구 팀 URL이 된다.)
 
+## 컨트롤 점검 — 자율주행 구간만 분석 (2026-12-30)
+
+결과 화면 맨 위의 표다. **이 표와 아래 모든 그래프는 자율주행 구간만 쓴다.**
+
+### 녹화 (Jetson)
+
+```bash
+ros2 bag record -o ~/run_$(date +%m%d_%H%M%S) /drive_mode /drive /ackermann_cmd /teleop /odom /pf/pose/odom /global_waypoints /local_waypoints /commands/servo/position /commands/motor/speed /sensors/servo_position_command /sensors/core /sensors/imu/raw /scan /tf /tf_static
+```
+
+A(자율)를 누르기 전에 시작하고, 끝나면 `Ctrl+C`를 누른다. 생긴 폴더를 `webapp.html`에 끌어다 놓는다.
+
+### 자율주행 구간을 고르는 방법
+
+1. `/drive_mode`가 `autonomous`인 동안
+2. `/drive_mode`가 없으면 `/ackermann_cmd`가 `/drive`와 같은 동안
+3. 둘 다 없으면 전체를 분석하고 화면에 경고를 띄운다
+
+수동으로 바뀐 랩은 랩 타임에서 뺀다. 자율 구간이 없는 bag은 분석하지 않고 이유를 알려 준다.
+
+### 항목과 계산 방법
+
+| 항목 | 계산 방법 | 필요한 토픽 |
+|---|---|---|
+| 경로 추종 오차, 한쪽 쏠림 | `/pf/pose/odom` 위치와 레이싱 라인의 좌우 거리 (왼쪽이 +) | `/pf/pose/odom`, `/global_waypoints` |
+| 직선 흔들림 | 직선에서 조향 명령이 앞뒤 0.5초 평균을 기준으로 오간 크기와 횟수 | 위와 같음, 명령 |
+| 속도 추종 | 명령 속도와 `/odom` 속도 비교. 가장 잘 겹치는 시간 차이가 지연 | `/ackermann_cmd`(없으면 `/drive`), `/odom` |
+| 속도 환산값 | 0.5초마다 `/odom` 거리 ÷ `/pf/pose/odom` 거리. 추천값 = 사용 중인 값 × 비율 | `/pf/pose/odom`, `/commands/motor/speed` |
+| 조향 추종 | 실제 조향각 = atan(축거 × 요레이트 ÷ 속도)를 `(k × 명령 + 중심 오차) ÷ (1 + K × 속도² ÷ 축거)`에 맞춘다. k = 좌우 배율, K = 언더스티어 | IMU 또는 `/pf/pose/odom` |
+| 조향 환산값 | gain 추천 = 사용 중인 gain ÷ 좌우 평균 비율, offset 추천 = offset − gain × 중심 오차 | 위와 같음, `/commands/servo/position` |
+| IMU 회전 방향·크기 | IMU 회전량 ÷ 위치추정 회전량. 다르면 이 비율로 IMU를 보정해 쓴다 | IMU, `/pf/pose/odom` |
+| 서보 한계 | 명령한 서보 값이 드라이버가 실제로 낸 범위를 벗어난 시간 | `/sensors/servo_position_command` |
+| 배터리, VESC, 저속 구간 | 최저 전압, 오류 코드, 전류, 온도, 2300 ERPM 미만 비율 | `/sensors/core`, `/commands/motor/speed` |
+| 토픽 끊김 | 자율 구간 안에서 연속한 두 메시지의 최대 간격 | 각 토픽 |
+
+사용 중인 gain과 offset은 입력하지 않는다. 명령과 VESC로 나간 값을 비교해 bag에서 되찾는다.
+
+### 수치 수정
+
+점검 결과로 `vesc.yaml` 보정값과 `control_real.launch.py` 인자의 추천값을 만들고, 고른 값을 넣은 명령을 보여 준다.
+**페이지가 차의 설정을 직접 고치지는 않는다.** 사람이 명령을 복사해 실행한다.
+
+1. 추천이 있는 첫 단계만 켜져 있다. 단계는 차량 보정 → 앞보기 거리 → 가감속·언더스티어 → 속도 올리기 순서다.
+2. "바꿀 값"은 직접 고칠 수 있다. 고치면 자동으로 켜진다.
+3. ① 명령은 Jetson의 `vesc.yaml` 두 개(install, src)를 백업한 뒤 값만 바꾼다. 실행 뒤 bringup을 다시 켠다.
+4. ② 명령은 제어기를 새 값으로 켠다. launch 인자는 저장되지 않으므로 기본값과 다른 값은 모두 명령에 들어간다.
+5. 다시 녹화해 비교한다.
+
+| 설정값 | 추천 방법 |
+|---|---|
+| `max_steering_left/right` | 서보 범위에서 낼 수 있는 각. **줄여야 할 때만** 추천한다 |
+| `l1_offset` | 직선이 흔들리면 +0.1 m, 흔들리지 않는데 코너 오차가 20 cm를 넘으면 −0.1 m |
+| `steering_trim_lag` | 측정된 조향 지연 (0.03초 넘게 다를 때) |
+| `prebrake_decel`, `base_max_accel` | 실제 속도가 명령과 0.3 m/s 넘게 벌어진 동안 낸 감속(여유 10 %), 가속. 낮춰야 할 때만 추천한다 |
+| `understeer_gradient_left/right` | 위 K (0.005 넘게 다를 때) |
+| `max_lateral_accel`, `max_speed` | 올리는 값은 추천하지 않는다. 미끄러진 흔적이 있으면 그때 그립의 80 % |
+
+위치추정이 0.5 m 넘게 튀었거나 자율 구간을 구분하지 못한 bag에서는 추천값을 자동으로 켜지 않는다.
+제어기의 "지금 값"은 bag에 없어서 저장소 기본값이나 지난번에 복사한 값으로 채운다. launch 기본값을 바꾸면 `app.html`의 `TUNE`도 고친다.
+보정값의 최종 확인은 [drive_calibration](../../../../drive_calibration/docs/drive_calibration_node.md)으로 한다.
+
+### 결과 저장
+
+결과 화면 위쪽의 **결과 파일로 저장**은 점검 표, 수치 수정 표, 명령을 `<bag 이름>_analysis.md`로 내려받는다. **결과 복사**는 같은 글을 클립보드에 넣는다.
+표의 "바꿀 값"을 고친 뒤 누르면 고친 값이 들어간다. 그래프는 들어가지 않으므로, 다시 보려면 bag을 보관해 둔다.
+아티팩트에서는 `downloads` 기능을 선언해야 파일 저장이 된다. 막힌 환경에서는 글을 화면에 띄우고 선택해 준다.
+
+### 읽을 때 주의
+
+- 판정 기준은 `app.html`의 `CT`에 모아 둔 **첫 주행용 제안값**이다. 위치 350 ms와 회피 경로 300 ms만 제어기의 실제 정지 조건이다. 배터리는 3셀로 가정했다.
+- 추천값은 위치추정이 맞다는 전제로 계산한다. 위치가 튄 bag의 추천값은 쓰지 않는다. 속도 환산값은 줄자로, 조향 환산값은 bag 2개 이상으로 확인한 뒤 바꾼다.
+- 짧은 코너에서는 조향 배율이 최대 8 %p 틀렸다(아래 검증). 조향 gain은 bag 하나로 정하지 않는다.
+- 시간은 bag에 기록된 시각이다. 노트북에서 무선으로 녹화하면 지연과 끊김이 실제보다 크게 나온다.
+- 회피 주행을 하면 레이싱 라인에서 벗어나므로 경로 오차가 커진다.
+- 조향 포화와 코너 판정에 쓰는 `MAX_STEER`(0.41)는 이전 차 값이다. 새 차의 조향 한계는 "서보 한계" 줄로 본다.
+
+### 검증
+
+ROS 없이 만든 가상 bag으로 확인했다. **실차 bag으로는 아직 확인하지 않았다.**
+
+| 가상 bag에 넣은 값 | 결과 |
+|---|---|
+| 오차 없음 (`.db3`, `.mcap`) | 전 항목 정상, 두 형식 결과 같음 |
+| 바퀴 거리 +6.06 %, 조향 85 %, 중심 +0.020 rad, IMU 부호 반대, 위치 0.6초 끊김, 오류 코드 4 | +6.1 %, 85~87 %, +0.021 rad, −100 %, 600 ms, 4 |
+| 조향 왼쪽 95 %, 오른쪽 78 % | 95 %, 77 % |
+| 언더스티어 왼쪽 0.014, 오른쪽 0.019, 조향 100 % | 0.014, 0.022, 조향 100 %, 106 % |
+| 언더스티어 0.020 / 0.026, 조향 85 %, 중심 −0.015 rad | 0.020 / 0.021, 조향 84 % / 77 %, −0.014 rad |
+| 가속 한계 3.0, 감속 한계 2.0 m/s² | 3.0, 2.0 |
+| 가짜 `vesc.yaml`에 ① 명령과 되돌리기 명령 실행 | 값만 바뀌고 주석은 그대로, 되돌리기 정상 |
+| `/drive_mode` 없음 / 수동만 있음 | 구간을 같게 찾음 / 분석하지 않고 안내 |
+
 ## 파일
 - `app.html` — 앱 본체(CSS/HTML/JS). sql.js는 토큰(`__WASM_B64__`, `/*__SQLJS_GLUE__*/`)으로 주입.
 - `vendor/sql-wasm.js`, `vendor/sql-wasm.wasm` — 벤더링된 sql.js 1.10.3 (SQLite WASM).
@@ -145,8 +236,7 @@ a_lat의 p95라, 노이즈 한 샘플이 물리 상한(11 m/s²)을 스치기만
 
 ## 지원 토픽
 `/odom`(속도·pose), `/tf`(map 프레임 복원), `/sensors/imu/raw`·`/imu/data`, `/scan`,
-`/estop_lock`, `/joy`, `/commands/motor/brake`. `/global_waypoints`·`/drive`가 있으면 추후
-명령 vs 실측 비교도 확장 가능(현재 실측 기반).
+`/estop_lock`, `/joy`, `/commands/motor/brake`. 컨트롤 점검에 쓰는 토픽은 위 표를 본다.
 
 ## ❌ 제거된 섹션 (2026-08-15) — 되살리기 전에 읽을 것
 
