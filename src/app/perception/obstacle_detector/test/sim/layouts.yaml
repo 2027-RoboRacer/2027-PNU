@@ -1,4 +1,4 @@
-# 시뮬레이션 장애물 배치. s, d는 resources/raceline/sim_fast/map 레이싱 라인 기준 [m], size는 정사각형 한 변 [m].
+# 시뮬레이션 장애물 배치. s, d는 resources/raceline/sim_raceline/map_raceline 레이싱 라인 기준 [m], size는 정사각형 한 변 [m].
 # 상대차는 레이싱 라인을 그대로 따라가므로, 상대차와 함께 쓰는 배치는 |d| >= 0.45로 비켜 놓는다.
 empty: []
 online:        # 레이싱 라인 위. 상대차 없이만 사용

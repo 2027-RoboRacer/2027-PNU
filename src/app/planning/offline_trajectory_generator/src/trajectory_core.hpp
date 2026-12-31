@@ -35,7 +35,7 @@ struct Trajectory {
 // All generator parameters (defaults match the former argparse defaults).
 struct Args {
   fs::path map_yaml;
-  fs::path output_dir;  // empty -> <repo>/resources/raceline/<map stem>
+  fs::path output_dir;  // empty -> <repo>/resources/raceline/<map stem>_raceline
   double waypoint_step = 0.1;
   double optimizer_step = 0.2;
   double safety_width = 0.35;

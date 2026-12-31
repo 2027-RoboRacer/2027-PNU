@@ -29,7 +29,13 @@ def generate_launch_description():
     output_base_dir_arg = DeclareLaunchArgument(
         "output_base_dir",
         default_value=os.environ.get("IFAC_RACELINE_DIR", "resources/raceline"),
-        description="Directory containing <map_name>/global_waypoints.json",
+        description="Directory containing <raceline>/global_waypoints.json",
+    )
+    # 한 지도에 여러 버전의 경로를 둘 수 있다. 비우면 <map_name>_raceline 폴더를 읽는다.
+    raceline_arg = DeclareLaunchArgument(
+        "raceline",
+        default_value="",
+        description="Raceline folder under output_base_dir (default: <map_name>_raceline)",
     )
 
     use_sim_time_arg = DeclareLaunchArgument(
@@ -50,6 +56,7 @@ def generate_launch_description():
         parameters=[params, {
             "map_name": LaunchConfiguration("map_name"),
             "output_base_dir": LaunchConfiguration("output_base_dir"),
+            "raceline_name": ParameterValue(LaunchConfiguration("raceline"), value_type=str),
         }, use_sim_time],
     )
 
@@ -67,6 +74,7 @@ def generate_launch_description():
         params_arg,
         map_name_arg,
         output_base_dir_arg,
+        raceline_arg,
         use_sim_time_arg,
         global_republisher,
         frenet_odom,

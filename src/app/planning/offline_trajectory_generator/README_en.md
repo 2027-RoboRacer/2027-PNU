@@ -27,17 +27,17 @@ To check while adjusting parameters with the GUI, use the following command.
 python3 src/app/planning/offline_trajectory_generator/trajectory_gui.py
 ```
 
-On the first run, select a map such as `resources/maps/kinematic_localization/map.yaml`.
+On the first run, select a map such as `resources/maps/maps/map/map.yaml`.
 
 When creating a trajectory for f1sim, select the same map YAML as `map_path` in
-f1sim's `config/sim.yaml`. The legacy `new_map_con` CSV is stored separately under
-`resources/maps/new_map_con/`.
+f1sim's `config/sim.yaml`. `new_map_con` also reads
+`resources/raceline/sim_raceline/map_raceline/global_waypoints.csv` by default.
 
 If you want to open a specific map from the start, pass it as follows.
 
 ```bash
 python3 src/app/planning/offline_trajectory_generator/trajectory_gui.py \
-  --map-yaml resources/maps/kinematic_localization/map.yaml
+  --map-yaml resources/maps/maps/map/map.yaml
 ```
 
 The left side of the screen shows the map path, save location, and trajectory parameters. The numeric parameters are grouped under the `Sampling`, `Track & safety`, `Speed profile`, `Map cleanup`, `Centerline`, `Min-curvature`, and `Straightening` subheadings so the item you want is easy to find. The right side shows the centerline and RT lane together over the map image. When you change a slider or checkbox, it automatically recomputes after a short moment and the overlay is refreshed.
@@ -63,8 +63,8 @@ To generate only the files directly via the CLI, use the following command.
 
 ```bash
 src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
-  --map-yaml resources/maps/kinematic_localization/map.yaml \
-  --output-dir resources/raceline/map \
+  --map-yaml resources/maps/maps/map/map.yaml \
+  --output-dir resources/raceline/map_raceline \
   --velocity-limits-csv src/app/planning/offline_trajectory_generator/config/velocity_limits.csv \
   --debug-image
 ```
@@ -72,7 +72,7 @@ src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
 If you omit the output directory, the default is as follows.
 
 ```text
-resources/raceline/<map_yaml_file_name>/
+resources/raceline/<map_yaml_file_name>_raceline/
 ```
 
 ## 3. Main Options
@@ -184,7 +184,7 @@ When using the GUI, you can check steps 3-5 directly on screen and then just pre
 id,s,x_m,y_m,psi_rad,kappa_radpm,vx_mps,ax_mps2,d_left,d_right
 ```
 
-The CSV format uses the same 10-column structure as `resources/maps/new_map_con/base_track.csv`. `d_left`/`d_right` are the distances [m] from each waypoint to the left/right track boundary, computed according to `--width-mode`:
+The CSV format uses the same 10-column structure as `resources/raceline/sim_raceline/map_raceline/global_waypoints.csv`. `d_left`/`d_right` are the distances [m] from each waypoint to the left/right track boundary, computed according to `--width-mode`:
 
 - `hybrid` (default, recommended): directional robust raycast measures left/right boundaries independently. It requires at least 2 consecutive wall pixels so single-pixel noise/holes are ignored, and if a ray leaks through a gap and reaches the max distance it falls back to the distance-transform nearest-wall value. Left/right asymmetry is preserved when the raceline hugs the inside of a curve.
 - `distance`: distance-transform based. Fast, but returns a single nearest-wall value so `d_left == d_right` (no left/right distinction).

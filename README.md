@@ -48,12 +48,12 @@ flowchart LR
 │   ├── sim/                       # 시뮬레이션 실행 스크립트와 Terminator 레이아웃
 │   └── real/                      # 실차 실행 스크립트와 설정
 ├── resources/
-│   ├── maps/                      # 트랙 지도
-│   └── raceline/                  # 생성한 전역 경로(시뮬 기본 경로만 Git에 포함)
+│   ├── maps/maps/<지도 이름>/     # 트랙 지도 (<지도 이름>.png, <지도 이름>.yaml)
+│   └── raceline/<경로 이름>/      # 생성한 전역 경로(시뮬용 sim_raceline/만 Git에 포함)
 ├── src/
 │   ├── ifac_bringup/              # 시뮬 통합 launch 패키지
 │   ├── app/
-│   │   ├── localization/          # MCL, Kinematic-ICP
+│   │   ├── localization/          # MCL
 │   │   ├── perception/            # 장애물·상대차 검출
 │   │   ├── planning/              # 경로 생성기, global/local planning, state machine
 │   │   └── control/               # 주행 제어, 조이스틱 주행 모드, 캘리브레이션, 시뮬 상대차
@@ -72,8 +72,7 @@ flowchart LR
 
 | 파트 | 패키지 | 역할 | 문서 |
 |---|---|---|---|
-| Localization | `particle_filter_cpp` | MCL 위치추정(기본). `/pf/pose/odom`, `map → odom` TF, `/map` | [문서](src/app/localization/monte_carlo_localization/docs/particle_filter.md) |
-| Localization | `kinematic_localization` | Kinematic-ICP 위치추정(대안). MCL과 동시에 켜지 않는다 | [문서](src/app/localization/kinematic_localization/docs/kinematic_localization.md) |
+| Localization | `particle_filter_cpp` | MCL 위치추정. `/pf/pose/odom`, `map → odom` TF, `/map` | [문서](src/app/localization/monte_carlo_localization/docs/particle_filter.md) |
 | Perception | `obstacle_detector` | 정적 장애물 `/static_obs`, `/confirmed_static_obs`와 상대차 `/opp_obs` 검출 | [문서](src/app/perception/obstacle_detector/docs/obstacle_detector_node.md) |
 | Global planning | `offline_trajectory_generator` | 지도에서 레이싱 라인 생성(ROS 패키지가 아닌 도구) | [문서](src/app/planning/offline_trajectory_generator/README.md) |
 | Global planning | `global_planning` | `/global_waypoints` 발행, Frenet 위치 계산 | [문서](src/app/planning/global_planning/docs/global_trajectory_publisher_node.md) |
@@ -123,15 +122,16 @@ cmake --build src/app/planning/offline_trajectory_generator/build
 ## 전역 경로 생성
 
 전역 경로는 주행 중에 만들지 않는다. 생성기가 지도를 읽어
-`resources/raceline/<map_name>/global_waypoints.json`을 만들고, `global_planning`이 시작할 때 한 번 읽는다.
-시뮬 기본 경로는 저장소에 들어 있으므로 시뮬만 돌릴 때는 이 단계를 건너뛴다.
+`resources/raceline/<map_name>_raceline/global_waypoints.json`을 만들고, `global_planning`이 시작할 때 한 번 읽는다.
+시뮬용 경로는 `resources/raceline/sim_raceline/<map_name>_raceline/`에 따로 두며 저장소에 들어 있으므로, 시뮬만 돌릴 때는 이 단계를 건너뛴다.
+폴더 구조와 명령어 전체는 [지도와 전역 경로 가이드](docs/guide/maps_and_racelines.md)에 있다.
 
-저장소 루트에서 실행한다. 다른 트랙이면 두 곳의 `map`을 그 트랙 이름으로 바꾼다.
+저장소 루트에서 실행한다. 다른 트랙이면 세 곳의 `map`을 그 트랙 이름으로 바꾼다.
 
 ```bash
 src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
-  --map-yaml resources/maps/kinematic_localization/map.yaml \
-  --output-dir resources/raceline/map \
+  --map-yaml resources/maps/maps/map/map.yaml \
+  --output-dir resources/raceline/map_raceline \
   --waypoint-step 0.25 --raceline-smooth-sigma 3 \
   --velocity-limits-csv \
     src/app/planning/offline_trajectory_generator/config/velocity_limits.csv
@@ -142,9 +142,11 @@ src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
 - **목표 속도:** 최대 4.0 m/s가 기본이며 `--max-speed`로 바꾼다.
 - **화면에서 조정:** `python3 src/app/planning/offline_trajectory_generator/trajectory_gui.py`
 - **시뮬에서 새 지도 쓰기:** `bringup/sim/new_map.py` 하나로 끝난다([사용법](src/ifac_bringup/README.md#새-맵으로-시뮬-돌리기)).
-- **새 지도를 추가했을 때:** `resources/maps/kinematic_localization/`에 넣고 `colcon build`를 다시 한다.
+- **새 지도를 추가했을 때:** `resources/maps/maps/<지도 이름>/`에 `<지도 이름>.png`, `<지도 이름>.yaml`을 넣는다.
+  시뮬(`simulation_stack.launch.py`)은 이 폴더를 바로 읽고, 실차 launch는 `colcon build`를 다시 해야 읽는다.
 - **경로를 바꿨을 때:** `global_planning`을 다시 시작한다.
-- **실차에 쓰지 않는 경로:** `resources/raceline/sim_fast/`는 목표 속도가 최대 8.7 m/s인 시뮬 전용 경로다.
+- **경로를 여러 버전 둘 때:** `--output-dir resources/raceline/<버전 이름>`으로 만들고 launch에 `raceline:=<버전 이름>`을 붙인다.
+- **실차에 쓰지 않는 경로:** `resources/raceline/sim_raceline/` 아래는 목표 속도가 최대 8.7 m/s인 시뮬용 경로다. 실차는 이 폴더를 읽지 않는다.
 
 생성한 경로는 Git에서 제외되므로 차에는 따로 복사한다.
 
@@ -155,12 +157,13 @@ src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
 `f1tenth_gym_ros`의 `config/sim.yaml`에서 `map_path`를 이 저장소의 지도로 바꾼다. 확장자 없이 절대경로로 적는다.
 
 ```yaml
-map_path: /home/<사용자>/2027-PNU/resources/maps/kinematic_localization/map
+map_path: /home/<사용자>/2027-PNU/resources/maps/maps/map/map
 map_img_ext: .png
 num_agent: 1        # 상대차를 넣으려면 2
 ```
 
-장애물이 있는 트랙은 `map` 대신 `map_obstacles`를 쓴다. 이때도 아래 주행 코드의 `map_name`은 `map`이다.
+장애물이 있는 트랙은 [장애물 지도 도구](src/tools/README.md)로 만든 `resources/maps/maps/map_obstacles/map_obstacles`를
+쓴다. 이때도 아래 주행 코드의 `map_name`은 `map`이다.
 
 ### 2. 실행
 
@@ -193,14 +196,14 @@ ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map
 | `max_speed:=1.5` | 속도 상한. 기본값은 9.0 m/s |
 | `with_opponent:=true` | 상대차 추가. `sim.yaml`의 `num_agent: 2`가 필요하다 |
 | `planner:=p3` | 실차 기본 구성인 `local_planning` + `state_machine` 사용 |
-| `localization:=kicp` | MCL 대신 Kinematic-ICP 사용 |
+| `raceline:=<폴더 이름>` | 경로 폴더(시뮬은 `resources/raceline/sim_raceline/`, 실차는 `resources/raceline/`) 아래 다른 버전의 전역 경로 사용. 기본값은 `<map_name>_raceline` |
 | `start_control:=false` | 차를 움직이지 않고 토픽만 확인 |
 
 시뮬에서는 검출기와 제어기가 시뮬레이터의 실제 위치를 쓴다. 따라서 시뮬 주행이 성공해도 위치추정이
 검증된 것은 아니다.
 
-노드를 창마다 따로 띄우는 Terminator 실행기(`bringup/sim/open_sim.sh`)도 있다. 기본 지도 `ifac_track`이
-저장소에 없으므로 `resources/raceline/map`을 먼저 만들고 `SIM_MAP_NAME=map`을 지정해야 한다.
+노드를 창마다 따로 띄우는 Terminator 실행기(`bringup/sim/open_sim.sh`)도 있다. 기본 지도는 `map`이고
+`SIM_MAP_NAME`으로 바꾼다.
 자세한 내용은 [시뮬레이션 가이드](bringup/sim/README.md)를 참고한다.
 
 ## 실차 실행
@@ -228,8 +231,8 @@ ros2 launch state_machine state_machine.launch.py                      # 4. 주�
 ros2 launch f1tenth_control control_real.launch.py max_speed:=1.5      # 5. 제어
 ```
 
-장애물 회피까지 쓰려면 4번 전에 `ros2 launch local_planning local_planning.launch.py`를 켠다. 새 트랙에서는
-검출기용 벽 지도 `map_kissmap_render.yaml`도 같은 좌표계로 다시 만들어야 한다.
+장애물 회피까지 쓰려면 4번 전에 `ros2 launch local_planning local_planning.launch.py map_name:=map`을 켠다.
+검출기는 위치추정과 같은 지도(`<map_name>.yaml`)를 벽 지도로 읽는다.
 
 | 버튼 | 동작 |
 |---|---|
@@ -251,10 +254,9 @@ ros2 launch f1tenth_control control_real.launch.py max_speed:=1.5      # 5. 제�
 
 | 데이터 | 위치 |
 |---|---|
-| 위치추정·경로 생성용 지도 | `resources/maps/kinematic_localization/` (MCL도 이 폴더를 읽는다) |
-| 생성한 전역 경로 | `resources/raceline/<map_name>/` (Git 제외) |
-| 시뮬 기본 전역 경로 | `resources/raceline/sim_fast/map/` |
-| `new_map_con`용 지도·CSV | `resources/maps/new_map_con/` |
+| 지도 | `resources/maps/maps/<지도 이름>/<지도 이름>.png`, `.yaml` |
+| 생성한 전역 경로 | `resources/raceline/<지도 이름>_raceline/` 또는 `resources/raceline/<버전 이름>/` (Git 제외) |
+| 시뮬용 전역 경로 | `resources/raceline/sim_raceline/<지도 이름>_raceline/` (Git 포함, 시뮬용 속도) |
 | 여러 패키지가 쓰는 외부 코드 | `third_party/` |
 | 한 패키지만 쓰는 외부 코드 | 그 패키지의 `vendor/` 또는 `third_party/` |
 
@@ -300,7 +302,7 @@ AI 도구(Claude, Codex 등)가 따를 규칙은 [AGENTS.md](AGENTS.md)에 있�
 
 | 파트 | 우리 팀이 바꾼 것 |
 |---|---|
-| Localization | 기본 위치추정을 Kinematic-ICP에서 MCL로 교체 |
+| Localization | 위치추정을 Kinematic-ICP에서 MCL로 교체하고 Kinematic-ICP 코드는 삭제 |
 | Perception | 느린 상대차 검출, 가려졌다 나타난 상대차의 ID 유지와 빠른 재검출, 박스를 상대차로 착각하는 문제 개선 |
 | Global planning | 차의 조향 한계를 지키는 경로 생성 방식(`--optimizer feasible`)과 장애물 지도 추가 |
 | Local planning | `lattice_planner` 추가, 시뮬 정적 장애물 충돌 수정, 벽 검사에 실측 차체 위치 반영 |

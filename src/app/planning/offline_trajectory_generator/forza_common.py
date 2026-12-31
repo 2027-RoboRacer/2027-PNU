@@ -25,7 +25,6 @@ from typing import Any, Iterable
 import cv2
 import numpy as np
 import yaml
-from scipy import ndimage
 from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import minimize
 
@@ -105,43 +104,13 @@ def parse_args() -> argparse.Namespace:
 def add_generator_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--map-yaml", type=Path, default=None,
-        help="SLAM map YAML path (map_server format). Required unless --map-kissmap is given.",
-    )
-    parser.add_argument(
-        "--map-kissmap", type=Path, default=None,
-        help="kinematic_localization .kissmap point map. It is rasterized to a "
-             "map_server PGM/YAML pair next to the output and then fed through the "
-             "normal pipeline, so the raceline is built against exactly the geometry "
-             "the localizer registers to. Mutually exclusive with --map-yaml.",
-    )
-    parser.add_argument(
-        "--kissmap-resolution", type=float, default=0.05,
-        help="Cell size [m] of the occupancy grid rasterized from the .kissmap.",
-    )
-    parser.add_argument(
-        "--kissmap-wall-seal", type=float, default=0.0,
-        help="Morphological closing radius [m] used to make the wall loop watertight. "
-             "0 = auto: start at the p99 nearest-neighbour point spacing and grow one "
-             "cell at a time until an enclosed region appears (up to --kissmap-max-seal). "
-             "Closing restores a straight wall's original thickness, so this does NOT "
-             "narrow the corridor — but it does round off free-space corners tighter "
-             "than half the radius.",
-    )
-    parser.add_argument(
-        "--kissmap-max-seal", type=float, default=1.0,
-        help="Upper bound [m] for the automatic wall-seal search. Hitting it means the "
-             "wall loop has a hole wider than this and the map needs re-recording.",
-    )
-    parser.add_argument(
-        "--kissmap-margin", type=float, default=0.5,
-        help="Free border [m] added around the point bounding box. The border ring is "
-             "what the outside-flood-fill starts from, so keep it >= one cell.",
+        help="SLAM map YAML path (map_server format).",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=None,
-        help="Output directory. Defaults to resources/raceline/<map_name>.",
+        help="Output directory. Defaults to resources/raceline/<map_name>_raceline.",
     )
     parser.add_argument("--waypoint-step", type=float, default=0.25, help="Final waypoint spacing [m].")
     parser.add_argument("--optimizer-step", type=float, default=0.46, help="Internal optimizer spacing [m].")
@@ -283,31 +252,19 @@ def add_generator_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def default_output_dir(map_path: Path) -> Path:
-    return REPO_ROOT / "resources" / "raceline" / Path(map_path).stem
+    return REPO_ROOT / "resources" / "raceline" / f"{Path(map_path).stem}_raceline"
 
 
 def resolve_output_dir(args: argparse.Namespace) -> Path:
-    """Output directory for this run, named after whichever map input was given."""
+    """Output directory for this run, named after the map."""
     if getattr(args, "output_dir", None) is not None:
         return Path(args.output_dir)
-    source = getattr(args, "map_kissmap", None) or args.map_yaml
-    return default_output_dir(Path(source))
+    return default_output_dir(Path(args.map_yaml))
 
 
 def validate_args(args: argparse.Namespace) -> None:
-    map_yaml = getattr(args, "map_yaml", None)
-    map_kissmap = getattr(args, "map_kissmap", None)
-    if (map_yaml is None) == (map_kissmap is None):
-        raise RuntimeError("Give exactly one of --map-yaml or --map-kissmap.")
-    if map_kissmap is not None:
-        if args.kissmap_resolution <= 0.0:
-            raise RuntimeError("kissmap-resolution must be positive.")
-        if args.kissmap_wall_seal < 0.0:
-            raise RuntimeError("kissmap-wall-seal must be non-negative (0 = auto).")
-        if args.kissmap_max_seal <= 0.0:
-            raise RuntimeError("kissmap-max-seal must be positive.")
-        if args.kissmap_margin < args.kissmap_resolution:
-            raise RuntimeError("kissmap-margin must be at least one cell.")
+    if getattr(args, "map_yaml", None) is None:
+        raise RuntimeError("--map-yaml is required.")
     if args.waypoint_step <= 0.0 or args.optimizer_step <= 0.0:
         raise RuntimeError("waypoint-step and optimizer-step must be positive.")
     if args.safety_width <= 0.0:
@@ -357,268 +314,6 @@ def load_velocity_limits(path: Path, max_speed: float | None = None) -> np.ndarr
             f"max-speed is {max_speed:.3f} m/s. Extend the table first."
         )
     return np.asarray(limits, dtype=np.float64)
-
-
-# ---------------------------------------------------------------------------
-# .kissmap input
-# ---------------------------------------------------------------------------
-# `.kissmap` is the frozen point map kinematic_localization registers scans
-# against (format defined in src/app/localization/kinematic_localization/src/utils.hpp):
-#
-#   8 bytes  magic "KISSMAP1"
-#   double   voxel_size
-#   double   max_range
-#   uint64   point count
-#   double   x, y, z   x count            (little-endian, map frame)
-#
-# It only ever states "a surface was measured here" — there is no free/unknown
-# information at all. So the conversion has to invent free space, and the one
-# assumption that is always true for a closed track is: the drivable area is the
-# region enclosed by the walls, i.e. everything that the outside cannot reach.
-# That is a border flood fill, not a threshold, which is why this cannot reuse
-# load_map()'s trinary logic directly.
-KISSMAP_MAGIC = b"KISSMAP1"
-KISSMAP_FREE_PIXEL = 254
-KISSMAP_UNKNOWN_PIXEL = 205
-KISSMAP_OCCUPIED_PIXEL = 0
-
-
-def read_kissmap(path: Path) -> tuple[np.ndarray, float, float]:
-    """Return (points_xy [N,2], voxel_size, max_range) from a .kissmap file."""
-    raw = path.read_bytes()
-    header = 8 + 8 + 8 + 8
-    if len(raw) < header or raw[:8] != KISSMAP_MAGIC:
-        raise RuntimeError(f"{path} is not a KISSMAP1 file.")
-    voxel_size, max_range = np.frombuffer(raw, dtype="<f8", count=2, offset=8)
-    count = int(np.frombuffer(raw, dtype="<u8", count=1, offset=24)[0])
-    expected = header + count * 3 * 8
-    if len(raw) < expected:
-        raise RuntimeError(
-            f"{path} is truncated: header claims {count} points "
-            f"({expected} bytes) but the file is {len(raw)} bytes."
-        )
-    points = np.frombuffer(raw, dtype="<f8", count=count * 3, offset=header).reshape(count, 3)
-    if count < 3:
-        raise RuntimeError(f"{path} holds {count} points — not enough to form a track.")
-    return np.ascontiguousarray(points[:, :2]), float(voxel_size), float(max_range)
-
-
-def kissmap_point_gap(points_xy: np.ndarray) -> float:
-    """Largest nearest-neighbour distance between wall points [m].
-
-    The stored points sit on a scan-derived grid (0.07-0.25 m in the maps this repo
-    ships), so painting one cell per point leaves the wall as a dotted line and a flood
-    fill leaks straight through it. Dilating by this distance provably bridges every
-    such gap (a gap g closes at radius g/2) with a factor of two to spare, which the
-    regrow step in `kissmap_to_map_files` needs — see `seal_disk`.
-
-    The MAXIMUM is used, not a percentile: one unbridged gap anywhere is enough to let
-    the fill escape, and on all three maps in this repo the max sits within 1.1-2.7x of
-    the median, so it is not outlier-driven. Override with --kissmap-wall-seal if a map
-    ever carries a genuinely isolated stray point.
-    """
-    from scipy.spatial import cKDTree
-
-    tree = cKDTree(points_xy)
-    # k=2 because the nearest neighbour of a point is itself.
-    spacing = tree.query(points_xy, k=2)[0][:, 1]
-    spacing = spacing[np.isfinite(spacing)]
-    return 0.0 if spacing.size == 0 else float(np.max(spacing))
-
-
-def seal_disk(seal_px: int) -> np.ndarray:
-    return cv2.getStructuringElement(
-        cv2.MORPH_ELLIPSE, (2 * max(1, seal_px) + 1, 2 * max(1, seal_px) + 1)
-    )
-
-
-def seal_walls(occupied: np.ndarray, seal_px: int) -> np.ndarray:
-    """Thicken the wall until the dotted line is watertight.
-
-    ⚠️ This must be a DILATION, not a closing. Closing (dilate then erode) preserves a
-    straight wall's thickness, which is why it looks like the tidier choice — but that
-    same property means it CANNOT bridge a gap between two thin collinear segments: the
-    dilation's waist over a gap g is only sqrt(R^2 - (g/2)^2) high, and the erosion that
-    follows removes anything thinner than the full 2R. Measured on the real Jetson map
-    (1,536 points, 0.10 m spacing): closing produced ZERO enclosed rings at every radius
-    from 0.05 m to 1.00 m, while dilation sealed it at the first cell.
-
-    The corridor loses `seal_px` cells on each side here; `kissmap_to_map_files` grows it
-    back with the same disk afterwards, so the published track widths stay honest.
-    """
-    return cv2.dilate(occupied, seal_disk(seal_px))
-
-
-def enclosed_mask(occupied: np.ndarray) -> np.ndarray:
-    """Cells the image border cannot reach without crossing a wall.
-
-    A `.kissmap` only ever states "a surface was measured here" — it carries no
-    free/unknown information at all. The one assumption that always holds for a
-    closed track is that the drivable area is the region the outside cannot reach,
-    so free space is recovered by a border flood fill rather than a threshold.
-    """
-    height, width = occupied.shape
-    flood = (occupied == 0).astype(np.uint8)
-    if flood[0, 0] == 0:
-        raise RuntimeError(
-            "The .kissmap border cell is already occupied — raise --kissmap-margin."
-        )
-    cv2.floodFill(flood, np.zeros((height + 2, width + 2), dtype=np.uint8), (0, 0), 2)
-    return flood == 1
-
-
-def track_component(enclosed: np.ndarray) -> np.ndarray:
-    """Pick the drivable annulus out of the enclosed regions.
-
-    "Enclosed by walls" alone is not enough: the interior of every infield island is
-    enclosed too, and on the maps in this repo an island interior is often the LARGEST
-    enclosed blob, so "take the biggest" picks the infield and the generator then
-    extracts a centerline that never touches the track. What separates the two is
-    topology — a closed circuit is a RING (it wraps around its infield, so it has at
-    least one hole), an island interior is simply connected. Verified on the
-    2026-08-19 21:45 real-car map: the annulus came out as 86.3 m^2 with a 30.3 m^2
-    hole while the three island interiors (12.3 / 10.5 / 7.5 m^2) had none.
-    """
-    if not bool(np.any(enclosed)):
-        return np.zeros_like(enclosed, dtype=bool)
-    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
-        enclosed.astype(np.uint8), 8
-    )
-    best: np.ndarray | None = None
-    best_area = 0
-    for label in range(1, num_labels):
-        component = labels == label
-        if not bool(np.any(ndimage.binary_fill_holes(component) & ~component)):
-            continue                       # no hole -> island interior, not a circuit
-        area = int(stats[label, cv2.CC_STAT_AREA])
-        if area > best_area:
-            best_area = area
-            best = component
-    return np.zeros_like(enclosed, dtype=bool) if best is None else best
-
-
-# An enclosed pocket smaller than this is LiDAR salt noise, not a track: a corridor
-# one car long is already ~0.5 x 0.3 m, and any real lap encloses two orders of
-# magnitude more than this.
-KISSMAP_MIN_TRACK_AREA_M2 = 1.0
-def kissmap_to_map_files(
-    kissmap_path: Path,
-    output_dir: Path,
-    resolution: float,
-    wall_seal_m: float,
-    margin_m: float,
-    max_seal_m: float,
-) -> Path:
-    """Rasterize a .kissmap into a map_server PGM/YAML pair and return the YAML path.
-
-    The pair is written for real (not held in memory) so the operator can open it in
-    RViz, re-run the generator on it, and diff it against the SLAM map.
-
-    Pipeline: paint one cell per point -> dilate by `seal` so the dotted wall is
-    watertight -> border flood fill -> keep the ring-shaped enclosed region -> dilate
-    that region back by the SAME `seal` so the corridor regains the width the sealing
-    took from it -> subtract the measured wall cells.
-    """
-    points, voxel_size, _ = read_kissmap(kissmap_path)
-    gap_m = kissmap_point_gap(points)
-
-    if wall_seal_m > 0.0:
-        seal_candidates_px = [max(1, int(round(wall_seal_m / resolution)))]
-    else:
-        # Start at the largest point-to-point gap. A gap g is bridged by a dilation of
-        # radius g/2, so this is twice what sealing alone needs — the surplus is what
-        # keeps the regrow step from squeezing back out through the same gap (the
-        # regrow reaches R - sqrt(R^2 - (g/2)^2) past the wall line, which is 9 mm at
-        # R = g = 0.14 m). Grow one cell at a time from there: real SLAM maps also have
-        # genuine holes (a corner the LiDAR never saw) that need more than the dots do.
-        first = max(1, int(math.ceil(max(gap_m, resolution) / resolution)))
-        last = max(first, int(round(max_seal_m / resolution)))
-        seal_candidates_px = list(range(first, last + 1))
-
-    # The border ring must stay free even after the widest dilation, otherwise the flood
-    # fill has no seed. Grow the margin rather than failing.
-    margin = max(margin_m, max(seal_candidates_px) * resolution + 2.0 * resolution)
-    origin_x = float(points[:, 0].min()) - margin
-    origin_y = float(points[:, 1].min()) - margin
-    width = int(math.ceil((float(points[:, 0].max()) - origin_x + margin) / resolution)) + 1
-    height = int(math.ceil((float(points[:, 1].max()) - origin_y + margin) / resolution)) + 1
-
-    painted = np.zeros((height, width), dtype=np.uint8)
-    cols = np.clip(((points[:, 0] - origin_x) / resolution).astype(int), 0, width - 1)
-    rows = np.clip(((points[:, 1] - origin_y) / resolution).astype(int), 0, height - 1)
-    painted[rows, cols] = 1
-
-    seal_px = 0
-    inside = np.zeros((height, width), dtype=bool)
-    for candidate_px in seal_candidates_px:
-        ring = track_component(enclosed_mask(seal_walls(painted, candidate_px)))
-        if not bool(np.any(ring)):
-            continue
-        # Give back exactly what the sealing dilation took: without this the published
-        # d_left/d_right would be understated by `seal` on BOTH sides, which is the very
-        # error this whole change exists to remove.
-        inside = (
-            cv2.dilate(ring.astype(np.uint8), seal_disk(candidate_px)) > 0
-        ) & (painted == 0)
-        seal_px = candidate_px
-        break
-
-    free_area = float(np.count_nonzero(inside)) * resolution * resolution
-    if free_area < KISSMAP_MIN_TRACK_AREA_M2:
-        raise RuntimeError(
-            f"No closed circuit was found in {kissmap_path.name} up to a wall seal of "
-            f"{seal_candidates_px[-1] * resolution:.2f} m. Either the outer wall has a "
-            "gap wider than that — raise --kissmap-max-seal or re-record the missing "
-            "stretch — or the recording covers only part of the loop. Rasterize it once "
-            "with --kissmap-wall-seal set by hand and open the generated PGM to see "
-            "where the boundary is broken."
-        )
-    seal_m = seal_px * resolution
-    # Compare against the FIRST candidate, not gap_m: the first candidate is gap_m
-    # rounded up to a whole cell, so comparing to gap_m fires this note on every map.
-    if wall_seal_m <= 0.0 and seal_px > seal_candidates_px[0]:
-        print(
-            f"[kissmap] NOTE: sealing the wall needed {seal_m:.2f} m but the largest gap "
-            f"between neighbouring points is only {gap_m:.2f} m — the map has real holes, "
-            "not just dotted walls. Free-space corners tighter than the seal radius are "
-            "rounded off by the regrow; check the generated PGM before trusting the "
-            "corridor width."
-        )
-
-    image = np.full((height, width), KISSMAP_UNKNOWN_PIXEL, dtype=np.uint8)
-    image[inside] = KISSMAP_FREE_PIXEL
-    # The measured points are the wall — not the sealing dilation around them.
-    image[painted > 0] = KISSMAP_OCCUPIED_PIXEL
-    # map_server images store row 0 as the TOP row (max y); the grid above is built
-    # bottom-up, so flip before writing (matches pixel_to_world's flip_y).
-    image = np.flipud(image)
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"{kissmap_path.stem}_kissmap"
-    image_path = output_dir / f"{stem}.pgm"
-    yaml_path = output_dir / f"{stem}.yaml"
-    if not cv2.imwrite(str(image_path), image):
-        raise RuntimeError(f"Could not write {image_path}")
-    yaml_path.write_text(
-        f"# Generated from {kissmap_path} by generate_global_trajectory.py\n"
-        f"# kissmap voxel_size: {voxel_size:.3f} m, points: {len(points)}, "
-        f"largest point gap: {gap_m:.3f} m, wall seal: {seal_m:.3f} m\n"
-        f"image: {image_path.name}\n"
-        "mode: trinary\n"
-        f"resolution: {resolution:.6f}\n"
-        f"origin: [{origin_x:.6f}, {origin_y:.6f}, 0.0]\n"
-        "negate: 0\n"
-        "occupied_thresh: 0.65\n"
-        "free_thresh: 0.196\n",
-        encoding="utf-8",
-    )
-    print(
-        f"[kissmap] {kissmap_path.name}: {len(points)} points -> {width}x{height} @ "
-        f"{resolution:.3f} m, largest point gap {gap_m:.3f} m, wall seal {seal_m:.3f} m, "
-        f"drivable area {free_area:.1f} m^2"
-    )
-    print(f"[kissmap] Wrote {yaml_path} / {image_path.name}")
-    return yaml_path
 
 
 def load_map(map_yaml: Path, unknown_as_free: bool) -> tuple[MapInfo, np.ndarray, np.ndarray]:
@@ -1912,17 +1607,6 @@ def write_debug_image(
 
 def generate_trajectory(args: argparse.Namespace) -> GenerationResult:
     validate_args(args)
-    if getattr(args, "map_kissmap", None) is not None:
-        # Rasterize first, then run the ordinary map pipeline on the result — the
-        # generated PGM/YAML is also the artifact the operator inspects in RViz.
-        args.map_yaml = kissmap_to_map_files(
-            Path(args.map_kissmap),
-            resolve_output_dir(args),
-            args.kissmap_resolution,
-            args.kissmap_wall_seal,
-            args.kissmap_margin,
-            args.kissmap_max_seal,
-        )
     map_info, image, free_raw = load_map(args.map_yaml, args.unknown_as_free)
     free_mask = cleanup_free_mask(
         free_raw,
@@ -2013,8 +1697,6 @@ def generate_trajectory(args: argparse.Namespace) -> GenerationResult:
 
 def main() -> int:
     args = parse_args()
-    # Resolved before generation because generate_trajectory() rewrites args.map_yaml
-    # when the input is a .kissmap.
     output_dir = resolve_output_dir(args)
     result = generate_trajectory(args)
 

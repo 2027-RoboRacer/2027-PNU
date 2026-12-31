@@ -1,5 +1,5 @@
-map_yaml: resources/maps/kinematic_localization/map.yaml
-output_dir: /home/sungho/2026_IFAC/resources/raceline/map
+map_yaml: resources/maps/maps/map/map.yaml
+output_dir: ''
 velocity_limits_csv: src/app/planning/offline_trajectory_generator/config/velocity_limits.csv
 optimizer: mincurv
 width_mode: hybrid
