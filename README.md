@@ -76,9 +76,9 @@ flowchart LR
 | Perception | `obstacle_detector` | 정적 장애물 `/static_obs`, `/confirmed_static_obs`와 상대차 `/opp_obs` 검출 | [문서](src/app/perception/obstacle_detector/docs/obstacle_detector_node.md) |
 | Global planning | `offline_trajectory_generator` | 지도에서 레이싱 라인 생성(ROS 패키지가 아닌 도구) | [문서](src/app/planning/offline_trajectory_generator/README.md) |
 | Global planning | `global_planning` | `/global_waypoints` 발행, Frenet 위치 계산 | [문서](src/app/planning/global_planning/docs/global_trajectory_publisher_node.md) |
-| Local planning | `lattice_planner` | 매 주기 다시 계획하는 정적 장애물 회피(시뮬 기본) | [문서](src/app/planning/lattice_planner/docs/lattice_planner_node.md) |
-| Local planning | `local_planning` | 정적 장애물 회피 경로(실차 기본). `state_machine`과 함께 쓴다 | [문서](src/app/planning/local_planning/docs/local_planner.md) |
-| Local planning | `state_machine` | 주행 상태를 정하고 `/local_waypoints` 선택 | [문서](src/app/planning/state_machine/docs/state_machine_node.md) |
+| Local planning | `lattice_planner` | 정적 장애물 회피, 상대차 크루즈 판단, 구간별 속도(시뮬·실차 기본) | [문서](src/app/planning/lattice_planner/docs/lattice_planner_node.md) |
+| Local planning | `local_planning` | 이전 회피 플래너(p3). 쓰지 않으며 빌드에서 빠져 있다 | [문서](src/app/planning/local_planning/docs/local_planner.md) |
+| Local planning | `state_machine` | 장애물 회피 없이 전역 경로만 따라갈 때 `/local_waypoints` 선택 | [문서](src/app/planning/state_machine/docs/state_machine_node.md) |
 | Control | `f1tenth_control` | 조향·속도 제어, 상대차 추종, `/drive` 발행 | [문서](src/app/control/f1tenth_control/README.md) |
 | Control | `drive_mode_manager` | 실차 조이스틱의 수동·자율·비상정지 전환 | [문서](src/app/control/drive_mode_manager/docs/drive_mode_manager.md) |
 | Control | `drive_calibration` | 직진 중립·속도 게인·좌우 조향 게인을 실차로 재서 `vesc.yaml`에 넣을 값을 계산 | [문서](src/app/control/drive_calibration/docs/drive_calibration_node.md) |
@@ -195,7 +195,6 @@ ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map
 |---|---|
 | `max_speed:=1.5` | 속도 상한. 기본값은 9.0 m/s |
 | `with_opponent:=true` | 상대차 추가. `sim.yaml`의 `num_agent: 2`가 필요하다 |
-| `planner:=p3` | 실차 기본 구성인 `local_planning` + `state_machine` 사용 |
 | `raceline:=<폴더 이름>` | 경로 폴더(시뮬은 `resources/raceline/sim_raceline/`, 실차는 `resources/raceline/`) 아래 다른 버전의 전역 경로 사용. 기본값은 `<map_name>_raceline` |
 | `start_control:=false` | 차를 움직이지 않고 토픽만 확인 |
 
@@ -231,7 +230,7 @@ ros2 launch state_machine state_machine.launch.py                      # 4. 주�
 ros2 launch f1tenth_control control_real.launch.py max_speed:=1.5      # 5. 제어
 ```
 
-장애물 회피까지 쓰려면 4번 전에 `ros2 launch local_planning local_planning.launch.py map_name:=map`을 켠다.
+장애물 회피까지 쓰려면 4번 대신 `ros2 launch lattice_planner lattice_planner.launch.py map_name:=map`을 켠다(실차 미검증).
 검출기는 위치추정과 같은 지도(`<map_name>.yaml`)를 벽 지도로 읽는다.
 
 | 버튼 | 동작 |

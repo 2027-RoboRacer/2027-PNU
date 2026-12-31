@@ -1,0 +1,121 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Map
+      Alpha: 0.35
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /map
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Speed Zones
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /speed_zones/markers
+    - Class: rviz_default_plugins/InteractiveMarkers
+      Name: Speed Zone Handles
+      Enabled: true
+      Value: true
+      Interactive Markers Namespace: /speed_zones
+      Show Axes: false
+      Show Descriptions: false
+      Show Visual Aids: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Speed Bars
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /local_waypoints/speed_markers
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Track Bounds
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /trackbounds/markers
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Static Obstacles
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /static_obs/markers
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Opponent
+      Enabled: true
+      Value: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /opp_obs/markers
+    - Class: rviz_default_plugins/Path
+      Name: Local Path
+      Enabled: true
+      Value: true
+      Color: 25; 120; 255
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /local_waypoints/path
+    - Class: rviz_default_plugins/Odometry
+      Name: Car
+      Enabled: true
+      Value: true
+      Keep: 1
+      Covariance:
+        Value: false
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /pf/pose/odom
+  Enabled: true
+  Global Options:
+    Fixed Frame: map
+    Background Color: 48; 48; 48
+  Tools:
+    - Class: rviz_default_plugins/Interact
+      Hide Inactive Objects: true
+    - Class: rviz_default_plugins/MoveCamera
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 24
+      Focal Point:
+        X: -1
+        Y: 2.5
+        Z: 0
+      Pitch: 0.8
+      Yaw: 4.71
+Window Geometry:
+  Width: 1400
+  Height: 900

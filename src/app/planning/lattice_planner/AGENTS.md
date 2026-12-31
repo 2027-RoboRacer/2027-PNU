@@ -7,8 +7,18 @@
 - Replan every cycle. Do not add a latched stop state: a stop must clear as soon as a path exists.
 - Margins may shrink when a gap is tight; the vehicle footprint and curvature limit may not.
 - It publishes `/local_waypoints` and `/state`, so it must never run together with `state_machine`.
-- Messages: `f110_msgs/{WpntArray,ObstacleArray,StateMachine}`, `nav_msgs/{Odometry,Path}` only.
-- Tunables live in `config/lattice_planner.yaml` with the same defaults in `Params`; launch file:
-  `launch/lattice_planner.launch.py`.
+- It owns the CRUISE decision from `/opp_obs`. CRUISE outranks AVOID because the published path is the
+  same either way; keep the hold after losing the opponent, or the speed cap is released into it.
+- Speed zones (`speed_zone_<i>` in m/s, 0 = raceline speed) replace the raceline speed before every other
+  limit. Never let a zone raise the cornering, obstacle, or stop caps. Zones are split evenly from the
+  received path length (`speed_zone_length_m`), so saved indices belong to one raceline.
+- RViz edits must go through the `speed_zone_<i>` parameters so every editor shows the same value.
+- `/static_obs` (unconfirmed) may only lower speed, never change geometry.
+- The YAML holds the measured real chassis. The gym footprint is overridden in
+  `ifac_bringup/config/sim_lattice_planner.yaml`.
+- `lattice_planner.launch.py` also starts `obstacle_detector` with the wall-only reference map.
+- Messages: `f110_msgs/{WpntArray,ObstacleArray,StateMachine}`, `nav_msgs/{Odometry,Path}`,
+  `visualization_msgs/{MarkerArray,InteractiveMarker*}` (speed-zone display and editing) only.
+- Tunables live in `config/lattice_planner.yaml` with the same defaults in `Params`.
 - Add a case to `test/test_lattice_core.cpp` for every avoidance failure found in simulation, and
   keep `docs/lattice_planner_node.md` (Korean) current.

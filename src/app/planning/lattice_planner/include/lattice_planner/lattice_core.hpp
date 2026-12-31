@@ -26,6 +26,20 @@ struct Obstacle
   double d_left{0.0};
 };
 
+struct Opponent
+{
+  double s{0.0};
+  double d{0.0};
+  double half_width{0.0};
+};
+
+// start_s부터 다음 구간 시작 전까지 전역 경로 속도 대신 speed를 쓴다. 0이면 전역 경로 속도 그대로다.
+struct SpeedZone
+{
+  double start_s{0.0};
+  double speed{0.0};
+};
+
 struct Ego
 {
   double s{0.0};
@@ -40,8 +54,9 @@ struct Params
   double max_offset_m{1.0};
   double max_slope{0.5};
   double horizon_m{12.0};
-  double half_width_m{0.155};
-  double half_length_m{0.29};
+  double half_width_m{0.153};
+  double front_length_m{0.455};  // base_link에서 앞범퍼까지
+  double rear_length_m{0.095};   // base_link에서 뒤범퍼까지
   double obstacle_margin_m{0.15};
   double wall_margin_m{0.10};
   double longitudinal_margin_m{0.10};
@@ -57,6 +72,9 @@ struct Params
   double max_lateral_accel_mps2{4.8};
   double decel_mps2{2.0};
   double obstacle_speed_mps{2.0};
+  double caution_speed_mps{2.8};
+  double interference_distance_m{4.0};
+  double interference_lateral_margin_m{0.36};
 };
 
 struct PathPoint
@@ -84,8 +102,15 @@ public:
 
   // 같은 경로를 다시 넣으면 진행 중인 오프셋을 지우므로 경로가 바뀔 때만 부른다.
   void setReference(const std::vector<RefPoint> & reference, double track_length_m);
+  // 구간은 start_s 오름차순이고 첫 구간은 0에서 시작해야 한다. 비우면 전역 경로 속도를 쓴다.
+  void setSpeedZones(const std::vector<SpeedZone> & zones);
   bool ready() const {return !reference_.empty();}
-  Plan plan(const Ego & ego, const std::vector<Obstacle> & obstacles);
+  // cautions는 아직 정적으로 확정되지 않은 물체다. 피하지 않고 경로가 겹칠 때 감속만 한다.
+  Plan plan(
+    const Ego & ego, const std::vector<Obstacle> & obstacles,
+    const std::vector<Obstacle> & cautions = {});
+  // 상대차가 앞쪽 반 바퀴 안에 있고, 가깝거나 현재 계획 경로를 막고 있으면 참이다.
+  bool opponentInterferes(const Ego & ego, const Opponent & opponent) const;
 
 private:
   struct Station
@@ -100,12 +125,14 @@ private:
     int first, int start_d, int start_step, const std::vector<Obstacle> & obstacles,
     double ego_s, double margin_scale, std::vector<int> & offsets) const;
   double offsetAt(double s) const;
+  double targetSpeed(const RefPoint & point) const;
   int wrapStation(int index) const;
   double relativeS(double s, double origin) const;
 
   Params params_;
   std::vector<RefPoint> reference_;
   std::vector<Station> stations_;
+  std::vector<SpeedZone> speed_zones_;
   std::vector<double> offsets_;  // 스테이션별 현재 계획 d [m]
   bool blocked_{false};
   double length_{0.0};

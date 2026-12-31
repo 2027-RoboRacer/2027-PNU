@@ -25,7 +25,7 @@ bringup/sim/new_map.py map        # 시뮬레이터 sim.yaml의 지도 경로를
 | 실차용 경로 | `resources/raceline/<이름>/` | `resources/raceline/<이름>_raceline/` |
 | 경로 버전 고르기 | 없음 | launch 인자 `raceline:=<폴더 이름>`, 실차 스크립트는 `F1_RACELINE` |
 | 위치추정 | MCL(기본) 또는 Kinematic-ICP | MCL만. `kinematic_localization` 패키지 삭제 |
-| 검출기 벽 지도 | `map_kissmap_render.yaml` 고정 | 위치추정과 같은 지도. `local_planning.launch.py`에 `map_name` 인자 추가 |
+| 검출기 벽 지도 | `map_kissmap_render.yaml` 고정 | 위치추정과 같은 지도. `lattice_planner.launch.py`에 `map_name` 인자 추가 |
 
 ### 없어진 인자와 옵션
 
@@ -138,7 +138,7 @@ bringup/sim/new_map.py Spielberg_map        # 경로가 없으면 Spielberg_map_
 | 실행 방법 | 지도를 읽는 곳 | 지도 추가 후 `colcon build` |
 |---|---|---|
 | `simulation_stack.launch.py` | `resources/maps/maps/` (소스) | 필요 없음 |
-| `mcl.launch.py`, `local_planning.launch.py`를 따로 실행 (실차, `open_sim.sh`) | 설치된 패키지 share의 `maps/` | **필요** |
+| `mcl.launch.py`, `lattice_planner.launch.py`를 따로 실행 (실차, `open_sim.sh`) | 설치된 패키지 share의 `maps/` | **필요** |
 
 전역 경로는 어느 경우에도 소스 폴더(`resources/raceline/`)에서 바로 읽으므로 빌드가 필요 없다.
 
@@ -263,10 +263,10 @@ map_img_ext: .png
 ros2 launch particle_filter_cpp mcl.launch.py map_name:=mytrack
 ros2 launch global_planning global_planning.launch.py map_name:=mytrack                       # mytrack_raceline
 ros2 launch global_planning global_planning.launch.py map_name:=mytrack raceline:=mytrack_v2  # 다른 버전
-ros2 launch local_planning local_planning.launch.py map_name:=mytrack
+ros2 launch lattice_planner lattice_planner.launch.py map_name:=mytrack
 ```
 
-- `local_planning.launch.py`에 `map_name`이 새로 생겼다. 검출기 벽 지도를 이 이름으로 고른다.
+- `lattice_planner.launch.py`에 `map_name`이 새로 생겼다. 검출기 벽 지도를 이 이름으로 고른다.
 - `bringup/real/run_real.sh`는 `F1_MAP_NAME`(지도)과 `F1_RACELINE`(경로 버전, 생략 가능)을 읽는다.
 - `bringup/sim/open_sim.sh`는 `SIM_MAP_NAME`(기본 `map`)을 읽는다.
 
