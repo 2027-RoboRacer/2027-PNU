@@ -53,3 +53,4 @@ lattice_planner_node:
     avoid_waypoints_topic: "/avoid_waypoints"
     speed_zone_markers_topic: "/speed_zones/markers"
     speed_markers_topic: "/local_waypoints/speed_markers"
+    speed_text_topic: "/local_waypoints/speed_text"

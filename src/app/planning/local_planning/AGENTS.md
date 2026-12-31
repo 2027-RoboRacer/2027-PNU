@@ -17,7 +17,8 @@
   `ifac_bringup/config/sim_local_planning.yaml`.
 - `local_planning.launch.py` also starts `obstacle_detector` with the wall-only reference map.
 - Messages: `f110_msgs/{WpntArray,OTWpntArray,ObstacleArray}`, `nav_msgs/Odometry`,
-  `visualization_msgs/{MarkerArray,InteractiveMarker*}` (speed-zone display and editing) only.
+  `visualization_msgs/{MarkerArray,InteractiveMarker*}` (speed-zone display and editing),
+  `rviz_2d_overlay_msgs/OverlayText` (current/target speed text) only.
 - Tunables live in `config/local_planning.yaml` with the same defaults in `Params`.
 - Add a case to `test/test_lattice_core.cpp` for every avoidance failure found in simulation, and
   keep `docs/local_planning_node.md` (Korean) current.

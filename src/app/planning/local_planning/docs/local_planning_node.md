@@ -56,6 +56,9 @@ rviz2 -d $(ros2 pkg prefix local_planning)/share/local_planning/rviz/speed_zones
 상한에 걸린 것이다. 크루즈로 상대차에 맞춰 줄이는 속도와 제어의 `max_speed`는 그 뒤에 적용되므로 막대에
 나타나지 않는다. 트랙 경계, 검출된 장애물과 상대차도 보인다.
 
+화면 오른쪽 위에는 차의 **현재** 속도와 지금 위치의 **목표** 속도(위 막대와 같은 값)가 나온다. 위치가 끊기면
+`-`로 바뀐다. 글자 크기와 자리는 RViz의 `Speed Text`에서 바꾼다.
+
 명령으로 바꾸기(정수 대신 `3.0`처럼 소수로 쓴다). RViz의 막대도 함께 움직인다.
 
 ```bash
@@ -78,6 +81,7 @@ ros2 param set /lattice_planner_node speed_zone_3 3.0
 | 발행 | `/avoid_waypoints` | `f110_msgs/OTWpntArray` (항상 한 바퀴 전체. `ot_line`이 `lattice_avoid`면 회피 중) |
 | 발행 | `/speed_zones/markers` | `visualization_msgs/MarkerArray` (구간 표시, RViz용) |
 | 발행 | `/local_waypoints/speed_markers` | `visualization_msgs/MarkerArray` (점별 속도 막대, 보는 쪽이 있을 때만 5 Hz) |
+| 발행 | `/local_waypoints/speed_text` | `rviz_2d_overlay_msgs/OverlayText` (현재·목표 속도 글자, 보는 쪽이 있을 때만 5 Hz) |
 | 양방향 | `/speed_zones/{update,feedback}` | `visualization_msgs/InteractiveMarker*` (RViz에서 속도 조절) |
 
 `state_machine`이 이 경로를 받아 `/local_waypoints`로 내보낸다. **두 노드를 같이 켜야 차가 움직인다.**

@@ -15,6 +15,7 @@ find_package(f110_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(interactive_markers REQUIRED)
+find_package(rviz_2d_overlay_msgs REQUIRED)
 
 add_library(lattice_core STATIC src/lattice_core.cpp)
 target_include_directories(lattice_core PUBLIC include)
@@ -23,7 +24,7 @@ add_executable(local_planning_node src/local_planning_node.cpp)
 target_link_libraries(local_planning_node lattice_core)
 ament_target_dependencies(local_planning_node
   rclcpp nav_msgs geometry_msgs f110_msgs std_msgs visualization_msgs
-  interactive_markers)
+  interactive_markers rviz_2d_overlay_msgs)
 
 install(TARGETS local_planning_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config docs launch rviz DESTINATION share/${PROJECT_NAME})

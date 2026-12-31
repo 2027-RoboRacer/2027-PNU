@@ -15,6 +15,7 @@
 #include "local_planning/lattice_core.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "rviz_2d_overlay_msgs/msg/overlay_text.hpp"
 #include "std_msgs/msg/color_rgba.hpp"
 #include "visualization_msgs/msg/marker_array.hpp"
 
@@ -89,8 +90,13 @@ public:
       std::chrono::duration<double>(1.0 / rate_hz), [this]() {publish();});
     speed_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(
       topic("speed_markers_topic", "/local_waypoints/speed_markers"), reliable);
+    speed_text_pub_ = create_publisher<rviz_2d_overlay_msgs::msg::OverlayText>(
+      topic("speed_text_topic", "/local_waypoints/speed_text"), reliable);
     speed_timer_ = create_wall_timer(
-      std::chrono::milliseconds(200), [this]() {publishSpeeds();});
+      std::chrono::milliseconds(200), [this]() {
+        publishSpeeds();
+        publishSpeedText();
+      });
     // 늦게 켠 RViz에도 보이도록 1초마다 다시 낸다.
     zone_timer_ = create_wall_timer(std::chrono::seconds(1), [this]() {publishZones();});
   }
@@ -434,6 +440,31 @@ private:
     speed_pub_->publish(markers);
   }
 
+  // RViz 화면에 고정되는 숫자: 차의 실제 속도와 지금 위치의 계획 속도. 글자 위치와 색은 RViz 설정에 있다.
+  void publishSpeedText()
+  {
+    if (speed_text_pub_->get_subscription_count() == 0) {
+      return;
+    }
+    char current[16] = "-";
+    char target[16] = "-";
+    if (odom_ && (now() - odom_time_).seconds() < odom_timeout_sec_) {
+      const auto & v = odom_->twist.twist.linear;
+      std::snprintf(current, sizeof(current), "%.1f", std::hypot(v.x, v.y));
+      if (!local_.wpnts.empty()) {
+        const double s = odom_->pose.pose.position.x;
+        const auto nearest = std::min_element(
+          local_.wpnts.begin(), local_.wpnts.end(),
+          [s](const auto & a, const auto & b) {return std::abs(a.s_m - s) < std::abs(b.s_m - s);});
+        std::snprintf(target, sizeof(target), "%.1f", nearest->vx_mps);
+      }
+    }
+    rviz_2d_overlay_msgs::msg::OverlayText msg;
+    msg.action = rviz_2d_overlay_msgs::msg::OverlayText::ADD;
+    msg.text = std::string("현재 ") + current + " m/s\n목표 " + target + " m/s";
+    speed_text_pub_->publish(msg);
+  }
+
   static std::vector<Obstacle> toObstacles(const f110_msgs::msg::ObstacleArray & msg)
   {
     std::vector<Obstacle> obstacles;
@@ -553,6 +584,7 @@ private:
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::TimerBase::SharedPtr zone_timer_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr speed_pub_;
+  rclcpp::Publisher<rviz_2d_overlay_msgs::msg::OverlayText>::SharedPtr speed_text_pub_;
   rclcpp::TimerBase::SharedPtr speed_timer_;
 };
 

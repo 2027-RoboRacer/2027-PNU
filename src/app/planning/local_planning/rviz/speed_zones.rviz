@@ -97,6 +97,34 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /pf/pose/odom
+    - Class: rviz_2d_overlay_plugins/TextOverlay
+      Name: Speed Text
+      Enabled: true
+      Value: true
+      Align Bottom: false
+      Invert Shadow: false
+      Overtake BG Color Properties: true
+      Overtake FG Color Properties: true
+      Overtake Position Properties: true
+      Background Color: 0; 0; 0
+      Background Alpha: 0.5
+      Foreground Color: 255; 255; 255
+      Foreground Alpha: 1
+      font: Noto Sans CJK KR
+      text size: 22
+      line width: 2
+      width: 260
+      height: 90
+      hor_alignment: right
+      hor_dist: 20
+      ver_alignment: top
+      ver_dist: 20
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /local_waypoints/speed_text
   Enabled: true
   Global Options:
     Fixed Frame: map
