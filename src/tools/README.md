@@ -4,6 +4,7 @@
 
 - `lap_referee`: 랩 판정
 - `lap_timer`: 랩타임 표시
+- [`rosbag_analyzer`](rosbag_analyzer/README.md): rosbag(`.db3`)을 브라우저에서 자동 분석
 - `bake_obstacles.py`: Frenet `(s, d)` 위치의 정적 장애물을 ROS map 사본에 굽는 오프라인 도구
 
 앱 패키지는 이 디렉터리의 패키지에 의존하지 않는다.
