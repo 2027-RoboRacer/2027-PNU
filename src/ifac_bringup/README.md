@@ -22,8 +22,8 @@ gym 브리지가 없으면 여기서 기다린다. 같은 `ROS_DOMAIN_ID`에서 
 
 위치추정은 MCL(`particle_filter_cpp`)이다.
 
-`planner`는 `lattice`(`local_planning`)만 가능하다. 장애물 회피와 상대차 크루즈를 하며, 장애물 검출기도
-함께 켠다.
+`planner`는 `lattice`(`local_planning`)만 가능하다. 장애물 회피 경로를 만들며, 장애물 검출기도 함께 켠다.
+상태 판단과 크루즈는 `state_machine`이 맡고, 통합 launch가 둘 다 켠다.
 
 주요 인자는 `map_name`, `raceline`, `planner`, `use_sim_time`, `start_obstacle_detector`, `start_control`,
 `with_opponent`이다. `raceline`은 `resources/raceline/sim/` 아래 폴더 이름이며, 비우면 `<map_name>`을 읽는다. 현재 gym 브리지는 `/clock`을 발행하지 않으므로 기본값은

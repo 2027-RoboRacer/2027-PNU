@@ -9,7 +9,7 @@
 #   mcl       3  particle_filter_cpp     map_name:=$F1_MAP_NAME
 #   global    4  global_planning         map_name:=$F1_MAP_NAME  (F1_RACELINE 을 주면 raceline:= 도)
 #   local     5  local_planning (+obstacle_detector)  map_name:=$F1_MAP_NAME
-#   state     6  state_machine                          (글로벌 주행 전용. global.terminator 가 F1_PLANNER=p3 로 켠다)
+#   state     6  state_machine                          (local 창이 없으면 전역 경로만 따라간다)
 #   control   7  f1tenth_control                  (마지막에 띄울 것)
 #   rviz         젯슨 ssh -X: RViz + rosbag(PAUSED 시작)   — 기본 레이아웃에는 없다
 #   rvizlocal    본체 PC 에서 RViz 만
@@ -45,7 +45,7 @@ REALDIR="${0:A:h}"
 IFAC="${REALDIR:h:h}"                   # repo root (bringup/real/run_real.sh -> repo root)
 JETSON="${F1_HOST:-miru@10.1.1.1}"
 MAP_NAME="${F1_MAP_NAME:-map}"
-PLANNER="${F1_PLANNER:-lattice}"          # p3 는 global.terminator 의 state 창에서만 쓴다
+PLANNER="${F1_PLANNER:-lattice}"
 DOMAIN="${ROS_DOMAIN_ID:-70}"
 SCAN_HZ="${F1_SCAN_HZ:-5}"          # foxglove role: /scan -> /slow_scan 솎음 주기(Hz)
 
@@ -177,11 +177,6 @@ case "$role" in
     esac
     ;;
   state)                                 # 6 — /state + /local_waypoints
-    # local_planning 이 같은 두 토픽을 내므로 state_machine 을 함께 켜면 제어 입력이 충돌한다.
-    if [[ "$PLANNER" != p3 ]]; then
-      print -P "%F{cyan}[state] local_planning 이 /state 와 /local_waypoints 를 낸다 — state_machine 은 켜지 않는다%f"
-      exec zsh -i
-    fi
     remote 15 "cd ~/2026_IFAC && sc && ros2 launch state_machine state_machine.launch.py"
     ;;
   control|ego)                           # 7 — L1 + 자전거 역모델 -> /drive (마지막에 띄울 것)

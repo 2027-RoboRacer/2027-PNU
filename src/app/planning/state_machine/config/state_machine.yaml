@@ -10,14 +10,11 @@ state_machine_node:
     opponent_topic: "/opp_obs"
 
     frame_id: "map"
-    default_state: "global"
 
-    # /state의 FSM 평가/heartbeat 주기입니다. local waypoint는 Frenet odom 이벤트로 발행합니다.
-    # GLOBAL/CRUISE의 /local_waypoints는 검증된 /global_waypoints 배열 전체를 창 없이 통과합니다
-    # (2026-08-26, docs/global_passthrough_proposal.md). 옛 waypoint_num 창 파라미터는 삭제됨.
+    # /state 주기. /local_waypoints는 local_planning 경로를 받는 즉시 내보낸다.
     publish_rate_hz: 20.0
 
-    # AVOID는 모든 상태에서 최우선입니다. CRUISE는 /opp_obs의 is_interfering=true로 진입합니다.
+    # 경로는 항상 local_planning의 것을 쓴다. CRUISE는 속도 상한만 더하므로 AVOID보다 우선한다.
     allow_avoid_transition: true
     # 🟢 CRUISE 진입 ON. **활성화 3요소를 항상 같이 켜고 같이 끈다**:
     #    이 값 / obstacle_detector 의 dynamic_min_translation_m 0.18 /
@@ -30,27 +27,19 @@ state_machine_node:
     #    데드존(~2.5 m/s) 아래다. stale 이 지속되면 재출발이 막힐 수 있다(run_0821_092111).
     #    transition_global 과 같은 값을 그대로 쓰고 있으며, 변경은 별도 제안으로 다룬다.
     allow_cruise_transition: true
-    local_path_confirmation_window_size: 3
-    local_path_confirmation_min_hits: 2
 
     # GLOBAL은 검증 후 정적 경로로 계속 사용하며, 발행자 침묵은 경고만 냅니다.
     global_publisher_warn_timeout_sec: 5.0
     # 모든 local waypoint 출력에 공통 적용하는 Frenet freshness 게이트입니다.
     frenet_stale_timeout_sec: 5.0
+    # local_planning 경로가 이보다 오래 끊기면 /local_waypoints를 멈춰 제어가 안전 정지하게 한다.
+    avoid_path_timeout_sec: 0.5
     # 마지막 /opp_obs가 이 시간보다 오래되면 간섭 없음으로 보고 CRUISE에서 GLOBAL로 복귀합니다.
     opponent_stale_timeout_sec: 0.3
-    # 🟢 2026-08-26 신설: CRUISE -> GLOBAL 이탈 M-of-N(프레임 단위). 최근
-    #    cruise_exit_window_size 회 FSM 평가(10 Hz) 중 "간섭 없음" 표가
-    #    cruise_exit_min_hits 회 이상이어야 이탈합니다. 검출기의 순간 공백(ID 스위치·
-    #    재확인 창·NaN 필터링) 한 장이 곧바로 이탈로 이어지면 cruise_controller 가 그 사이
-    #    maximum_speed 펄스를 날리고 PID가 리셋되어 급재접근 -> emergency stop -> 완전 정지
-    #    -> 구동계 데드존(~2.5 m/s) 재출발 지연이 생깁니다. 3-of-5 = 약 0.3~0.5 s 확인 창이고,
-    #    정상 소실이라면 opponent_stale_timeout_sec(0.3 s)과 합쳐 수 틱 안에 확정됩니다.
-    #    ⚠️ 진입(GLOBAL->CRUISE)은 즉시입니다 — 감속=안전 방향이고 이미 p_on/p_off Schmitt
-    #    트리거가 있습니다. 이탈만 맵니다(캡 해제=위험 방향).
-    cruise_exit_window_size: 5
-    cruise_exit_min_hits: 3
-    invalid_local_path_policy: "global_fallback"
+    # CRUISE 이탈: 최근 window회(20 Hz) 중 min_hits회 이상 "간섭 없음"이어야 한다. 30/30은 1.5초 동안
+    # 계속 없어야 풀린다는 뜻이다. 빨리 풀면 잠깐 가려진 상대차로 가속한다. 진입은 즉시다.
+    cruise_exit_window_size: 30
+    cruise_exit_min_hits: 30
 
     # 간섭 판단(CRUISE 진입/유지)은 이 노드가 /opp_obs 의 위치·속도·공분산으로 직접 수행한다.
     # 🔴 2026-08-22 복구: 8010b2f9 포팅이 이 술어를 지우고 detector 의 is_interfering
@@ -93,28 +82,5 @@ state_machine_node:
     #    OR 결합의 (a) 종방향 경로에 쓰인다.
     interference_ego_front_offset_m: 0.455
 
-    # AVOID -> GLOBAL 복귀 계약 (2026-08-16 개정).
-    # 장애물 제거 판정의 단일 소유자는 플래너입니다. 플래너가 남은 blocking cluster가
-    # 없음을 확인한 뒤 발행하는 ot_line 표식이 있어야만 아래 거리·횡오차·지속시간 검사를
-    # 평가합니다. FSM이 /static_obs와 ego 횡위치로 같은 것을 중복 판정하던
-    # has_front_static_obstacle / stopped_path_clear 계열은 제거했습니다(ego가 회피
-    # 오프셋에 있으면 라인 위 장애물과 겹치지 않아 오판, 플래너와 다른 토픽 사용).
+    # local_planning이 회피 중이 아닐 때 ot_line에 넣는 값. 다르면 AVOID다.
     handoff_ot_line: "raceline_global_handoff"
-    enter_global_sec: 0.5
-    enter_global_threshold: 0.2
-    # 경로 끝에서 거꾸로 잰 tail 창의 **호 길이**[m]. local_planning의
-    # state_handoff_tail_distance_m와 반드시 같은 값이어야 합니다 — 플래너는 핸드오프
-    # 루프를 회전해 ego를 정확히 이 tail 구간의 첫 점에 놓습니다. 값이 어긋나면 tail이
-    # ego에서 (플래너값-FSM값)만큼 떨어진 곳에서 시작해 게이트가 성립하지 않습니다
-    # (2026-08-16 11:26/11:28 백: 플래너 6.0 / FSM 1.0 불일치로 8랩 전이 0회 실측).
-    #
-    # ⚠️ 비율(enter_global_tail_ratio)로 되돌리지 마십시오. 비율은 "무엇의 몇 %"가
-    # 경로 종류마다 달라집니다 — 핸드오프 루프는 트랙 한 바퀴(43 m)라 10%가 4.3 m지만
-    # 회피 경로는 12 m라 1.2 m가 되어 창이 3.5배 요동합니다. 2026-08-16 팀 병합이 이
-    # 파일을 옛 버전으로 되돌리면서 비율 키가 되살아난 적이 있습니다.
-    enter_global_tail_distance_m: 6.0
-    enter_global_s_gap_tol_m: 0.5
-
-    # 핸드오프 표식 없는 AVOID 탈출은 없습니다. 정지 프로파일(전 점 vx_mps=0)이면 즉시 GLOBAL로
-    # 나오던 탈출은 멈춘 차를 장애물로 돌진시켜 2026-12-27에 제거했습니다. 정지 해제는
-    # local_planning이 맡습니다. 플래너가 완전히 침묵하면 마지막 회피 경로를 들고 머뭅니다.

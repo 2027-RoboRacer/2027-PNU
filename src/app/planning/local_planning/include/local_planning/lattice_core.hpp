@@ -26,13 +26,6 @@ struct Obstacle
   double d_left{0.0};
 };
 
-struct Opponent
-{
-  double s{0.0};
-  double d{0.0};
-  double half_width{0.0};
-};
-
 // start_s부터 다음 구간 시작 전까지 전역 경로 속도 대신 speed를 쓴다. 0이면 전역 경로 속도 그대로다.
 struct SpeedZone
 {
@@ -73,8 +66,6 @@ struct Params
   double decel_mps2{2.0};
   double obstacle_speed_mps{2.0};
   double caution_speed_mps{2.8};
-  double interference_distance_m{4.0};
-  double interference_lateral_margin_m{0.36};
 };
 
 struct PathPoint
@@ -109,8 +100,6 @@ public:
   Plan plan(
     const Ego & ego, const std::vector<Obstacle> & obstacles,
     const std::vector<Obstacle> & cautions = {});
-  // 상대차가 앞쪽 반 바퀴 안에 있고, 가깝거나 현재 계획 경로를 막고 있으면 참이다.
-  bool opponentInterferes(const Ego & ego, const Opponent & opponent) const;
 
 private:
   struct Station

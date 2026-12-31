@@ -249,17 +249,6 @@ int LatticeCore::search(
   return reached;
 }
 
-bool LatticeCore::opponentInterferes(const Ego & ego, const Opponent & opponent) const
-{
-  const double ahead = relativeS(opponent.s, ego.s);
-  if (!(ahead > 0.0)) {
-    return false;
-  }
-  return ahead - params_.front_length_m <= params_.interference_distance_m ||
-         std::abs(opponent.d - offsetAt(opponent.s)) <=
-         params_.half_width_m + opponent.half_width + params_.interference_lateral_margin_m;
-}
-
 Plan LatticeCore::plan(
   const Ego & ego, const std::vector<Obstacle> & obstacles,
   const std::vector<Obstacle> & cautions)

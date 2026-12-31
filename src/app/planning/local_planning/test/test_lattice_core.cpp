@@ -9,7 +9,6 @@
 using local_planning::Ego;
 using local_planning::LatticeCore;
 using local_planning::Obstacle;
-using local_planning::Opponent;
 using local_planning::Params;
 using local_planning::Plan;
 using local_planning::RefPoint;
@@ -166,17 +165,6 @@ TEST(LatticeCore, SlowsDownForAnUnconfirmedObjectWithoutLeavingTheLine)
   EXPECT_NEAR(speedNear(ahead, 20.0), 4.0, 1e-6);
   // 벽에 붙어 경로와 겹치지 않는 물체에는 줄이지 않는다.
   EXPECT_NEAR(speedNear(core.plan(ego, {}, {Obstacle{8.0, 8.4, 0.6, 1.0}}), 8.2), 4.0, 1e-6);
-}
-
-TEST(LatticeCore, FindsTheOpponentItShouldFollow)
-{
-  auto core = makeCore();
-  const Ego ego{kLength - 2.0, 0.0, 0.0};
-  core.plan(ego, {});
-  EXPECT_TRUE(core.opponentInterferes(ego, Opponent{1.0, 0.9, 0.15}));    // 결승선 너머 3 m
-  EXPECT_TRUE(core.opponentInterferes(ego, Opponent{10.0, 0.1, 0.15}));   // 멀지만 경로 위
-  EXPECT_FALSE(core.opponentInterferes(ego, Opponent{10.0, 0.9, 0.15}));  // 멀고 비켜 있음
-  EXPECT_FALSE(core.opponentInterferes(ego, Opponent{kLength - 5.0, 0.0, 0.15}));  // 뒤
 }
 
 TEST(LatticeCore, UsesTheZoneSpeedOnlyInsideTheZone)

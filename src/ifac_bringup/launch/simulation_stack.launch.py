@@ -147,7 +147,8 @@ def generate_launch_description():
             "use_sim_time": use_sim_time,
         },
     )
-    # lattice 플래너는 /local_waypoints와 /state를 직접 발행하므로 state_machine과 함께 켜지 않는다.
+    # local_planning이 경로를 만들고, state_machine이 상태를 정해 /local_waypoints로 내보낸다.
+    state_machine = package_launch("state_machine", "state_machine.launch.py")
     local_planning = package_launch(
         "local_planning",
         "local_planning.launch.py",
@@ -246,6 +247,7 @@ def generate_launch_description():
         OpaqueFunction(function=start_from_raceline, args=[[
             global_planning,
             TimerAction(period=2.0, actions=[local_planning]),
+            TimerAction(period=4.0, actions=[state_machine]),
             TimerAction(period=6.0, actions=[control]),
             TimerAction(period=8.0, actions=[opponent]),
         ]]),

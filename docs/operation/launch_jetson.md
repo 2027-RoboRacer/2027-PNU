@@ -186,9 +186,9 @@ source install/setup.zsh
 ros2 launch local_planning local_planning.launch.py
 ```
 
-`local_planning`이 `/state`, `/local_waypoints`를 직접 내므로 아래 터미널 5는 켜지 않습니다.
+`local_planning`은 경로만 만듭니다. 아래 터미널 5도 켜야 차가 움직입니다.
 
-### 터미널 5 — State machine (터미널 4 없이 전역 경로만 따라갈 때만)
+### 터미널 5 — State machine
 
 ```zsh
 cd ~/2026_IFAC

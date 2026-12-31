@@ -140,7 +140,7 @@ case "$role" in
   local|avoid)                             # Terminal 4 — local planner (obstacle avoidance)
     source "$IFAC/install/setup.zsh" 2>/dev/null
     kill_pattern "${PAT_LOCAL[@]}"
-    # F1_PLANNER=lattice (default): also publishes /state + /local_waypoints.
+    # F1_PLANNER=lattice (default): publishes /avoid_waypoints for state_machine.
     case "${F1_PLANNER:-lattice}" in
       lattice)
         cmd=(ros2 launch local_planning local_planning.launch.py simulator:=true
@@ -153,10 +153,6 @@ case "$role" in
   state)                                   # Terminal 5 — state machine -> /state + /local_waypoints
     source "$IFAC/install/setup.zsh" 2>/dev/null
     kill_pattern "${PAT_STATE[@]}"
-    if [[ "${F1_PLANNER:-lattice}" != p3 ]]; then
-      print -P "%F{cyan}[state] local_planning이 /state와 /local_waypoints를 내므로 state_machine은 켜지 않는다%f"
-      exec zsh -i
-    fi
     cmd=(ros2 launch state_machine state_machine.launch.py)
     delay=9
     ;;

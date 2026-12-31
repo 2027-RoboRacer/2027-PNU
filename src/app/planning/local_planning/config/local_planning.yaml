@@ -46,20 +46,10 @@ lattice_planner_node:
     caution_speed_mps: 2.8
     caution_hold_sec: 1.0        # 검출이 끊겨도 감속을 유지하는 시간
 
-    # 상대차 따라가기. /state로 CRUISE를 내면 cruise_controller가 속도를 제한한다
-    allow_cruise_transition: true
-    interference_distance_m: 4.0 # 이보다 가까우면 옆으로 비켜 있어도 따라간다. trailing_gap 이상이어야 한다
-    interference_lateral_margin_m: 0.36  # 멀어도 이 여유 안에서 경로를 막으면 따라간다
-    opponent_stale_timeout_sec: 0.3
-    cruise_hold_sec: 1.5         # 상대차를 놓쳐도 크루즈를 유지하는 시간
-
     global_waypoints_topic: "/global_waypoints"
     frenet_odom_topic: "/car_state/frenet/odom"
     obstacles_topic: "/confirmed_static_obs"
     caution_topic: "/static_obs"
-    opponent_topic: "/opp_obs"
-    local_waypoints_topic: "/local_waypoints"
-    local_path_topic: "/local_waypoints/path"
-    state_topic: "/state"
+    avoid_waypoints_topic: "/avoid_waypoints"
     speed_zone_markers_topic: "/speed_zones/markers"
     speed_markers_topic: "/local_waypoints/speed_markers"
