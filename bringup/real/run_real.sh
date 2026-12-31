@@ -6,9 +6,9 @@
 # Roles (실차 실행 순서 = bringup/real/local.terminator 의 pane 번호):
 #   bringup   1  시각 동기화 → sudo jetson_clocks && f110
 #   ping      2  라이다 이더넷 링크: 기동 1회 점검(필요시 허브 재부착) 후 감시만
-#   mcl       3  particle_filter_cpp     map_name:=$F1_MAP_NAME  (F1_LOCALIZATION=kicp 이면 kinematic_localization)
-#   global    4  global_planning         map_name:=$F1_MAP_NAME
-#   local     5  local_planning (+obstacle_detector)
+#   mcl       3  particle_filter_cpp     map_name:=$F1_MAP_NAME
+#   global    4  global_planning         map_name:=$F1_MAP_NAME  (F1_RACELINE 을 주면 raceline:= 도)
+#   local     5  local_planning (+obstacle_detector)  map_name:=$F1_MAP_NAME
 #   state     6  state_machine
 #   control   7  f1tenth_control                  (마지막에 띄울 것)
 #   rviz         젯슨 ssh -X: RViz + rosbag(PAUSED 시작)   — 기본 레이아웃에는 없다
@@ -22,8 +22,9 @@
 #
 # Env overrides:
 #   F1_HOST=miru@10.1.1.1        # Jetson SSH target
-#   F1_MAP_NAME=map              # map name (mcl/global 의 map_name:= 인자)
-#   F1_LOCALIZATION=mcl          # mcl role 이 띄울 localization: mcl(기본, particle_filter_cpp) | kicp
+#   F1_MAP_NAME=map              # map name (mcl/global/local 의 map_name:= 인자).
+#                                #   지도: resources/maps/maps/<이름>/<이름>.yaml
+#   F1_RACELINE=                 # resources/raceline/ 아래 경로 폴더. 비우면 <이름>_raceline
 #   F1_SCAN_HZ=5                 # foxglove role 이 만드는 /slow_scan 의 Hz
 #
 # 🔑 원격 명령은 **대화형 zsh**(`zsh -ic`) 안에서 돈다. `f110`·`sc` 가 젯슨 ~/.zshrc 의
@@ -43,7 +44,6 @@ REALDIR="${0:A:h}"
 IFAC="${REALDIR:h:h}"                   # repo root (bringup/real/run_real.sh -> repo root)
 JETSON="${F1_HOST:-miru@10.1.1.1}"
 MAP_NAME="${F1_MAP_NAME:-map}"
-LOCALIZATION="${F1_LOCALIZATION:-mcl}"   # mcl | kicp
 DOMAIN="${ROS_DOMAIN_ID:-70}"
 SCAN_HZ="${F1_SCAN_HZ:-5}"          # foxglove role: /scan -> /slow_scan 솎음 주기(Hz)
 
@@ -161,19 +161,15 @@ case "$role" in
     #    끄려면 LIDAR_AUTOCYCLE=0, 자세한 건 real/lidar_link_watch.sh 헤더.
     remote 0 "W=~/2026_IFAC/bringup/real/lidar_link_watch.sh; [ -x \$W ] && \$W 192.168.0.10 || ping 192.168.0.10"
     ;;
-  mcl|localization)                      # 3 — MCL(기본) 또는 KICP -> /pf/pose/odom
-    # MCL 은 $MAP_NAME.yaml(점유격자), KICP 는 $MAP_NAME.kissmap 을 읽는다. 토픽·TF가 같으므로 동시에 켜지 말 것.
-    case "$LOCALIZATION" in
-      kicp) remote 6 "cd ~/2026_IFAC && sc && ros2 launch kinematic_localization kinematic_localization.launch.py map_name:=$MAP_NAME" "$@" ;;
-      mcl)  remote 6 "cd ~/2026_IFAC && sc && ros2 launch particle_filter_cpp mcl.launch.py map_name:=$MAP_NAME" "$@" ;;
-      *)    print -P "%F{red}[mcl] F1_LOCALIZATION 은 kicp 또는 mcl 이어야 합니다: $LOCALIZATION%f"; exit 2 ;;
-    esac
+  mcl|localization)                      # 3 — MCL -> /pf/pose/odom
+    # MCL 은 maps/$MAP_NAME/$MAP_NAME.yaml(점유격자)을 읽는다.
+    remote 6 "cd ~/2026_IFAC && sc && ros2 launch particle_filter_cpp mcl.launch.py map_name:=$MAP_NAME" "$@"
     ;;
   global|frenet)                         # 4 — /global_waypoints + /car_state/frenet/odom
-    remote 12 "cd ~/2026_IFAC && sc && ros2 launch global_planning global_planning.launch.py map_name:=$MAP_NAME"
+    remote 12 "cd ~/2026_IFAC && sc && ros2 launch global_planning global_planning.launch.py map_name:=$MAP_NAME${F1_RACELINE:+ raceline:=$F1_RACELINE}"
     ;;
   local|avoid)                           # 5 — local planner + obstacle_detector (/avoid_waypoints)
-    remote 13 "cd ~/2026_IFAC && sc && ros2 launch local_planning local_planning.launch.py"
+    remote 13 "cd ~/2026_IFAC && sc && ros2 launch local_planning local_planning.launch.py map_name:=$MAP_NAME"
     ;;
   state)                                 # 6 — /state + /local_waypoints
     remote 15 "cd ~/2026_IFAC && sc && ros2 launch state_machine state_machine.launch.py"
@@ -201,8 +197,8 @@ case "$role" in
     ros2 daemon stop >/dev/null 2>&1; ros2 daemon start >/dev/null 2>&1
     # 🔑 노이즈 많은 WiFi 전용 설정 — 모든 구독이 BEST_EFFORT·Depth 1 이다.
     #    RELIABLE 발행자 <-> BEST_EFFORT 구독자는 정상 매칭되므로 데이터는 그대로 오고,
-    #    KICP(단일스레드 실행기)를 세우던 역압만 빠진다. docs/kinematic_localization.md §10-7-7
-    RVIZCFG="${F1_RVIZ_CFG:-$IFAC/src/app/localization/kinematic_localization/rviz/kicp_real.rviz}"
+    #    발행 노드를 세우던 역압만 빠진다.
+    RVIZCFG="${F1_RVIZ_CFG:-}"   # BEST_EFFORT 구독으로 만든 rviz 설정 파일. 비우면 기본 rviz2
     if [[ -r "$RVIZCFG" ]]; then
       print -P "%F{green}[rvizlocal]%f rviz2 -d $RVIZCFG  (BEST_EFFORT · Fixed Frame map)"
       print -P "%F{242}(맵은 최대 10 s 뒤에 뜬다 — /map 구독이 Volatile 이라 래치 샘플을 안 받는다)%f"
@@ -216,7 +212,7 @@ case "$role" in
     ;;
   foxglove|fox)                          # 젯슨 — foxglove_bridge (WebSocket). 뷰어는 본체 PC 브라우저
     # 🔑 브릿지가 **젯슨 안에서** 구독하므로 DDS 가 WiFi 를 안 넘는다 — RViz 를 본체 PC 에서
-    #    띄웠을 때 KICP 를 세우던 원격 RELIABLE 리더가 아예 없어진다(§10-7-7). `/tf` 도 포함.
+    #    띄웠을 때 발행 노드를 세우던 원격 RELIABLE 리더가 아예 없어진다. `/tf` 도 포함.
     #    뷰어: https://app.foxglove.dev → Open connection → ws://${JETSON#*@}:8765
     # ⚠️ 젯슨에 패키지가 필요하다: sudo apt install ros-humble-foxglove-bridge
     # 🔑 브릿지와 함께 topic_tools throttle 을 띄워 /scan(40 Hz) -> /slow_scan 을 만든다.
@@ -227,7 +223,7 @@ case "$role" in
     ;;
   stop|clean|kill)                       # 이 스택의 노드만 원격 종료 (--all: bringup까지)
     print -P "%F{cyan}[stop] clearing the stack on $JETSON…%f"
-    ssh "$JETSON" "pkill -f 'ros2 launch (kinematic_localization|particle_filter_cpp|global_planning|state_machine|f1tenth_control|local_planning|obstacle_detector)'; pkill -f 'ros2 bag record|rosbag2_recorder'; pkill -f foxglove_bridge; pkill -f 'throttle messages /scan'; pkill -f 'localization_node|particle_filter_cpp_node|mcl_map_server|lifecycle_manager_mcl|global_trajectory_publisher_node|frenet_odom_node|state_machine_node|control_map_node|drive_source_selector|local_planner_node|obstacle_detector_node'" 2>/dev/null
+    ssh "$JETSON" "pkill -f 'ros2 launch (particle_filter_cpp|global_planning|state_machine|f1tenth_control|local_planning|obstacle_detector)'; pkill -f 'ros2 bag record|rosbag2_recorder'; pkill -f foxglove_bridge; pkill -f 'throttle messages /scan'; pkill -f 'localization_node|particle_filter_cpp_node|mcl_map_server|lifecycle_manager_mcl|global_trajectory_publisher_node|frenet_odom_node|state_machine_node|control_map_node|drive_source_selector|local_planner_node|obstacle_detector_node'" 2>/dev/null
     if [[ "${1:-}" == "--all" ]]; then
       ssh "$JETSON" "pkill -f 'ros2 launch f1tenth_stack'" 2>/dev/null
     fi

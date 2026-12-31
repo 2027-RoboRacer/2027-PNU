@@ -29,28 +29,24 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node, SetRemap
 
 
 def generate_launch_description():
     pkg_dir = get_package_share_directory('local_planning')
     default_config = os.path.join(pkg_dir, 'config', 'local_planning.yaml')
-    # 🔴 검출기 벽 필터의 기준맵은 **런타임 /map 과 같은 kissmap 렌더**여야 한다 (2026-08-20).
-    # 종전에는 particle_filter_cpp(구 MCL)의 map.yaml(165x385, origin -0.741,-1.626)을 서빙했는데,
-    # 실차 포즈·스캔은 kinematic_localization 의 kissmap 좌표계(438x190, origin -19.934,-2.016)에
-    # 있다. 두 맵은 같은 트랙의 다른 매핑 세션 산출물이라 좌표계가 다르고 변환도 없다.
-    # 실측(run_080532 자율 구간): 스캔 점 391,947개 중 옛 기준맵 격자 안은 13.4%뿐 — 나머지
-    # 86.6%는 distanceToWall()=-1 로 벽 필터를 통과해, 벽+장애물이 한 클러스터(대각 1~12 m)로
-    # 붙어 max_obs_size 0.8 에서 기각됐다. 오늘 자율 첫충돌 23건 중 14건(61%)이 이 미검출이다.
-    # ⚠️ map.kissmap 을 다시 뜨면 map_kissmap_render.{pgm,yaml} 도 함께 다시 만들어야 한다
-    #    (kinematic_localization/maps/ 의 렌더 yaml 주석 참고). F1_MAP 환경변수는 이 파일에는
-    #    더 이상 적용되지 않는다 — 렌더는 map.kissmap 하나에서만 나온다.
-    default_reference_map = os.path.join(
-        get_package_share_directory('kinematic_localization'),
+    # 🔴 검출기 벽 필터의 기준맵은 **위치추정이 쓰는 지도와 같은 좌표계**여야 한다.
+    # 좌표계가 다르면 스캔 점이 기준맵 밖으로 나가 distanceToWall()=-1 로 벽 필터를 통과하고,
+    # 벽과 장애물이 한 클러스터로 붙어 검출되지 않는다(2026-08-20 실측).
+    # 그래서 위치추정과 같은 resources/maps/maps/<map_name>/<map_name>.yaml 을 읽는다.
+    # 지도는 particle_filter_cpp(MCL)가 빌드할 때 자기 share/maps 로 설치한다.
+    default_reference_map = PathJoinSubstitution([
+        get_package_share_directory('particle_filter_cpp'),
         'maps',
-        'map_kissmap_render.yaml',
-    )
+        LaunchConfiguration('map_name'),
+        [LaunchConfiguration('map_name'), '.yaml'],
+    ])
     local_planner_only_launch = os.path.join(pkg_dir, 'launch', 'local_planner_only.launch.py')
     obstacle_detector_launch = os.path.join(
         get_package_share_directory('obstacle_detector'),
@@ -114,6 +110,11 @@ def generate_launch_description():
             'Wall-only reference map used by perception and local planning. '
             'In gym, /map may be the obstacle-baked physics map.'
         ),
+    )
+    map_name_arg = DeclareLaunchArgument(
+        'map_name',
+        default_value=os.environ.get('F1_MAP', 'map'),
+        description='Map name: selects the default reference_map maps/<map_name>/<map_name>.yaml',
     )
     reference_map_arg = DeclareLaunchArgument(
         'reference_map',
@@ -250,6 +251,7 @@ def generate_launch_description():
         start_detector_arg,
         start_planner_arg,
         planning_map_topic_arg,
+        map_name_arg,
         reference_map_arg,
         timing_diagnostics_enable_arg,
         timing_diagnostics_topic_arg,

@@ -43,8 +43,8 @@ python3 src/tools/bake_obstacles.py
 기본 출력은 다음 두 파일이다. 원본 `map.png`와 `map.yaml`은 수정하지 않는다.
 
 ```text
-resources/maps/kinematic_localization/map_obstacles.png
-resources/maps/kinematic_localization/map_obstacles.yaml
+resources/maps/maps/map_obstacles/map_obstacles.png
+resources/maps/maps/map_obstacles/map_obstacles.yaml
 ```
 
 기존 출력 파일을 다시 만들 때만 `--force`를 사용한다.
@@ -65,8 +65,8 @@ python3 src/tools/bake_obstacles.py \
 gym bridge를 재시작한다.
 
 ```yaml
-map_path: /home/sungho/2026_IFAC/resources/maps/kinematic_localization/map_obstacles
+map_path: /home/<사용자>/2027-PNU/resources/maps/maps/map_obstacles/map_obstacles
 ```
 
-위치추정용 `map.kissmap`과 obstacle detector의 벽 필터 기준맵은 장애물이 없는 원본을 계속
+위치추정과 obstacle detector의 벽 필터 기준맵은 장애물이 없는 원본(`map_name:=map`)을 계속
 사용한다. 그래야 새 장애물이 정적 벽으로 미리 제거되지 않고 LiDAR 검출 대상으로 남는다.

@@ -357,7 +357,8 @@ ros2 launch local_planning local_planning.launch.py simulator:=true
 | `use_sim_time` | `false` | 시뮬레이션 시간 |
 | `start_obstacle_detector` | `true` | `false`면 플래너만 띄움(`local_planner_only.launch.py`와 동일). 검출기를 따로 띄울 때 사용 |
 | `start_local_planner` | `true` | `false`면 검출기와 기준 맵만 띄움. `lattice_planner`처럼 다른 플래너를 쓸 때 사용 |
-| `reference_map` | `kinematic_localization/maps/map_kissmap_render.yaml` | 검출기 벽 필터 참조 맵 |
+| `map_name` | `F1_MAP` 또는 `map` | 기본 `reference_map`을 고르는 지도 이름 |
+| `reference_map` | `particle_filter_cpp/maps/<map_name>/<map_name>.yaml` | 검출기 벽 필터 참조 맵. 위치추정 지도와 같은 좌표계여야 한다 |
 
 실행 확인:
 

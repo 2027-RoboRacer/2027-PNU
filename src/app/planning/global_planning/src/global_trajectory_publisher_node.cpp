@@ -25,10 +25,12 @@ public:
     declare_parameter("publish_shortest_path", true); ///최단경로 트래젝토리를 퍼블리시할지 결정합니다. 
     declare_parameter("publish_centerline", false); ////////publish_centerline센터라인 웨이포인트를 퍼블리시할지 결정. true면 /centerline_waypoints(및 마커 옵션 시 /centerline_waypoints/markers) 보냄
     declare_parameter("publish_lattice", false); ///lattice 시각화 토픽을 쓸지 결정합니다. true면 /lattice_viz 퍼블리셔를 활성화합니다
-    // Source: <output_base_dir>/<map_name>/global_waypoints.json, with map_path
-    // as an optional override. It is loaded once at startup and never switched at runtime.
+    // Source: <output_base_dir>/<raceline_name>/global_waypoints.json, with map_path
+    // as an optional override. An empty raceline_name means "<map_name>_raceline".
+    // It is loaded once at startup and never switched at runtime.
     declare_parameter("output_base_dir", "resources/raceline");
     declare_parameter("map_name", "");
+    declare_parameter("raceline_name", "");
     declare_parameter("map_path", "");
     declare_parameter("publish_period_sec", 2.0);
 
@@ -64,11 +66,16 @@ public:
     }
 
     // Resolve the directory holding global_waypoints.json.
-    // Priority: explicit map_path override, else <output_base_dir>/<map_name>.
+    // Priority: explicit map_path override, else <output_base_dir>/<raceline_name>,
+    // else <output_base_dir>/<map_name>_raceline.
     const auto output_base_dir = get_parameter("output_base_dir").as_string();
     map_dir_ = get_parameter("map_path").as_string();
     if (map_dir_.empty()) {
-      const auto name = get_parameter("map_name").as_string();
+      auto name = get_parameter("raceline_name").as_string();
+      const auto map_name = get_parameter("map_name").as_string();
+      if (name.empty() && !map_name.empty()) {
+        name = map_name + "_raceline";
+      }
       if (!name.empty()) {
         map_dir_ = output_base_dir.empty() ? name : output_base_dir + "/" + name;
       }
@@ -76,7 +83,7 @@ public:
     if (map_dir_.empty()) {
       RCLCPP_WARN(
         get_logger(),
-        "no map source: set 'map_name' (with 'output_base_dir') or 'map_path'");
+        "no raceline source: set 'raceline_name' or 'map_name' (with 'output_base_dir'), or 'map_path'");
     } else {
       std::string error_msg;
       if (!read_global_waypoints(map_dir_, bundle_, error_msg)) {

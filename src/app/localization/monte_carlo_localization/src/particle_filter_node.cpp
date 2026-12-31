@@ -646,7 +646,7 @@ private:
     retry_initial_pose();
   }
 
-  // First waypoint = start-line pose (psi_rad = yaw), same rule as kinematic_localization.
+  // First waypoint = start-line pose (psi_rad = yaw).
   void waypoints_callback(const f110_msgs::msg::WpntArray::ConstSharedPtr message)
   {
     if (message->wpnts.empty()) {

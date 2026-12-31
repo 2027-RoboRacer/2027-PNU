@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Prepare a new map for the simulator, or switch the simulator between prepared maps.
 
-    bringup/sim/new_map.py mytrack ~/maps/mytrack.yaml     # build the raceline and switch to it
+    bringup/sim/new_map.py mytrack ~/maps/mytrack.yaml     # add the map, build its raceline, switch
     bringup/sim/new_map.py mytrack                         # switch to a map prepared before
+    bringup/sim/new_map.py mytrack --raceline mytrack_v2   # switch to another raceline version
     bringup/sim/new_map.py map                             # back to the default track
 
-Everything for one track lives in resources/raceline/sim_fast/<name>/, so localization, the obstacle
-detector, global planning and the gym all read the same map.
+The map is stored as resources/maps/maps/<name>/<name>.{png,yaml} and the raceline in
+resources/raceline/sim_raceline/<name>_raceline/ (or the folder given with --raceline), so localization, the
+obstacle detector, global planning and the gym all read the same map.
 """
 
 import argparse
@@ -22,7 +24,8 @@ import yaml
 from PIL import Image
 
 REPO = Path(__file__).resolve().parents[2]
-BUNDLES = REPO / "resources" / "raceline" / "sim_fast"
+MAPS = REPO / "resources" / "maps" / "maps"
+RACELINES = REPO / "resources" / "raceline" / "sim_raceline"
 GENERATOR_DIR = REPO / "src/app/planning/offline_trajectory_generator"
 MAX_CURVATURE = 1.25  # lattice_planner max_curvature_radpm
 MIN_WALL_DISTANCE = 0.25  # 차 반폭 0.155 m + 벽 여유 0.10 m
@@ -35,20 +38,24 @@ def waypoints(bundle):
     return data["global_traj_wpnts_iqp"]["wpnts"]
 
 
-def build(name, source, bundle, reverse):
+def add_map(name, source, map_dir):
     info = yaml.safe_load(source.read_text())
-    bundle.mkdir(parents=True)
+    map_dir.mkdir(parents=True)
     # gym은 PNG만 읽도록 설정돼 있으므로 PGM도 PNG로 바꾼다.
     image = Image.open(source.parent / info["image"]).convert("L")
     if Path(info["image"]).suffix.lower() in (".jpg", ".jpeg"):
         # JPG 압축으로 번진 값을 벽(0), 모름(205), 길(254)로 되돌린다. 생성기는 250 이상만 길로 본다.
         image = image.point([min((0, 205, 254), key=lambda c: abs(c - v)) for v in range(256)])
-    image.save(bundle / "map.png")
-    info["image"] = "map.png"
-    (bundle / "map.yaml").write_text(yaml.safe_dump(info, sort_keys=False, default_flow_style=None))
+    image.save(map_dir / f"{name}.png")
+    info["image"] = f"{name}.png"
+    (map_dir / f"{name}.yaml").write_text(
+        yaml.safe_dump(info, sort_keys=False, default_flow_style=None))
+
+
+def build_raceline(map_yaml, bundle, reverse):
     command = [
         str(GENERATOR_DIR / "bin/generate_global_trajectory"),
-        "--map-yaml", str(bundle / "map.yaml"), "--output-dir", str(bundle),
+        "--map-yaml", str(map_yaml), "--output-dir", str(bundle),
         "--waypoint-step", "0.25", "--raceline-smooth-sigma", "3",
         "--max-speed", "9", "--min-speed", "2",
         "--velocity-limits-csv", str(GENERATOR_DIR / "config/velocity_limits.csv"),
@@ -113,45 +120,58 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name", help="맵 이름 (영문, 숫자, _, -)")
     parser.add_argument("map_yaml", nargs="?", type=Path, help="새 맵의 yaml. 없으면 전환만 한다")
+    parser.add_argument("--raceline", help="resources/raceline/sim_raceline 아래 경로 폴더 이름 (기본: <맵 이름>_raceline)")
     parser.add_argument("--reverse", action="store_true", help="주행 방향을 반대로 만든다")
-    parser.add_argument("--force", action="store_true", help="같은 이름으로 만든 것을 다시 만든다")
+    parser.add_argument("--force", action="store_true", help="같은 이름으로 만든 맵과 경로를 다시 만든다")
     parser.add_argument("--gym", type=Path, help="f1tenth_gym_ros 워크스페이스",
                         default=Path(os.environ.get("F1SIM_WS", Path.home() / "sim_ws")))
     args = parser.parse_args()
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", args.name):
+    name_pattern = r"[A-Za-z0-9_-]+"
+    if not re.fullmatch(name_pattern, args.name):
         parser.error("맵 이름은 영문, 숫자, _, -만 쓸 수 있습니다")
+    raceline = args.raceline or f"{args.name}_raceline"
+    if not re.fullmatch(name_pattern, raceline):
+        parser.error("경로 폴더 이름은 영문, 숫자, _, -만 쓸 수 있습니다")
 
-    bundle = BUNDLES / args.name
+    map_dir = MAPS / args.name
+    map_yaml = map_dir / f"{args.name}.yaml"
+    bundle = RACELINES / raceline
     if args.map_yaml:
         if args.name == "map":
             parser.error("'map'은 기본 트랙 이름이라 새 맵에 쓸 수 없습니다")
         source = args.map_yaml.expanduser().resolve()
         if not source.is_file():
             parser.error(f"맵 파일이 없습니다: {source}")
-        if bundle.resolve() in source.parents:
-            parser.error("만들어 둔 폴더 안의 맵은 원본으로 쓸 수 없습니다")
-        if bundle.exists():
-            if not args.force:
-                parser.error(f"이미 있습니다: {bundle} (다시 만들려면 --force)")
-            shutil.rmtree(bundle)
+        if map_dir.resolve() in source.parents:
+            parser.error("이미 넣어 둔 맵입니다. yaml 없이 맵 이름만 주세요")
+        for existing in (map_dir, bundle):
+            if existing.exists() and not args.force:
+                parser.error(f"이미 있습니다: {existing} (다시 만들려면 --force)")
+        shutil.rmtree(map_dir, ignore_errors=True)
         try:
-            build(args.name, source, bundle, args.reverse)
-        except (subprocess.CalledProcessError, OSError, KeyError) as error:
-            shutil.rmtree(bundle, ignore_errors=True)
-            sys.exit(f"전역 경로를 만들지 못했습니다: {error}")
-    elif not (bundle / "global_waypoints.json").is_file():
+            add_map(args.name, source, map_dir)
+        except (OSError, KeyError) as error:
+            shutil.rmtree(map_dir, ignore_errors=True)
+            sys.exit(f"맵을 넣지 못했습니다: {error}")
+    elif not map_yaml.is_file():
         parser.error(f"준비된 맵이 아닙니다: {args.name}. 맵 yaml도 함께 주세요")
 
+    # 맵만 있고 경로가 없으면(또는 --force) 경로를 만든다.
+    if args.map_yaml or args.force or not (bundle / "global_waypoints.json").is_file():
+        shutil.rmtree(bundle, ignore_errors=True)
+        try:
+            build_raceline(map_yaml, bundle, args.reverse)
+        except (subprocess.CalledProcessError, OSError) as error:
+            shutil.rmtree(bundle, ignore_errors=True)
+            sys.exit(f"전역 경로를 만들지 못했습니다: {error}")
+
     points = check(bundle)
-    map_path = bundle / "map"
-    if not map_path.with_suffix(".yaml").is_file():  # 기본 트랙의 맵은 따로 있다
-        map_path = REPO / "resources/maps/kinematic_localization" / args.name
-    select_in_gym(args.gym, map_path, points)
+    select_in_gym(args.gym, map_yaml.with_suffix(""), points)
     for image in sorted(bundle.glob("*.png")):
-        if image.name != "map.png":
-            print(f"경로 확인용 그림: {image}")
+        print(f"경로 확인용 그림: {image}")
     print("\n시뮬레이터를 껐다 켠 뒤 실행:")
-    print(f"  ros2 launch ifac_bringup simulation_stack.launch.py map_name:={args.name}")
+    command = f"  ros2 launch ifac_bringup simulation_stack.launch.py map_name:={args.name}"
+    print(command + (f" raceline:={raceline}" if args.raceline else ""))
 
 
 if __name__ == "__main__":
