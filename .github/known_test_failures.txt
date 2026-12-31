@@ -8,12 +8,12 @@ f1tenth_control: f1tenth_control.HfiLaunchGuard.PositiveTargetWaitsAtZeroUntilFu
 f1tenth_control: f1tenth_control.HfiLaunchGuard.RelatchStandstillDwellResetsOnWheelMotion
 
 # Control: launch의 cruise 기본값이 빈 문자열이라 테스트가 숫자로 읽지 못한다.
-f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_desired_gap_within_interference_distance[lattice_planner]
+f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_desired_gap_within_interference_distance[local_planning]
 f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_desired_gap_within_interference_distance[state_machine]
 f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_emergency_distance_below_desired_gap
 f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_equilibrium_latch_margin
 f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_launch_and_yaml_defaults_agree
-f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_timeout_relations[lattice_planner]
+f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_timeout_relations[local_planning]
 f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_timeout_relations[state_machine]
 
 # Local planning: 간섭 확률이 테스트 기대와 달리 항상 1로 나온다.

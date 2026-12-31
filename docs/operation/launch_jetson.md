@@ -183,12 +183,12 @@ ros2 launch global_planning global_planning.launch.py
 cd ~/2026_IFAC
 source /opt/ros/humble/setup.zsh
 source install/setup.zsh
-ros2 launch lattice_planner lattice_planner.launch.py
+ros2 launch local_planning local_planning.launch.py
 ```
 
-`lattice_planner`가 `/state`, `/local_waypoints`를 직접 내므로 아래 터미널 5는 켜지 않습니다.
+`local_planning`이 `/state`, `/local_waypoints`를 직접 내므로 아래 터미널 5는 켜지 않습니다.
 
-### 터미널 5 — State machine (`local_planning`을 쓸 때만)
+### 터미널 5 — State machine (터미널 4 없이 전역 경로만 따라갈 때만)
 
 ```zsh
 cd ~/2026_IFAC

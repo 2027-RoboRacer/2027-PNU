@@ -12,14 +12,14 @@
 #include "f110_msgs/msg/wpnt_array.hpp"
 #include "interactive_markers/interactive_marker_server.hpp"
 #include "interactive_markers/menu_handler.hpp"
-#include "lattice_planner/lattice_core.hpp"
+#include "local_planning/lattice_core.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/color_rgba.hpp"
 #include "visualization_msgs/msg/marker_array.hpp"
 
-namespace lattice_planner
+namespace local_planning
 {
 namespace
 {
@@ -626,12 +626,12 @@ private:
   rclcpp::TimerBase::SharedPtr speed_timer_;
 };
 
-}  // namespace lattice_planner
+}  // namespace local_planning
 
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<lattice_planner::LatticePlannerNode>());
+  rclcpp::spin(std::make_shared<local_planning::LatticePlannerNode>());
   rclcpp::shutdown();
   return 0;
 }

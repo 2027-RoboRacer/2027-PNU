@@ -4,15 +4,15 @@
 #include <cmath>
 #include <vector>
 
-#include "lattice_planner/lattice_core.hpp"
+#include "local_planning/lattice_core.hpp"
 
-using lattice_planner::Ego;
-using lattice_planner::LatticeCore;
-using lattice_planner::Obstacle;
-using lattice_planner::Opponent;
-using lattice_planner::Params;
-using lattice_planner::Plan;
-using lattice_planner::RefPoint;
+using local_planning::Ego;
+using local_planning::LatticeCore;
+using local_planning::Obstacle;
+using local_planning::Opponent;
+using local_planning::Params;
+using local_planning::Plan;
+using local_planning::RefPoint;
 
 namespace
 {

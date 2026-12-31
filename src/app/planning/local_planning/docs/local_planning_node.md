@@ -1,9 +1,9 @@
-# lattice_planner_node
+# local_planning (lattice_planner_node)
 
 ## 목적
 
 전역 경로를 따라가다가 정적 장애물이 나오면 옆으로 비켜 지나가는 로컬 플래너다. 시뮬 통합 launch의
-기본 플래너이며, `local_planning`(p3) + `state_machine`이 하던 회피, 미리 감속, 상대차 따라가기(크루즈)
+기본 플래너이며, 이전 플래너(p3)와 `state_machine`이 하던 회피, 미리 감속, 상대차 따라가기(크루즈)
 판단을 이 노드 하나가 맡는다.
 
 ## 동작 원리
@@ -52,7 +52,7 @@ CRUISE는 회피보다 우선한다. 경로는 상태와 상관없이 같고, �
 주행 중에 RViz에서 바꾸기:
 
 ```bash
-rviz2 -d $(ros2 pkg prefix lattice_planner)/share/lattice_planner/rviz/speed_zones.rviz
+rviz2 -d $(ros2 pkg prefix local_planning)/share/local_planning/rviz/speed_zones.rviz
 ```
 
 위쪽 도구에서 `Interact`를 고른 뒤,
@@ -75,8 +75,8 @@ rviz2 -d $(ros2 pkg prefix lattice_planner)/share/lattice_planner/rviz/speed_zon
 ros2 param set /lattice_planner_node speed_zone_3 3.0
 ```
 
-이렇게 바꾼 값은 노드를 끄면 사라진다. 계속 쓰려면 실차는 `config/lattice_planner.yaml`, 시뮬은
-`ifac_bringup/config/sim_lattice_planner.yaml`에 `speed_zone_14: 3.0`처럼 적고 다시 빌드한다. 같은 번호라도
+이렇게 바꾼 값은 노드를 끄면 사라진다. 계속 쓰려면 실차는 `config/local_planning.yaml`, 시뮬은
+`ifac_bringup/config/sim_local_planning.yaml`에 `speed_zone_14: 3.0`처럼 적고 다시 빌드한다. 같은 번호라도
 경로마다 위치가 다르므로 **맵이나 경로를 바꾸면 적어 둔 값을 지운다.** 주행 중에 다른 전역 경로가 들어오면
 모든 구간이 0.0으로 돌아간다.
 
@@ -100,7 +100,7 @@ ros2 param set /lattice_planner_node speed_zone_3 3.0
 
 ## 파라미터
 
-`config/lattice_planner.yaml`에 있다. 자주 만질 값은 다음과 같다.
+`config/local_planning.yaml`에 있다. 자주 만질 값은 다음과 같다.
 
 | 이름 | 기본 | 설명 |
 |---|---|---|
@@ -109,7 +109,7 @@ ros2 param set /lattice_planner_node speed_zone_3 3.0
 | `max_curvature_radpm` | 1.25 | 조향 한계(1.317)보다 작아야 한다 |
 | `obstacle_speed_mps` | 2.0 | 장애물 옆을 지날 때 속도 상한 |
 | `stop_buffer_m` | 1.0 | 막혔을 때 남기는 거리 |
-| `front_length_m` / `rear_length_m` | 0.455 / 0.095 | `base_link`에서 앞·뒤 범퍼까지. 시뮬은 `ifac_bringup/config/sim_lattice_planner.yaml`이 0.29로 덮어쓴다 |
+| `front_length_m` / `rear_length_m` | 0.455 / 0.095 | `base_link`에서 앞·뒤 범퍼까지. 시뮬은 `ifac_bringup/config/sim_local_planning.yaml`이 0.29로 덮어쓴다 |
 | `caution_speed_mps` | 2.8 | 확정되지 않은 물체 앞에서의 속도 상한 |
 | `interference_distance_m` | 4.0 | 이 안이면 크루즈. `cruise_controller`의 `trailing_gap`(3.0) 이상이어야 한다 |
 | `cruise_hold_sec` | 1.5 | 상대차를 놓친 뒤 크루즈를 유지하는 시간 |
@@ -126,11 +126,11 @@ ros2 param set /lattice_planner_node speed_zone_3 3.0
 ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map
 
 # 플래너 + 장애물 검출기 (실차)
-ros2 launch lattice_planner lattice_planner.launch.py
+ros2 launch local_planning local_planning.launch.py
 
 # 플래너 + 장애물 검출기 (시뮬)
-ros2 launch lattice_planner lattice_planner.launch.py simulator:=true \
-  override_params_file:=$(ros2 pkg prefix ifac_bringup)/share/ifac_bringup/config/sim_lattice_planner.yaml
+ros2 launch local_planning local_planning.launch.py simulator:=true \
+  override_params_file:=$(ros2 pkg prefix ifac_bringup)/share/ifac_bringup/config/sim_local_planning.yaml
 ```
 
 검출기를 따로 켤 때는 `start_obstacle_detector:=false`를 준다.
@@ -139,4 +139,4 @@ ros2 launch lattice_planner lattice_planner.launch.py simulator:=true \
 
 - 상대차 추월은 하지 않고 따라간다. 속도 조절은 `f1tenth_control`의 cruise controller가 맡는다.
 - 후진하지 않는다. 장애물 바로 앞에 놓여 조향만으로 못 빠져나오면 멈춰 있다.
-- 실차에서는 아직 시험하지 않았다. `run_real.sh`는 이 노드만 켠다. 이전 플래너(p3)는 주석 처리해 두었다.
+- 실차에서는 아직 시험하지 않았다. `run_real.sh`는 이 노드만 켠다. 이전 플래너(p3)는 git 기록에만 있다.

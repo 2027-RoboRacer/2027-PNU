@@ -1,11 +1,11 @@
-#include "lattice_planner/lattice_core.hpp"
+#include "local_planning/lattice_core.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-namespace lattice_planner
+namespace local_planning
 {
 namespace
 {
@@ -27,7 +27,7 @@ LatticeCore::LatticeCore(const Params & params)
     !(params.horizon_m > params.station_step_m) || !(params.decel_mps2 > 0.0) ||
     !(params.max_lateral_accel_mps2 > 0.0) || !(params.max_curvature_radpm > 0.0))
   {
-    throw std::invalid_argument("lattice_planner: grid, horizon and limits must be positive");
+    throw std::invalid_argument("local_planning: grid, horizon and limits must be positive");
   }
 }
 
@@ -40,7 +40,7 @@ void LatticeCore::setSpeedZones(const std::vector<SpeedZone> & zones)
       !std::isfinite(zones[i].speed))
     {
       throw std::invalid_argument(
-              "lattice_planner: speed zones must start at 0, ascend and have speeds >= 0");
+              "local_planning: speed zones must start at 0, ascend and have speeds >= 0");
     }
   }
   speed_zones_ = zones;
@@ -61,7 +61,7 @@ double LatticeCore::targetSpeed(const RefPoint & point) const
 void LatticeCore::setReference(const std::vector<RefPoint> & reference, double track_length_m)
 {
   if (reference.size() < 8 || !(track_length_m > 2.0 * params_.horizon_m)) {
-    throw std::invalid_argument("lattice_planner: reference is too short");
+    throw std::invalid_argument("local_planning: reference is too short");
   }
   reference_ = reference;
   length_ = track_length_m;
@@ -369,4 +369,4 @@ Plan LatticeCore::plan(
   return plan;
 }
 
-}  // namespace lattice_planner
+}  // namespace local_planning

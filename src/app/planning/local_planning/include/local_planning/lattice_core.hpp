@@ -3,7 +3,7 @@
 
 #include <vector>
 
-namespace lattice_planner
+namespace local_planning
 {
 
 struct RefPoint
@@ -142,4 +142,4 @@ private:
   int horizon_{0};
 };
 
-}  // namespace lattice_planner
+}  // namespace local_planning

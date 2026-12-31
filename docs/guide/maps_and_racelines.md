@@ -25,7 +25,7 @@ bringup/sim/new_map.py map        # 시뮬레이터 sim.yaml의 지도 경로를
 | 실차용 경로 | `resources/raceline/<이름>/` | `resources/raceline/real/<이름>/` |
 | 경로 버전 고르기 | 없음 | launch 인자 `raceline:=<폴더 이름>`, 실차 스크립트는 `F1_RACELINE` |
 | 위치추정 | MCL(기본) 또는 Kinematic-ICP | MCL만. `kinematic_localization` 패키지 삭제 |
-| 검출기 벽 지도 | `map_kissmap_render.yaml` 고정 | 위치추정과 같은 지도. `lattice_planner.launch.py`에 `map_name` 인자 추가 |
+| 검출기 벽 지도 | `map_kissmap_render.yaml` 고정 | 위치추정과 같은 지도. `local_planning.launch.py`에 `map_name` 인자 추가 |
 
 ### 없어진 인자와 옵션
 
@@ -139,7 +139,7 @@ bringup/sim/new_map.py Spielberg_map        # 경로가 없으면 sim/Spielberg_
 | 실행 방법 | 지도를 읽는 곳 | 지도 추가 후 `colcon build` |
 |---|---|---|
 | `simulation_stack.launch.py` | `resources/maps/` (소스) | 필요 없음 |
-| `mcl.launch.py`, `lattice_planner.launch.py`를 따로 실행 (실차, `open_sim.sh`) | 설치된 패키지 share의 `maps/` | **필요** |
+| `mcl.launch.py`, `local_planning.launch.py`를 따로 실행 (실차, `open_sim.sh`) | 설치된 패키지 share의 `maps/` | **필요** |
 
 전역 경로는 어느 경우에도 소스 폴더(`resources/raceline/`)에서 바로 읽으므로 빌드가 필요 없다.
 
@@ -255,7 +255,7 @@ map_img_ext: .png
 - **`new_map.py`의 지도 이름과 `map_name:=`이 같은가.**
 - **`sim.yaml`의 `num_agent`.** 혼자 달릴 때는 `1`로 둔다. `2`이면 상대차가 경로 위 20 m 앞에 놓인다.
   `with_opponent:=true`를 주지 않으면 launch가 상대차를 세워 두는데, 기본 지도에서는 그 차를 피한 직후
-  코너에서 `lattice_planner`가 "통과할 틈이 없음"으로 멈춘 채 못 빠져나오는 경우가 있다.
+  코너에서 `local_planning`이 "통과할 틈이 없음"으로 멈춘 채 못 빠져나오는 경우가 있다.
 - **시작 직후 10초쯤 서 있는 것은 정상이다.** 차를 출발점에 놓은 뒤 노드를 2초 간격으로 켠다.
 
 ### 5.2 노드를 따로 실행할 때 (실차 포함)
@@ -264,10 +264,10 @@ map_img_ext: .png
 ros2 launch particle_filter_cpp mcl.launch.py map_name:=mytrack
 ros2 launch global_planning global_planning.launch.py map_name:=mytrack                       # mytrack
 ros2 launch global_planning global_planning.launch.py map_name:=mytrack raceline:=mytrack_v2  # 다른 버전
-ros2 launch lattice_planner lattice_planner.launch.py map_name:=mytrack
+ros2 launch local_planning local_planning.launch.py map_name:=mytrack
 ```
 
-- `lattice_planner.launch.py`에 `map_name`이 새로 생겼다. 검출기 벽 지도를 이 이름으로 고른다.
+- `local_planning.launch.py`에 `map_name`이 새로 생겼다. 검출기 벽 지도를 이 이름으로 고른다.
 - `bringup/real/run_real.sh`는 `F1_MAP_NAME`(지도)과 `F1_RACELINE`(경로 버전, 생략 가능)을 읽는다.
 - `bringup/sim/open_sim.sh`는 `SIM_MAP_NAME`(기본 `map`)을 읽는다.
 

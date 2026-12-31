@@ -106,7 +106,7 @@ Before finishing any ROS 2 node change, verify:
 - The simulator workspace path differs per machine. Find it on the user's machine or ask; do not assume a path.
 - With the simulator running, build, source the workspace, and check changes with:
   `ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map`
-- The local planner is `lattice_planner` in both the simulator and the real car. `local_planning` (p3) is disabled with `COLCON_IGNORE`; do not re-enable it unless asked.
-- When launching `lattice_planner` or `obstacle_detector` alone in the simulator, always pass `simulator:=true`. The default is for the real car.
-- Never run two localizers, or `lattice_planner` and `state_machine`, at the same time. They publish the same topics.
+- The local planner is `local_planning` (lattice, node `lattice_planner_node`) in both the simulator and the real car. The previous p3 planner is only in git history.
+- When launching `local_planning` or `obstacle_detector` alone in the simulator, always pass `simulator:=true`. The default is for the real car.
+- Never run two localizers, or `local_planning` and `state_machine`, at the same time. They publish the same topics.
 - The detector and controller use ground-truth pose in the simulator, so a successful simulation run does not validate localization.

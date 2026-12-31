@@ -8,8 +8,8 @@ State machine package rules. These instructions apply to `src/app/planning/state
   `f110_msgs/msg/WpntArray`, and its `nav_msgs/msg/Path` visualization mirror.
 - `state_machine_node` consumes `/car_state/frenet/odom`, `/global_waypoints`,
   `/avoid_waypoints`, and `/opp_obs`; it must not subscribe to `/scan`.
-- This package is the only normal publisher of `/local_waypoints`. Keep
-  `local_planning.publish_standalone_local` disabled during integrated operation.
+- `local_planning` publishes `/state` and `/local_waypoints` itself. Run this node only without it, for
+  driving the global line with no obstacle avoidance.
 - Do not reintroduce a separate state-subscriber waypoint relay. State decisions and waypoint
   selection must use the same cached inputs and validity rules in this node.
 
