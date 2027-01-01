@@ -36,6 +36,10 @@ lattice_planner_node:
     decel_mps2: 2.0
     obstacle_speed_mps: 2.0      # 장애물 옆을 지날 때 상한
 
+    # 트랙 폭(d_left/d_right) 밖에서 시작하면 멈추지 않고 저속으로 경로에 돌아온다
+    rejoin_distance_m: 3.0       # 이 거리 안에서 폭 안으로 들어온다
+    rejoin_speed_mps: 1.0        # 돌아오는 동안의 속도 상한
+
     # 구간별 속도. 전역 경로를 길이에 맞춰 이 간격으로 자동으로 나누고 0번부터 번호를 붙인다.
     speed_zone_length_m: 1.0
     # 정한 속도를 계속 쓰려면 아래처럼 적는다. m/s이고 최대 9.0, 0.0이거나 없으면 전역 경로 속도다.
