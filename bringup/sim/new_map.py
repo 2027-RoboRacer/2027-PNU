@@ -27,9 +27,9 @@ REPO = Path(__file__).resolve().parents[2]
 MAPS = REPO / "resources" / "maps"
 RACELINES = REPO / "resources" / "raceline" / "sim"
 GENERATOR_DIR = REPO / "src/app/planning/offline_trajectory_generator"
-MAX_CURVATURE = 1.25  # lattice_planner max_curvature_radpm
+MAX_CURVATURE = 1.25  # local_planning max_curvature_radpm
 MIN_WALL_DISTANCE = 0.25  # 차 반폭 0.155 m + 벽 여유 0.10 m
-MIN_LAP_M = 24.0  # lattice_planner는 horizon_m(12 m)의 두 배보다 긴 트랙이 필요하다
+MIN_LAP_M = 24.0  # local_planning은 horizon_m(12 m)의 두 배보다 긴 트랙이 필요하다
 OPPONENT_AHEAD_M = 20.0
 
 

@@ -13,8 +13,8 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>particle_filter_cpp</exec_depend>
   <exec_depend>global_planning</exec_depend>
-  <exec_depend>lattice_planner</exec_depend>
-  <!-- p3, 사용 안 함: <exec_depend>local_planning</exec_depend> <exec_depend>state_machine</exec_depend> -->
+  <exec_depend>local_planning</exec_depend>
+  <exec_depend>state_machine</exec_depend>
   <exec_depend>f1tenth_control</exec_depend>
   <exec_depend>new_map_con</exec_depend>
 

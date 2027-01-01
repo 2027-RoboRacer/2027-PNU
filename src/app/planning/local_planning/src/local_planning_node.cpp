@@ -8,18 +8,18 @@
 #include <vector>
 
 #include "f110_msgs/msg/obstacle_array.hpp"
-#include "f110_msgs/msg/state_machine.hpp"
+#include "f110_msgs/msg/ot_wpnt_array.hpp"
 #include "f110_msgs/msg/wpnt_array.hpp"
 #include "interactive_markers/interactive_marker_server.hpp"
 #include "interactive_markers/menu_handler.hpp"
-#include "lattice_planner/lattice_core.hpp"
+#include "local_planning/lattice_core.hpp"
 #include "nav_msgs/msg/odometry.hpp"
-#include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "rviz_2d_overlay_msgs/msg/overlay_text.hpp"
 #include "std_msgs/msg/color_rgba.hpp"
 #include "visualization_msgs/msg/marker_array.hpp"
 
-namespace lattice_planner
+namespace local_planning
 {
 namespace
 {
@@ -28,6 +28,8 @@ constexpr double kMaxZoneSpeed = 9.0;    // [m/s]
 constexpr double kZoneSpeedStep = 0.1;   // RViz에서 끌 때의 눈금 [m/s]
 constexpr double kSpeedBarHeight = 0.2;  // 1 m/s당 속도 막대 높이 [m]
 constexpr double kSpeedTextSpacing = 2.0;  // 속도 숫자 간격 [m]
+constexpr char kAvoidLine[] = "lattice_avoid";
+constexpr char kGlobalLine[] = "raceline_global_handoff";  // state_machine의 handoff_ot_line과 같아야 한다
 }  // namespace
 
 class LatticePlannerNode : public rclcpp::Node
@@ -39,9 +41,6 @@ public:
     odom_timeout_sec_ = declare_parameter<double>("odom_timeout_sec", 0.5);
     obstacle_timeout_sec_ = declare_parameter<double>("obstacle_timeout_sec", 1.0);
     caution_hold_sec_ = declare_parameter<double>("caution_hold_sec", 1.0);
-    allow_cruise_ = declare_parameter<bool>("allow_cruise_transition", true);
-    opponent_timeout_sec_ = declare_parameter<double>("opponent_stale_timeout_sec", 0.3);
-    cruise_hold_sec_ = declare_parameter<double>("cruise_hold_sec", 1.5);
     zone_length_ = declare_parameter<double>("speed_zone_length_m", 1.0);
     if (!(zone_length_ >= 0.5)) {
       throw std::invalid_argument("speed_zone_length_m must be at least 0.5");
@@ -58,12 +57,8 @@ public:
 
     const auto latched = rclcpp::QoS(1).reliable().transient_local();
     const auto reliable = rclcpp::QoS(1).reliable();
-    path_pub_ = create_publisher<f110_msgs::msg::WpntArray>(
-      topic("local_waypoints_topic", "/local_waypoints"), reliable);
-    view_pub_ = create_publisher<nav_msgs::msg::Path>(
-      topic("local_path_topic", "/local_waypoints/path"), reliable);
-    state_pub_ = create_publisher<f110_msgs::msg::StateMachine>(
-      topic("state_topic", "/state"), latched);
+    path_pub_ = create_publisher<f110_msgs::msg::OTWpntArray>(
+      topic("avoid_waypoints_topic", "/avoid_waypoints"), reliable);
     zone_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(
       topic("speed_zone_markers_topic", "/speed_zones/markers"), latched);
 
@@ -91,18 +86,17 @@ public:
           caution_time_ = now();
         }
       });
-    opponent_sub_ = create_subscription<f110_msgs::msg::ObstacleArray>(
-      topic("opponent_topic", "/opp_obs"), reliable,
-      [this](f110_msgs::msg::ObstacleArray::ConstSharedPtr msg) {
-        opponent_ = msg;
-        opponent_time_ = now();
-      });
     timer_ = create_wall_timer(
       std::chrono::duration<double>(1.0 / rate_hz), [this]() {publish();});
     speed_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(
       topic("speed_markers_topic", "/local_waypoints/speed_markers"), reliable);
+    speed_text_pub_ = create_publisher<rviz_2d_overlay_msgs::msg::OverlayText>(
+      topic("speed_text_topic", "/local_waypoints/speed_text"), reliable);
     speed_timer_ = create_wall_timer(
-      std::chrono::milliseconds(200), [this]() {publishSpeeds();});
+      std::chrono::milliseconds(200), [this]() {
+        publishSpeeds();
+        publishSpeedText();
+      });
     // 늦게 켠 RViz에도 보이도록 1초마다 다시 낸다.
     zone_timer_ = create_wall_timer(std::chrono::seconds(1), [this]() {publishZones();});
   }
@@ -145,8 +139,6 @@ private:
     read("decel_mps2", p.decel_mps2);
     read("obstacle_speed_mps", p.obstacle_speed_mps);
     read("caution_speed_mps", p.caution_speed_mps);
-    read("interference_distance_m", p.interference_distance_m);
-    read("interference_lateral_margin_m", p.interference_lateral_margin_m);
     return p;
   }
 
@@ -448,6 +440,31 @@ private:
     speed_pub_->publish(markers);
   }
 
+  // RViz 화면에 고정되는 숫자: 차의 실제 속도와 지금 위치의 계획 속도. 글자 위치와 색은 RViz 설정에 있다.
+  void publishSpeedText()
+  {
+    if (speed_text_pub_->get_subscription_count() == 0) {
+      return;
+    }
+    char current[16] = "-";
+    char target[16] = "-";
+    if (odom_ && (now() - odom_time_).seconds() < odom_timeout_sec_) {
+      const auto & v = odom_->twist.twist.linear;
+      std::snprintf(current, sizeof(current), "%.1f", std::hypot(v.x, v.y));
+      if (!local_.wpnts.empty()) {
+        const double s = odom_->pose.pose.position.x;
+        const auto nearest = std::min_element(
+          local_.wpnts.begin(), local_.wpnts.end(),
+          [s](const auto & a, const auto & b) {return std::abs(a.s_m - s) < std::abs(b.s_m - s);});
+        std::snprintf(target, sizeof(target), "%.1f", nearest->vx_mps);
+      }
+    }
+    rviz_2d_overlay_msgs::msg::OverlayText msg;
+    msg.action = rviz_2d_overlay_msgs::msg::OverlayText::ADD;
+    msg.text = std::string("현재 ") + current + " m/s\n목표 " + target + " m/s";
+    speed_text_pub_->publish(msg);
+  }
+
   static std::vector<Obstacle> toObstacles(const f110_msgs::msg::ObstacleArray & msg)
   {
     std::vector<Obstacle> obstacles;
@@ -455,32 +472,6 @@ private:
       obstacles.push_back({o.s_start, o.s_end, o.d_right, o.d_left});
     }
     return obstacles;
-  }
-
-  // 상대차를 따라갈지 정한다. 진입은 실제로 보일 때만 하고, 놓친 뒤에는 cruise_hold_sec 동안
-  // 유지한다. 바로 풀면 cruise_controller의 속도 상한이 사라져 가려진 상대차로 가속한다.
-  bool updateCruise(const Ego & ego, const rclcpp::Time & stamp)
-  {
-    if (allow_cruise_ && opponent_ &&
-      (stamp - opponent_time_).seconds() < opponent_timeout_sec_)
-    {
-      for (const auto & o : opponent_->obstacles) {
-        const Opponent opponent{o.s_center, o.d_center, 0.5 * std::abs(o.d_left - o.d_right)};
-        if (!o.is_static && (o.is_visible || cruising_) &&
-          core_.opponentInterferes(ego, opponent))
-        {
-          interference_time_ = stamp;
-          interference_seen_ = true;
-        }
-      }
-    }
-    const bool cruising = interference_seen_ &&
-      (stamp - interference_time_).seconds() < cruise_hold_sec_;
-    if (cruising != cruising_) {
-      RCLCPP_INFO(get_logger(), cruising ? "크루즈 시작: 앞에 상대차" : "크루즈 종료: 앞이 비었음");
-    }
-    cruising_ = cruising;
-    return cruising;
   }
 
   void onGlobal(const f110_msgs::msg::WpntArray & msg)
@@ -543,11 +534,11 @@ private:
         ego.s, ego.d);
     }
 
-    f110_msgs::msg::WpntArray path;
+    f110_msgs::msg::OTWpntArray path;
     path.header.stamp = stamp;
     path.header.frame_id = "map";
-    nav_msgs::msg::Path view;
-    view.header = path.header;
+    // state_machine은 이 이름으로 회피 중인지 안다. 경로 자체는 항상 이 노드의 것을 쓴다.
+    path.ot_line = plan.avoiding ? kAvoidLine : kGlobalLine;
     for (size_t i = 0; i < plan.points.size(); ++i) {
       const auto & p = plan.points[i];
       f110_msgs::msg::Wpnt w = global_[i];
@@ -560,41 +551,17 @@ private:
       w.kappa_radpm = p.kappa;
       w.vx_mps = odom_ok && obstacles_ok ? p.speed : 0.0;
       path.wpnts.push_back(w);
-      geometry_msgs::msg::PoseStamped pose;
-      pose.header = path.header;
-      pose.pose.position.x = p.x;
-      pose.pose.position.y = p.y;
-      pose.pose.orientation.z = std::sin(0.5 * p.yaw);
-      pose.pose.orientation.w = std::cos(0.5 * p.yaw);
-      view.poses.push_back(pose);
     }
     path_pub_->publish(path);
     local_ = path;
-    view_pub_->publish(view);
-
-    f110_msgs::msg::StateMachine state;
-    state.header = path.header;
-    // 경로는 상태와 상관없이 같으므로, 회피 중에도 상대차가 있으면 CRUISE로 속도를 제한한다.
-    state.state = f110_msgs::msg::StateMachine::STATE_GLOBAL;
-    if (updateCruise(ego, stamp)) {
-      state.state = f110_msgs::msg::StateMachine::STATE_CRUISE;
-    } else if (plan.avoiding) {
-      state.state = f110_msgs::msg::StateMachine::STATE_AVOID;
-    }
-    state_pub_->publish(state);
   }
 
   LatticeCore core_;
   double odom_timeout_sec_{0.5};
   double obstacle_timeout_sec_{1.0};
   double caution_hold_sec_{1.0};
-  bool allow_cruise_{true};
-  double opponent_timeout_sec_{0.3};
-  double cruise_hold_sec_{1.5};
-  bool cruising_{false};
-  bool interference_seen_{false};
   std::vector<f110_msgs::msg::Wpnt> global_;
-  f110_msgs::msg::WpntArray local_;  // 마지막으로 내보낸 경로
+  f110_msgs::msg::OTWpntArray local_;  // 마지막으로 내보낸 경로
   std::vector<Obstacle> cautions_;
   std::vector<SpeedZone> zones_;
   double zone_length_{1.0};
@@ -605,33 +572,28 @@ private:
   nav_msgs::msg::Odometry::ConstSharedPtr odom_;
   f110_msgs::msg::ObstacleArray::ConstSharedPtr obstacles_;
   rclcpp::Time odom_time_;
-  f110_msgs::msg::ObstacleArray::ConstSharedPtr opponent_;
   rclcpp::Time obstacle_time_;
   rclcpp::Time caution_time_;
-  rclcpp::Time opponent_time_;
-  rclcpp::Time interference_time_;
-  rclcpp::Publisher<f110_msgs::msg::WpntArray>::SharedPtr path_pub_;
-  rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr view_pub_;
-  rclcpp::Publisher<f110_msgs::msg::StateMachine>::SharedPtr state_pub_;
+  rclcpp::Publisher<f110_msgs::msg::OTWpntArray>::SharedPtr path_pub_;
   rclcpp::Subscription<f110_msgs::msg::WpntArray>::SharedPtr global_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<f110_msgs::msg::ObstacleArray>::SharedPtr obstacle_sub_;
   rclcpp::Subscription<f110_msgs::msg::ObstacleArray>::SharedPtr caution_sub_;
-  rclcpp::Subscription<f110_msgs::msg::ObstacleArray>::SharedPtr opponent_sub_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr zone_pub_;
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr zone_callback_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::TimerBase::SharedPtr zone_timer_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr speed_pub_;
+  rclcpp::Publisher<rviz_2d_overlay_msgs::msg::OverlayText>::SharedPtr speed_text_pub_;
   rclcpp::TimerBase::SharedPtr speed_timer_;
 };
 
-}  // namespace lattice_planner
+}  // namespace local_planning
 
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<lattice_planner::LatticePlannerNode>());
+  rclcpp::spin(std::make_shared<local_planning::LatticePlannerNode>());
   rclcpp::shutdown();
   return 0;
 }

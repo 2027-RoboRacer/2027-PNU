@@ -387,6 +387,8 @@ ros2 launch local_planning local_planning.launch.py simulator:=false
 ```
 `reference_map`은 `F1_MAP`에서 `<이름>.yaml`로 풀린다(기본 `map`).
 
+> T4는 경로(`/avoid_waypoints`)만 만든다. T5도 함께 켠다. T5만 켜면 장애물을 피하지 않는다.
+
 ### T5 (젯슨) — state machine (+ 로컬 웨이포인트 선택 발행)
 `/state` 판정과 `/local_waypoints`·`/local_waypoints/path` 발행을 한 노드가 겸한다
 (2026-08-02에 구 `wpnt_publisher` 흡수).
@@ -399,8 +401,7 @@ ros2 topic echo /state
 ros2 topic hz /local_waypoints          # publisher = /state_machine_node 하나
 ```
 
-> 🔑 **`/local_waypoints`의 발행자는 `local_planner_node`가 아니라 `state_machine_node`다.**
-> 로컬 플래너를 안 켜도 이 토픽은 나온다. `ros2 topic info --verbose`로 확인할 것.
+> 🔑 **`/local_waypoints`의 발행자는 `state_machine_node` 하나다.** `ros2 topic info --verbose`로 확인할 것.
 
 **안 나올 때** — 세 입력이 다 있어야 GLOBAL 상태에서 발행된다:
 ```bash

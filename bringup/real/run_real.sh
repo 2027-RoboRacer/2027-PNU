@@ -8,8 +8,8 @@
 #   ping      2  라이다 이더넷 링크: 기동 1회 점검(필요시 허브 재부착) 후 감시만
 #   mcl       3  particle_filter_cpp     map_name:=$F1_MAP_NAME
 #   global    4  global_planning         map_name:=$F1_MAP_NAME  (F1_RACELINE 을 주면 raceline:= 도)
-#   local     5  lattice_planner (+obstacle_detector)  map_name:=$F1_MAP_NAME
-#   state     6  state_machine                          (글로벌 주행 전용. global.terminator 가 F1_PLANNER=p3 로 켠다)
+#   local     5  local_planning (+obstacle_detector)  map_name:=$F1_MAP_NAME
+#   state     6  state_machine                          (local 창이 없으면 전역 경로만 따라간다)
 #   control   7  f1tenth_control                  (마지막에 띄울 것)
 #   rviz         젯슨 ssh -X: RViz + rosbag(PAUSED 시작)   — 기본 레이아웃에는 없다
 #   rvizlocal    본체 PC 에서 RViz 만
@@ -25,7 +25,7 @@
 #   F1_MAP_NAME=map              # map name (mcl/global/local 의 map_name:= 인자).
 #                                #   지도: resources/maps/<이름>/<이름>.yaml
 #   F1_RACELINE=                 # resources/raceline/real/ 아래 경로 폴더. 비우면 <이름>
-#   F1_PLANNER=lattice           # local role 이 띄울 플래너: lattice 만 가능 (p3 는 주석 처리)
+#   F1_PLANNER=lattice           # local role 이 띄울 플래너: lattice 만 가능
 #   F1_SCAN_HZ=5                 # foxglove role 이 만드는 /slow_scan 의 Hz
 #
 # 🔑 원격 명령은 **대화형 zsh**(`zsh -ic`) 안에서 돈다. `f110`·`sc` 가 젯슨 ~/.zshrc 의
@@ -45,7 +45,7 @@ REALDIR="${0:A:h}"
 IFAC="${REALDIR:h:h}"                   # repo root (bringup/real/run_real.sh -> repo root)
 JETSON="${F1_HOST:-miru@10.1.1.1}"
 MAP_NAME="${F1_MAP_NAME:-map}"
-PLANNER="${F1_PLANNER:-lattice}"          # p3 는 global.terminator 의 state 창에서만 쓴다
+PLANNER="${F1_PLANNER:-lattice}"
 DOMAIN="${ROS_DOMAIN_ID:-70}"
 SCAN_HZ="${F1_SCAN_HZ:-5}"          # foxglove role: /scan -> /slow_scan 솎음 주기(Hz)
 
@@ -172,17 +172,11 @@ case "$role" in
     ;;
   local|avoid)                           # 5 — local planner + obstacle_detector (/avoid_waypoints)
     case "$PLANNER" in
-      lattice) remote 13 "cd ~/2026_IFAC && sc && ros2 launch lattice_planner lattice_planner.launch.py map_name:=$MAP_NAME" "$@" ;;
-      # p3)      remote 13 "cd ~/2026_IFAC && sc && ros2 launch local_planning local_planning.launch.py map_name:=$MAP_NAME" ;;
-      *)       print -P "%F{red}[local] F1_PLANNER 는 lattice 여야 합니다 (p3 는 사용 안 함): $PLANNER%f"; exit 2 ;;
+      lattice) remote 13 "cd ~/2026_IFAC && sc && ros2 launch local_planning local_planning.launch.py map_name:=$MAP_NAME" "$@" ;;
+      *)       print -P "%F{red}[local] F1_PLANNER 는 lattice 여야 합니다: $PLANNER%f"; exit 2 ;;
     esac
     ;;
   state)                                 # 6 — /state + /local_waypoints
-    # lattice_planner 가 같은 두 토픽을 내므로 state_machine 을 함께 켜면 제어 입력이 충돌한다.
-    if [[ "$PLANNER" != p3 ]]; then
-      print -P "%F{cyan}[state] lattice_planner 가 /state 와 /local_waypoints 를 낸다 — state_machine 은 켜지 않는다%f"
-      exec zsh -i
-    fi
     remote 15 "cd ~/2026_IFAC && sc && ros2 launch state_machine state_machine.launch.py"
     ;;
   control|ego)                           # 7 — L1 + 자전거 역모델 -> /drive (마지막에 띄울 것)
@@ -234,7 +228,7 @@ case "$role" in
     ;;
   stop|clean|kill)                       # 이 스택의 노드만 원격 종료 (--all: bringup까지)
     print -P "%F{cyan}[stop] clearing the stack on $JETSON…%f"
-    ssh "$JETSON" "pkill -f 'ros2 launch (particle_filter_cpp|global_planning|state_machine|f1tenth_control|local_planning|lattice_planner|obstacle_detector)'; pkill -f 'ros2 bag record|rosbag2_recorder'; pkill -f foxglove_bridge; pkill -f 'throttle messages /scan'; pkill -f 'localization_node|particle_filter_cpp_node|mcl_map_server|lifecycle_manager_mcl|global_trajectory_publisher_node|frenet_odom_node|state_machine_node|control_map_node|drive_source_selector|local_planner_node|lattice_planner_node|obstacle_detector_node'" 2>/dev/null
+    ssh "$JETSON" "pkill -f 'ros2 launch (particle_filter_cpp|global_planning|state_machine|f1tenth_control|local_planning|obstacle_detector)'; pkill -f 'ros2 bag record|rosbag2_recorder'; pkill -f foxglove_bridge; pkill -f 'throttle messages /scan'; pkill -f 'localization_node|particle_filter_cpp_node|mcl_map_server|lifecycle_manager_mcl|global_trajectory_publisher_node|frenet_odom_node|state_machine_node|control_map_node|drive_source_selector|local_planner_node|lattice_planner_node|obstacle_detector_node'" 2>/dev/null
     if [[ "${1:-}" == "--all" ]]; then
       ssh "$JETSON" "pkill -f 'ros2 launch f1tenth_stack'" 2>/dev/null
     fi

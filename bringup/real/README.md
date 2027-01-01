@@ -21,14 +21,13 @@ ssh로 붙어 실행합니다. `bringup/sim/`의 런처 구조를 실차용으�
 | 2 | `ping` | — | O | `bringup/real/lidar_link_watch.sh 192.168.0.10` — 기동 1회 점검 후 감시 |
 | 3 | `mcl` | O | O | `cd ~/2026_IFAC && sc && ros2 launch particle_filter_cpp mcl.launch.py map_name:=$F1_MAP_NAME` |
 | 4 | `global` | O | O | `... ros2 launch global_planning global_planning.launch.py map_name:=$F1_MAP_NAME` |
-| 5 | `local` | — | O | `... ros2 launch lattice_planner lattice_planner.launch.py` |
-| 6 | `state` | O | — | `... ros2 launch state_machine state_machine.launch.py` |
+| 5 | `local` | — | O | `... ros2 launch local_planning local_planning.launch.py` |
+| 6 | `state` | O | O | `... ros2 launch state_machine state_machine.launch.py` |
 | 7 | `control` | O | O | `... ros2 launch f1tenth_control control_real.launch.py` — 마지막에 기동 |
 | — | `rviz` | O | — | RViz(ssh -X) + `ros2 bag record -a --start-paused` |
 
-🔴 **`lattice_planner`는 실차에서 아직 시험하지 않았다.** 이전 플래너(p3)는
-주석 처리해 두어 켤 수 없다. `lattice_planner`가 `/state`와 `/local_waypoints`를
-직접 내므로 `state_machine`을 손으로 함께 켜면 안 된다.
+🔴 **`local_planning`은 실차에서 아직 시험하지 않았다.**
+`local_planning`(경로)과 `state_machine`(상태, 경로 발행)은 함께 켠다. `state`만 켜면 장애물을 피하지 않는다.
 
 🔴 **`local.sh` 레이아웃에는 RViz·rosbag 창이 없다.** 녹화가 필요하면 별도 창에서
 기본 시각화는 **Foxglove**입니다 — 레이아웃에 페인이 들어 있고, 본체 PC 브라우저에서
@@ -249,7 +248,7 @@ ros2 launch global_planning global_planning.launch.py
 
 # 터미널 3 — 로컬 플래너 (/state와 /local_waypoints도 낸다)
 cd ~/2026_IFAC && source /opt/ros/humble/setup.zsh && source install/setup.zsh
-ros2 launch lattice_planner lattice_planner.launch.py
+ros2 launch local_planning local_planning.launch.py
 
 # 터미널 4 — 제어 (실차용 launch)
 cd ~/2026_IFAC && source /opt/ros/humble/setup.zsh

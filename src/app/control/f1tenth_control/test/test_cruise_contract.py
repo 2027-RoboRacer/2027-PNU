@@ -19,7 +19,6 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[5]
 CRUISE_YAML = REPO_ROOT / 'src/app/control/f1tenth_control/config/cruise_controller.yaml'
 STATE_MACHINE_YAML = REPO_ROOT / 'src/app/planning/state_machine/config/state_machine.yaml'
-LATTICE_YAML = REPO_ROOT / 'src/app/planning/lattice_planner/config/lattice_planner.yaml'
 DETECTOR_YAML = REPO_ROOT / 'src/app/perception/obstacle_detector/config/obstacle_detector.yaml'
 CONTROL_COMMON = REPO_ROOT / 'src/app/control/f1tenth_control/launch/_control_common.py'
 
@@ -84,10 +83,9 @@ def state_machine():
     return _ros_params(STATE_MACHINE_YAML)
 
 
-@pytest.fixture(scope='module', params=[STATE_MACHINE_YAML, LATTICE_YAML],
-                ids=['state_machine', 'lattice_planner'])
+@pytest.fixture(scope='module', params=[STATE_MACHINE_YAML], ids=['state_machine'])
 def cruise_source(request):
-    """STATE_CRUISE 를 내는 노드의 설정. 플래너에 따라 둘 중 하나만 켜진다."""
+    """STATE_CRUISE 를 내는 노드의 설정."""
     return _ros_params(request.param)
 
 

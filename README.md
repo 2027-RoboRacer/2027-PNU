@@ -76,9 +76,8 @@ flowchart LR
 | Perception | `obstacle_detector` | 정적 장애물 `/static_obs`, `/confirmed_static_obs`와 상대차 `/opp_obs` 검출 | [문서](src/app/perception/obstacle_detector/docs/obstacle_detector_node.md) |
 | Global planning | `offline_trajectory_generator` | 지도에서 레이싱 라인 생성(ROS 패키지가 아닌 도구) | [문서](src/app/planning/offline_trajectory_generator/README.md) |
 | Global planning | `global_planning` | `/global_waypoints` 발행, Frenet 위치 계산 | [문서](src/app/planning/global_planning/docs/global_trajectory_publisher_node.md) |
-| Local planning | `lattice_planner` | 정적 장애물 회피, 상대차 크루즈 판단, 구간별 속도(시뮬·실차 기본) | [문서](src/app/planning/lattice_planner/docs/lattice_planner_node.md) |
-| Local planning | `local_planning` | 이전 회피 플래너(p3). 쓰지 않으며 빌드에서 빠져 있다 | [문서](src/app/planning/local_planning/docs/local_planner.md) |
-| Local planning | `state_machine` | 장애물 회피 없이 전역 경로만 따라갈 때 `/local_waypoints` 선택 | [문서](src/app/planning/state_machine/docs/state_machine_node.md) |
+| Local planning | `local_planning` | 정적 장애물을 피하는 경로 생성, 구간별 속도(lattice) | [문서](src/app/planning/local_planning/docs/local_planning_node.md) |
+| Local planning | `state_machine` | 주행 상태(평소·회피·크루즈) 판단, `/state`와 `/local_waypoints` 발행 | [문서](src/app/planning/state_machine/docs/state_machine_node.md) |
 | Control | `f1tenth_control` | 조향·속도 제어, 상대차 추종, `/drive` 발행 | [문서](src/app/control/f1tenth_control/README.md) |
 | Control | `drive_mode_manager` | 실차 조이스틱의 수동·자율·비상정지 전환 | [문서](src/app/control/drive_mode_manager/docs/drive_mode_manager.md) |
 | Control | `drive_calibration` | 직진 중립·속도 게인·좌우 조향 게인을 실차로 재서 `vesc.yaml`에 넣을 값을 계산 | [문서](src/app/control/drive_calibration/docs/drive_calibration_node.md) |
@@ -88,7 +87,8 @@ flowchart LR
 | 공통 | `lap_referee`, `lap_timer` | 랩 판정과 랩타임 계측 | [문서](src/tools/README.md) |
 | 공통 | `rosbag_analyzer` | rosbag을 브라우저에서 자동 분석(ROS 패키지가 아닌 도구) | [문서](src/tools/rosbag_analyzer/README.md) |
 
-`lattice_planner`는 `/state`와 `/local_waypoints`를 직접 발행하므로 `state_machine`과 함께 켜지 않는다.
+`local_planning`은 경로를 만들고 `state_machine`은 상태를 정해 `/local_waypoints`로 내보내므로 **둘을 함께 켠다.**
+`state_machine`만 켜면 장애물 회피 없이 전역 경로만 따라간다.
 
 ## 빌드
 
@@ -230,7 +230,7 @@ ros2 launch state_machine state_machine.launch.py                      # 4. 주�
 ros2 launch f1tenth_control control_real.launch.py max_speed:=1.5      # 5. 제어
 ```
 
-장애물 회피까지 쓰려면 4번 대신 `ros2 launch lattice_planner lattice_planner.launch.py map_name:=map`을 켠다(실차 미검증).
+장애물 회피까지 쓰려면 4번 앞에 `ros2 launch local_planning local_planning.launch.py map_name:=map`을 함께 켠다(실차 미검증).
 검출기는 위치추정과 같은 지도(`<map_name>.yaml`)를 벽 지도로 읽는다.
 
 | 버튼 | 동작 |
@@ -309,7 +309,7 @@ AI 도구(Claude, Codex 등)가 따를 규칙은 [AGENTS.md](AGENTS.md)에 있�
 | Localization | 위치추정을 Kinematic-ICP에서 MCL로 교체하고 Kinematic-ICP 코드는 삭제 |
 | Perception | 느린 상대차 검출, 가려졌다 나타난 상대차의 ID 유지와 빠른 재검출, 박스를 상대차로 착각하는 문제 개선 |
 | Global planning | 차의 조향 한계를 지키는 경로 생성 방식(`--optimizer feasible`)과 장애물 지도 추가 |
-| Local planning | `lattice_planner` 추가, 시뮬 정적 장애물 충돌 수정, 벽 검사에 실측 차체 위치 반영 |
+| Local planning | `local_planning` 추가, 시뮬 정적 장애물 충돌 수정, 벽 검사에 실측 차체 위치 반영 |
 | Control | 조이스틱 주행 모드와 비상정지(`drive_mode_manager`) 추가 |
 | 공통 | 새 차의 실측 치수 반영, 시뮬 출발 위치 자동 설정, 팀 인터페이스 합의안 작성 |
 

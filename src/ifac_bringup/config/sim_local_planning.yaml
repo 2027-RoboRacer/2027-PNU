@@ -1,6 +1,10 @@
 # 시뮬 전용: local_planning.yaml 위에 덮어쓰는 값. 실차 launch는 이 파일을 읽지 않는다.
-local_planner_node:
+lattice_planner_node:
   ros__parameters:
-    # 시뮬 실측 추종·위치 오차(0.1~0.2 m)를 덮는 값. 운영 YAML의 0.08에서는
-    # 장애물 여유가 1~7 cm뿐이거나 접촉했다 (2026-12-27).
-    safety_margin_m: 0.15
+    # gym은 차 위치를 차체 중심으로 보고 앞뒤를 같은 길이로 충돌 검사한다.
+    half_width_m: 0.155
+    front_length_m: 0.29
+    rear_length_m: 0.29
+
+    # 시뮬에서 정한 구간 속도를 계속 쓰려면 여기에 적는다. 예: speed_zone_14: 3.0
+    # 맵이나 경로를 바꾸면 지운다.

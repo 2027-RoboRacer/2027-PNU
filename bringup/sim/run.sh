@@ -100,8 +100,7 @@ PAT_MCL=('ros2 launch particle_filter_cpp' 'particle_filter_cpp_node' 'mcl_map_s
          'lifecycle_manager_mcl')
 PAT_GLOBAL=('ros2 launch global_planning' 'global_planning_node'
             'global_trajectory_publisher_node' 'frenet_odom_node')
-PAT_LOCAL=('ros2 launch local_planning' 'local_planner_node'
-           'ros2 launch lattice_planner' 'lattice_planner_node')
+PAT_LOCAL=('ros2 launch local_planning' 'local_planning_node')
 PAT_STATE=('ros2 launch state_machine' 'state_machine_node')
 PAT_CONTROL=('ros2 launch f1tenth_control' 'control_map_node' 'control_mppi_node'
              'sim_imu_bridge_node' 'drive_source_selector')
@@ -141,24 +140,19 @@ case "$role" in
   local|avoid)                             # Terminal 4 — local planner (obstacle avoidance)
     source "$IFAC/install/setup.zsh" 2>/dev/null
     kill_pattern "${PAT_LOCAL[@]}"
-    # F1_PLANNER=lattice (default): also publishes /state + /local_waypoints. p3 is disabled.
+    # F1_PLANNER=lattice (default): publishes /avoid_waypoints for state_machine.
     case "${F1_PLANNER:-lattice}" in
       lattice)
-        cmd=(ros2 launch lattice_planner lattice_planner.launch.py simulator:=true
-             override_params_file:="$IFAC/src/ifac_bringup/config/sim_lattice_planner.yaml")
+        cmd=(ros2 launch local_planning local_planning.launch.py simulator:=true
+             override_params_file:="$IFAC/src/ifac_bringup/config/sim_local_planning.yaml")
         ;;
-      # p3) cmd=(ros2 launch local_planning local_planning.launch.py simulator:=true) ;;
-      *)  print -P "%F{red}[run.sh] F1_PLANNER must be lattice (p3 is disabled)%f"; exit 2 ;;
+      *)  print -P "%F{red}[run.sh] F1_PLANNER must be lattice%f"; exit 2 ;;
     esac
     delay=8
     ;;
   state)                                   # Terminal 5 — state machine -> /state + /local_waypoints
     source "$IFAC/install/setup.zsh" 2>/dev/null
     kill_pattern "${PAT_STATE[@]}"
-    if [[ "${F1_PLANNER:-lattice}" != p3 ]]; then
-      print -P "%F{cyan}[state] lattice_planner가 /state와 /local_waypoints를 내므로 state_machine은 켜지 않는다%f"
-      exec zsh -i
-    fi
     cmd=(ros2 launch state_machine state_machine.launch.py)
     delay=9
     ;;

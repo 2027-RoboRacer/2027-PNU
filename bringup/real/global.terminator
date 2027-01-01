@@ -83,7 +83,7 @@
       parent = rcol
       order = 0
       profile = default
-      command = env F1_PLANNER=p3 @REALDIR@/run_real.sh state
+      command = @REALDIR@/run_real.sh state
       title = 4 · state_machine · /state + /local_waypoints
     [[[rcolb]]]
       type = VPaned
