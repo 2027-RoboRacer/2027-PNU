@@ -261,37 +261,49 @@ ros2 launch f1tenth_control control_real.launch.py max_speed:=1.5      # 5. 제�
 
 ## 협업 방법
 
-`main`에는 직접 푸시하지 않고, 모든 변경은 PR로 합친다.
+모든 변경은 `integration`에 먼저 합치고, 실차 주행까지 성공한 코드만 `main`에 넣는다.
+두 브랜치 모두 직접 푸시하지 않고 PR로 합친다.
 
-1. **시작:** 최신 `main`을 받은 뒤 새 브랜치를 만든다. 브랜치 하나에는 한 가지 작업만 담는다.
+| 브랜치 | 역할 | 들어오는 PR |
+|---|---|---|
+| `main` | 실차 주행까지 성공한 코드 | `integration`에서만 |
+| `integration` | 모든 파트의 변경을 모아 실차로 확인하는 코드 | 각자의 작업 브랜치 |
+
+1. **시작:** 최신 `integration`을 받은 뒤 새 브랜치를 만든다. 브랜치 하나에는 한 가지 작업만 담는다.
 
    ```bash
-   git switch main
+   git switch integration
    git pull
    git switch -c <브랜치 이름>
    ```
 
 2. **작업:** 자기 브랜치에 자주 커밋하고 푸시한다.
-3. **PR 직전:** 그사이 바뀐 `main`을 자기 브랜치에 합친다. 충돌이 나면 `main`이 아니라 자기 브랜치에서 해결한다.
+3. **PR 직전:** 그사이 바뀐 `integration`을 자기 브랜치에 합친다. 충돌이 나면 `integration`이 아니라 자기 브랜치에서 해결한다.
    충돌이 없어도 합친 뒤 빌드와 시뮬을 다시 확인한다.
 
    ```bash
    git fetch origin
-   git merge origin/main
+   git merge origin/integration
    ```
 
-4. **PR:** 제목 맨 앞에 요청한 사람의 파트를 대괄호로 적는다. AI를 공용으로 쓰면 PR이 모두 같은 계정으로 올라가기
+4. **PR:** 합칠 브랜치(base)를 `integration`으로 고른다. GitHub의 기본값은 `main`이므로 꼭 바꾼다.
+   제목 맨 앞에 요청한 사람의 파트를 대괄호로 적는다. AI를 공용으로 쓰면 PR이 모두 같은 계정으로 올라가기
    때문이다. `[Localization]`, `[Perception]`, `[Global Planning]`, `[Local Planning]`, `[Control]` 중 하나를 쓴다.
    예: `[Localization] MCL 초기 위치 검증 추가`
    AI는 채팅 제목을 보고 파트를 판단하고, 그래도 모르면 PR을 올리기 전에 물어본다.
 
-   본문에는 바꾼 것, 이유, 확인한 방법을 적는다. 팀원 2명이 승인하면 병합한다. 승인 뒤에 새로 푸시하면
-   승인이 취소되므로 다시 받아야 한다.
+   본문에는 바꾼 것, 이유, 확인한 방법을 적는다. 필요한 승인을 받고 자동 검사를 통과하면 병합한다.
+   승인 뒤에 새로 푸시하면 승인이 취소되므로 다시 받아야 한다.
 
-5. **자동 검사:** PR을 올리거나 새로 푸시하면 GitHub가 ROS 2 Humble에서 전체 빌드와 단위 테스트를 돌린다.
+5. **자동 검사:** PR을 올리거나 새로 푸시하면, 그리고 `integration`이나 `main`에 병합되면 GitHub가
+   ROS 2 Humble에서 전체 빌드와 단위 테스트를 돌린다.
    PR 아래쪽 `build-and-test`가 빨간색이면 눌러서 실패한 단계를 보고 고친다.
    원래 실패하던 테스트는 [목록](.github/known_test_failures.txt)에 있어 검사를 막지 않는다. 그 테스트를 고쳤으면
    목록에서 지운다. 시뮬과 실차 주행은 검사하지 않으므로 따로 확인한다.
+
+6. **`main`에 넣기:** `integration`의 코드로 실차 주행에 성공하면 `integration`에서 `main`으로 PR을 올린다.
+   본문에 주행한 커밋과 결과를 적는다. 주행한 뒤 `integration`에 들어온 커밋이 있으면 그 코드로 다시 주행한다.
+   팀원 2명이 승인하면 "Create a merge commit"으로 병합한다. squash나 rebase로 병합하면 두 브랜치의 기록이 갈라진다.
 
 다른 파트에 영향을 주는 토픽, 좌표계, 정지 규칙을 바꿀 때는
 [인터페이스 합의안](인터페이스_통일항목_합의안.md)도 같은 PR에서 고친다.

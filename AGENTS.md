@@ -17,18 +17,21 @@ This file defines the working rules for AI coding agents in this repository. The
 
 ## Git Collaboration
 
-- Never commit or push directly to `main`. Never force-push a shared branch.
-- Before starting new work, run `git switch main && git pull`, then create a new branch. If there are uncommitted changes, stop and ask the user first.
+- `integration` is where all work is merged and tested on the car. `main` holds only code that has driven successfully on the real car.
+- Never commit or push directly to `main` or `integration`. Never force-push a shared branch.
+- Before starting new work, run `git switch integration && git pull`, then create a new branch. If there are uncommitted changes, stop and ask the user first.
 - Keep one topic per branch. Commit and push to that branch regularly.
 - Before opening a PR:
-  1. Run `git fetch origin`, then check `git log --oneline HEAD..origin/main`. If it prints nothing, the branch is already up to date.
-  2. Otherwise run `git merge origin/main` on the branch, even when no conflict is expected.
-  3. If there are conflicts, resolve them on the branch, never on `main`. When both sides changed the same behavior or another part's code is involved, show the user both versions and ask before choosing.
+  1. Run `git fetch origin`, then check `git log --oneline HEAD..origin/integration`. If it prints nothing, the branch is already up to date.
+  2. Otherwise run `git merge origin/integration` on the branch, even when no conflict is expected.
+  3. If there are conflicts, resolve them on the branch, never on `integration`. When both sides changed the same behavior or another part's code is involved, show the user both versions and ask before choosing.
   4. Build and run the related tests or the simulation again after merging, then push. Report anything that was not checked.
+- Open work PRs against `integration` by setting the base explicitly; GitHub defaults to `main`.
+- Open a PR to `main` only from `integration`, and only when the user confirms that code drove successfully on the real car. Write the tested commit in the description. If `integration` has newer commits than the tested one, tell the user first. Merge it with a merge commit, not squash or rebase.
 - Start every PR title with the part of the person who asked for the work, in brackets: `[Localization]`, `[Perception]`, `[Global Planning]`, `[Local Planning]`, or `[Control]`. Example: `[Localization] MCL 초기 위치 검증 추가`. The team shares one AI account, so the PR author does not show who did the work. Judge the part from the chat or thread title first. If it is still unclear, ask the user before opening the PR.
 - In the PR description, write in Korean what changed, why, how it was checked, and which other parts it affects.
 - If the PR changes topics, frames, or stop behavior shared between parts, update `인터페이스_통일항목_합의안.md` in the same PR.
-- If `main` changes after the PR is opened and GitHub reports a conflict, repeat the steps above. New pushes dismiss existing approvals, so tell the user to request review again.
+- If `integration` changes after the PR is opened and GitHub reports a conflict, repeat the steps above. New pushes dismiss existing approvals, so tell the user to request review again.
 - Do not merge a PR unless the user asks. `main` requires two approvals.
 
 ## Simplicity (KISS)
