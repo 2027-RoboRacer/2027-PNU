@@ -25,6 +25,7 @@ This file defines the working rules for AI coding agents in this repository. The
   2. Otherwise run `git merge origin/main` on the branch, even when no conflict is expected.
   3. If there are conflicts, resolve them on the branch, never on `main`. When both sides changed the same behavior or another part's code is involved, show the user both versions and ask before choosing.
   4. Build and run the related tests or the simulation again after merging, then push. Report anything that was not checked.
+- Start every PR title with the part of the person who asked for the work, in brackets: `[Localization]`, `[Perception]`, `[Global Planning]`, `[Local Planning]`, or `[Control]`. Example: `[Localization] MCL 초기 위치 검증 추가`. The team shares one AI account, so the PR author does not show who did the work. Judge the part from the chat or thread title first. If it is still unclear, ask the user before opening the PR.
 - In the PR description, write in Korean what changed, why, how it was checked, and which other parts it affects.
 - If the PR changes topics, frames, or stop behavior shared between parts, update `인터페이스_통일항목_합의안.md` in the same PR.
 - If `main` changes after the PR is opened and GitHub reports a conflict, repeat the steps above. New pushes dismiss existing approvals, so tell the user to request review again.
@@ -105,6 +106,8 @@ Before finishing any ROS 2 node change, verify:
 - The simulator workspace path differs per machine. Find it on the user's machine or ask; do not assume a path.
 - With the simulator running, build, source the workspace, and check changes with:
   `ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map`
+- The local planner is `local_planning` (lattice, node `lattice_planner_node`) in both the simulator and the real car. The previous p3 planner is only in git history.
 - When launching `local_planning` or `obstacle_detector` alone in the simulator, always pass `simulator:=true`. The default is for the real car.
-- Never run two localizers, or `lattice_planner` and `state_machine`, at the same time. They publish the same topics.
+- Never run two localizers at the same time. They publish the same topics.
+- Run `local_planning` and `state_machine` together: the planner makes the path (`/avoid_waypoints`), and `state_machine` decides `/state` and publishes `/local_waypoints`. `state_machine` alone follows the global line with no obstacle avoidance.
 - The detector and controller use ground-truth pose in the simulator, so a successful simulation run does not validate localization.

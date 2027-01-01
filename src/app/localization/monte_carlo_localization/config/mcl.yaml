@@ -31,7 +31,7 @@ particle_filter:
     z_rand: 0.12
     z_hit: 0.75
     # [2027-PNU] sigma_hit is in map PIXELS. Upstream used 4 px on a 0.05 m map (0.20 m).
-    # resources/maps/kinematic_localization/map.yaml is 0.025 m, so 8 px keeps 0.20 m.
+    # resources/maps/map/map.yaml is 0.025 m, so 8 px keeps 0.20 m.
     sigma_hit: 8.0
     # motion model dispersion constants
     motion_dispersion_x: 0.05
@@ -77,8 +77,8 @@ particle_filter:
     # [2027-PNU] true: upstream's controller stopped the car through localization_ready, but
     # no node here reads it. Withholding the pose on LOST lets the odom watchdog stop the car.
     quality_gate_enabled: true
-    # [2027-PNU] Initialize once from the first /global_waypoints entry, like
-    # kinematic_localization. The pose is withheld until scan-map quality is OK and the
+    # [2027-PNU] Initialize once from the first /global_waypoints entry.
+    # The pose is withheld until scan-map quality is OK and the
     # initialization is dropped on LOST. /initialpose always wins.
     auto_init_from_waypoints: true
     auto_init_topic: /global_waypoints

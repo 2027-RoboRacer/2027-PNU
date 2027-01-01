@@ -26,9 +26,9 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[5]
-MAP = REPO / 'resources/maps/kinematic_localization/map.yaml'
-REFERENCE_MAP = REPO / 'resources/maps/kinematic_localization/map_kissmap_render.yaml'
-RACELINE = REPO / 'resources/raceline/sim_fast/map/global_waypoints.json'
+MAP = REPO / 'resources/maps/map/map.yaml'
+REFERENCE_MAP = MAP  # 벽 필터 기준 지도. 위치추정 지도와 같은 좌표계여야 한다
+RACELINE = REPO / 'resources/raceline/sim/map/global_waypoints.json'
 GYM = Path.home() / 'f1tenth_sim'
 
 # 상대차 속도(중앙값) -> (상대차 speed_scale, 내 차 max_speed). 내 차가 들이받지 않는 조합.
@@ -422,7 +422,7 @@ def run_one(args):
                            f'--ros-args -r __node:=bridge --params-file {folder}/sim.yaml', GYM)
             time.sleep(4)
             stack = start('stack', 'ros2 launch ifac_bringup simulation_stack.launch.py map_name:=map '
-                          f'max_speed:={ego_speed} localization:={args.localization} '
+                          f'max_speed:={ego_speed} '
                           f'planner:={args.planner} start_obstacle_detector:=false')
         # start_obstacle_detector:=false는 벽 지도 서버도 끄므로 여기서 따로 켠다.
         start('map', 'ros2 run nav2_map_server map_server --ros-args -r __node:=reference_map '
@@ -506,7 +506,6 @@ def run_suite(args):
             command += [f'--{key.replace("_", "-")}', str(value)]
         for item in args.set:
             command += ['--set', item]
-        command += ['--localization', args.localization]
         if args.config:
             command += ['--config', args.config]
         env = dict(os.environ, ROS_LOCALHOST_ONLY='1',
@@ -535,7 +534,6 @@ def main():
     parser.add_argument('--outlier', default='none', choices=OUTLIERS, help='넣을 이상치')
     parser.add_argument('--planner', default='lattice', choices=('lattice', 'p3'),
                         help='p3는 상태 머신과 앞차 추종까지 켠다')
-    parser.add_argument('--localization', default='kicp', choices=('kicp', 'mcl'))
     parser.add_argument('--seconds', type=float, default=40.0)
     parser.add_argument('--set', action='append', default=[], metavar='이름:=값',
                         help='검출기 설정 바꾸기. 예: opponent_reid_max_sec:=0.0')

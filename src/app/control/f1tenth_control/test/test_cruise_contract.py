@@ -83,6 +83,12 @@ def state_machine():
     return _ros_params(STATE_MACHINE_YAML)
 
 
+@pytest.fixture(scope='module', params=[STATE_MACHINE_YAML], ids=['state_machine'])
+def cruise_source(request):
+    """STATE_CRUISE 를 내는 노드의 설정."""
+    return _ros_params(request.param)
+
+
 @pytest.fixture(scope='module')
 def detector():
     return _ros_params(DETECTOR_YAML)
@@ -93,7 +99,7 @@ def launch():
     return _launch_defaults(CONTROL_COMMON)
 
 
-def test_activation_flags_all_on_or_all_off(state_machine, detector, launch):
+def test_activation_flags_all_on_or_all_off(cruise_source, detector, launch):
     """CRUISE 활성화 3요소는 all-on 이거나 all-off 여야 한다.
 
     반쪽 상태는 no-op 이 아니다.
@@ -106,13 +112,13 @@ def test_activation_flags_all_on_or_all_off(state_machine, detector, launch):
     - `dynamic_min_translation_m` 만 0.18: 0.9~1.5 m/s 대역 상대차가 STATIC 에서 빠져
       /static_obs(로컬플래너의 회피 대상)에서 사라지는데 CRUISE 는 꺼져 있어 보호 공백이 된다.
     """
-    allow_cruise = bool(state_machine['allow_cruise_transition'])
+    allow_cruise = bool(cruise_source['allow_cruise_transition'])
     cruise_enable = _as_bool(launch['cruise_enable'])
     detector_relaxed = float(detector['dynamic_min_translation_m']) == pytest.approx(
         CRUISE_DYNAMIC_MIN_TRANSLATION_M)
 
     flags = {
-        'state_machine allow_cruise_transition': allow_cruise,
+        'allow_cruise_transition': allow_cruise,
         'f1tenth_control cruise_enable': cruise_enable,
         f'obstacle_detector dynamic_min_translation_m == {CRUISE_DYNAMIC_MIN_TRANSLATION_M}':
             detector_relaxed,
@@ -148,14 +154,14 @@ def test_launch_and_yaml_defaults_agree(cruise, launch):
             '런치가 YAML 을 덮어쓰므로 YAML 쪽이 무효가 된다')
 
 
-def test_desired_gap_within_interference_distance(cruise, state_machine, launch):
+def test_desired_gap_within_interference_distance(cruise, cruise_source, launch):
     """불변식: cruise 의 목표 간격 <= 상태머신의 간섭 판정 거리.
 
     목표 간격이 더 크면, cruise 가 유지하려는 바로 그 간격에서 상태머신이 "간섭 없음"으로
     판정해 CRUISE 를 빠져나간다. 상한이 풀려 가속 -> 재진입 -> 급감속의 리밋사이클이 된다.
     """
     desired_gap = _desired_gap(cruise, launch)
-    interference_distance = float(state_machine['interference_distance_m'])
+    interference_distance = float(cruise_source['interference_distance_m'])
     assert desired_gap <= interference_distance, (
         f'목표 간격 {desired_gap} m > 간섭 판정 거리 {interference_distance} m — '
         'GLOBAL/CRUISE 리밋사이클 조건')
@@ -183,10 +189,10 @@ def test_equilibrium_latch_margin(cruise, state_machine, launch):
             '평형에서 P_long -> 0.5 이므로 래치가 수학적으로 유지될 수 없다')
 
 
-def test_timeout_relations(cruise, state_machine, launch):
+def test_timeout_relations(cruise, cruise_source, launch):
     """상위 노드의 stale 판정이 하위 노드보다 먼저 풀리면 보호 공백이 생긴다."""
     opponent_timeout = _as_float(launch.get('opponent_timeout', cruise['opponent_timeout']))
-    opponent_stale = float(state_machine['opponent_stale_timeout_sec'])
+    opponent_stale = float(cruise_source['opponent_stale_timeout_sec'])
     assert opponent_timeout <= opponent_stale, (
         f'cruise opponent_timeout {opponent_timeout} s > 상태머신 '
         f'opponent_stale_timeout_sec {opponent_stale} s — 상태머신이 CRUISE 를 유지하는 동안 '
@@ -194,7 +200,8 @@ def test_timeout_relations(cruise, state_machine, launch):
 
     # /state 하트비트: 상태머신 발행 주기의 2배 이상을 기다려야 한 프레임 유실에 흔들리지 않는다.
     state_timeout = _as_float(launch.get('state_timeout', cruise['state_timeout']))
-    fsm_period = 1.0 / float(state_machine['publish_rate_hz'])
+    rate_hz = cruise_source.get('publish_rate_hz', cruise_source.get('rate_hz'))
+    fsm_period = 1.0 / float(rate_hz)
     assert state_timeout >= 2.0 * fsm_period, (
         f'cruise state_timeout {state_timeout} s < 상태머신 발행주기 {fsm_period:.3f} s 의 2배')
 

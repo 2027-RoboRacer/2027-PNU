@@ -43,9 +43,10 @@ The package name, C++ namespace (`namespace global_planning`), include prefix
 
 - Reads `global_waypoints.json` and republishes waypoints on latched topics.
 - Resolve the source once at startup: explicit `map_path`, otherwise
-  `<output_base_dir>/<map_name>`. The node must not switch the active source while running.
-- Selecting another pre-generated line requires a node restart with another `map_name`,
-  `F1_MAP`, or `map_path`. Do not reintroduce a reload service or lap-triggered switch without
+  `<output_base_dir>/<raceline_name>`, otherwise `<output_base_dir>/<map_name>`.
+  The node must not switch the active source while running.
+- Selecting another pre-generated line requires a node restart with another `raceline`
+  launch argument (`raceline_name` parameter), `map_name`, `F1_MAP`, or `map_path`. Do not reintroduce a reload service or lap-triggered switch without
   an explicit system-level design decision covering every Frenet consumer.
 - This node performs no geometry. RViz markers are baked into `global_waypoints.json` by the
   offline generator (`generate_global_trajectory`, `Args::emit_markers`); the node only republishes

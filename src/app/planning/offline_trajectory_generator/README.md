@@ -46,17 +46,17 @@ python3 src/app/planning/offline_trajectory_generator/trajectory_gui.py
 ```
 
 처음 실행하면 map YAML 선택 창이 열린다. 예를 들어
-`resources/maps/kinematic_localization/map.yaml`을 선택하면 된다.
+`resources/maps/map/map.yaml`을 선택하면 된다.
 
 f1sim에서 쓸 trajectory를 만들 때는 f1sim의 `config/sim.yaml`에 있는 `map_path`와 같은 map
-YAML을 선택해야 한다. `new_map_con`의 레거시 기본 CSV는
-`resources/maps/new_map_con/base_track.csv`에 따로 보존되어 있다.
+YAML을 선택해야 한다. `new_map_con`도 기본으로
+`resources/raceline/sim/map/global_waypoints.csv`를 읽는다.
 
 처음부터 특정 map을 열고 싶으면 다음처럼 넘긴다.
 
 ```bash
 python3 src/app/planning/offline_trajectory_generator/trajectory_gui.py \
-  --map-yaml resources/maps/kinematic_localization/map.yaml
+  --map-yaml resources/maps/map/map.yaml
 ```
 
 화면 왼쪽에는 map 경로, 저장 위치, `Velocity limits` CSV 경로와 trajectory 파라미터가 표시된다. 숫자 파라미터는 `Sampling`, `Track & safety`, `Speed profile`, `Map cleanup`, `Centerline`, `Min-curvature`, `Straightening` 그룹별 소제목으로 묶여 있어 원하는 항목을 빠르게 찾을 수 있다. 오른쪽에는 map 이미지 위에 centerline과 RT lane이 함께 표시된다. 슬라이더·체크박스·CSV 경로를 바꾸면 잠시 후 자동으로 다시 계산되어 overlay가 갱신된다.
@@ -82,8 +82,8 @@ CLI로 바로 파일만 생성하려면 다음 명령을 사용한다.
 
 ```bash
 src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
-  --map-yaml resources/maps/kinematic_localization/map.yaml \
-  --output-dir resources/raceline/map \
+  --map-yaml resources/maps/map/map.yaml \
+  --output-dir resources/raceline/real/map \
   --velocity-limits-csv src/app/planning/offline_trajectory_generator/config/velocity_limits.csv \
   --debug-image
 ```
@@ -91,7 +91,7 @@ src/app/planning/offline_trajectory_generator/bin/generate_global_trajectory \
 출력 디렉터리를 생략하면 기본값은 다음과 같다.
 
 ```text
-resources/raceline/<map_yaml_file_name>/
+resources/raceline/real/<map_yaml_file_name>/
 ```
 
 ## 3. 주요 옵션
@@ -203,7 +203,7 @@ GUI를 사용할 때는 3-5단계를 화면에서 바로 확인한 뒤 `Save`만
 id,s,x_m,y_m,psi_rad,kappa_radpm,vx_mps,ax_mps2,d_left,d_right
 ```
 
-CSV 포맷은 `resources/maps/new_map_con/base_track.csv`와 같은 10개 컬럼 구조를 사용한다. `d_left`/`d_right`는 각 waypoint에서 트랙 좌/우 경계까지의 거리[m]이며, `--width-mode`로 계산 방식을 선택한다:
+CSV 포맷은 `resources/raceline/sim/map/global_waypoints.csv`와 같은 10개 컬럼 구조를 사용한다. `d_left`/`d_right`는 각 waypoint에서 트랙 좌/우 경계까지의 거리[m]이며, `--width-mode`로 계산 방식을 선택한다:
 
 - `hybrid` (기본, 권장): 방향별 robust raycast로 좌/우 경계를 개별 측정한다. 최소 2픽셀 연속 벽을 요구해 단일 픽셀 노이즈/구멍을 무시하고, ray가 gap으로 새어 max 거리에 도달하면 distance transform 최근접 거리로 대체한다. 커브에서 raceline이 안쪽을 파고들면 좌/우 비대칭이 그대로 반영된다.
 - `distance`: distance transform 기반. 빠르지만 최근접 벽 한 값만 주므로 `d_left == d_right`가 되어 좌/우 구분이 불가능하다.

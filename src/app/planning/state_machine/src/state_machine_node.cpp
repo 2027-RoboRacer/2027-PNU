@@ -18,17 +18,6 @@ namespace state_machine
 namespace
 {
 
-double circular_s_distance(double a, double b, double track_length)
-{
-  const double diff = std::fmod(std::abs(a - b), track_length);
-  return std::min(diff, track_length - diff);
-}
-
-double forward_s_distance(double from, double to, double track_length)
-{
-  return std::fmod(to - from + track_length, track_length);
-}
-
 double track_length_from(const f110_msgs::msg::WpntArray & global_wpnts)
 {
   const auto & wpnts = global_wpnts.wpnts;
@@ -52,13 +41,12 @@ StateMachineNode::StateMachineNode()
   declare_parameter<std::string>("avoid_waypoints_topic", "/avoid_waypoints");
   declare_parameter<std::string>("opponent_topic", "/opp_obs");
   declare_parameter<std::string>("frame_id", "map");
-  declare_parameter<std::string>("default_state", "global");
-  declare_parameter<std::string>("invalid_local_path_policy", "global_fallback");
   declare_parameter<std::string>("handoff_ot_line", "raceline_global_handoff");
 
   declare_parameter<double>("publish_rate_hz", 20.0);
   declare_parameter<double>("global_publisher_warn_timeout_sec", 5.0);
   declare_parameter<double>("frenet_stale_timeout_sec", 5.0);
+  declare_parameter<double>("avoid_path_timeout_sec", 0.5);
   declare_parameter<double>("opponent_stale_timeout_sec", 0.3);
 
   // 간섭 판단은 /opp_obs의 위치·속도·공분산을 이용해 이 노드가 직접 수행한다.
@@ -72,35 +60,21 @@ StateMachineNode::StateMachineNode()
 
   declare_parameter<bool>("allow_avoid_transition", true);
   declare_parameter<bool>("allow_cruise_transition", true);
-  declare_parameter<int64_t>("local_path_confirmation_window_size", 5);
-  declare_parameter<int64_t>("local_path_confirmation_min_hits", 3);
 
   // CRUISE -> GLOBAL 이탈 M-of-N(프레임 단위). 진입은 즉시(감속=안전 방향)이고
   // 이탈만 확인 게이트를 거친다.
-  declare_parameter<int64_t>("cruise_exit_window_size", 5);
-  declare_parameter<int64_t>("cruise_exit_min_hits", 3);
+  declare_parameter<int64_t>("cruise_exit_window_size", 30);
+  declare_parameter<int64_t>("cruise_exit_min_hits", 30);
 
-  declare_parameter<double>("enter_global_sec", 0.5);
-  declare_parameter<double>("enter_global_threshold", 0.2);
-  declare_parameter<double>("enter_global_tail_distance_m", 6.0);
-  declare_parameter<double>("enter_global_s_gap_tol_m", 0.5);
 
   state_topic_ = get_parameter("state_topic").as_string();
   local_waypoints_topic_ = get_parameter("local_waypoints_topic").as_string();
   local_path_topic_ = get_parameter("local_path_topic").as_string();
   frame_id_ = get_parameter("frame_id").as_string();
-  default_state_name_ = get_parameter("default_state").as_string();
-  invalid_local_path_policy_ = get_parameter("invalid_local_path_policy").as_string();
   handoff_ot_line_ = get_parameter("handoff_ot_line").as_string();
 
   allow_avoid_transition_ = get_parameter("allow_avoid_transition").as_bool();
   allow_cruise_transition_ = get_parameter("allow_cruise_transition").as_bool();
-  local_path_confirmation_window_size_ = std::max<int64_t>(
-    1, get_parameter("local_path_confirmation_window_size").as_int());
-  local_path_confirmation_min_hits_ = std::clamp<int64_t>(
-    get_parameter("local_path_confirmation_min_hits").as_int(),
-    1,
-    local_path_confirmation_window_size_);
   cruise_exit_window_size_ = std::max<int64_t>(
     1, get_parameter("cruise_exit_window_size").as_int());
   cruise_exit_min_hits_ = std::clamp<int64_t>(
@@ -112,6 +86,7 @@ StateMachineNode::StateMachineNode()
   global_publisher_warn_timeout_sec_ =
     get_parameter("global_publisher_warn_timeout_sec").as_double();
   frenet_stale_timeout_sec_ = get_parameter("frenet_stale_timeout_sec").as_double();
+  avoid_path_timeout_sec_ = get_parameter("avoid_path_timeout_sec").as_double();
   opponent_stale_timeout_sec_ = get_parameter("opponent_stale_timeout_sec").as_double();
 
   interference_distance_m_ = get_parameter("interference_distance_m").as_double();
@@ -122,10 +97,6 @@ StateMachineNode::StateMachineNode()
   interference_lateral_margin_m_ = get_parameter("interference_lateral_margin_m").as_double();
   interference_ego_front_offset_m_ =
     get_parameter("interference_ego_front_offset_m").as_double();
-  enter_global_sec_ = get_parameter("enter_global_sec").as_double();
-  enter_global_threshold_ = get_parameter("enter_global_threshold").as_double();
-  enter_global_tail_distance_m_ = get_parameter("enter_global_tail_distance_m").as_double();
-  enter_global_s_gap_tol_m_ = get_parameter("enter_global_s_gap_tol_m").as_double();
 
   if (!std::isfinite(publish_rate_hz) || publish_rate_hz <= 0.0) {
     throw std::invalid_argument("publish_rate_hz must be finite and positive");
@@ -138,6 +109,9 @@ StateMachineNode::StateMachineNode()
   }
   if (!std::isfinite(frenet_stale_timeout_sec_) || frenet_stale_timeout_sec_ <= 0.0) {
     throw std::invalid_argument("frenet_stale_timeout_sec must be finite and positive");
+  }
+  if (!std::isfinite(avoid_path_timeout_sec_) || avoid_path_timeout_sec_ <= 0.0) {
+    throw std::invalid_argument("avoid_path_timeout_sec must be finite and positive");
   }
   if (!std::isfinite(opponent_stale_timeout_sec_) || opponent_stale_timeout_sec_ <= 0.0) {
     throw std::invalid_argument("opponent_stale_timeout_sec must be finite and positive");
@@ -156,21 +130,9 @@ StateMachineNode::StateMachineNode()
   {
     throw std::invalid_argument("interference_p_on/p_off must satisfy 0 <= p_off < p_on <= 1");
   }
-  if (!std::isfinite(enter_global_sec_) || enter_global_sec_ < 0.0 ||
-    !std::isfinite(enter_global_threshold_) || enter_global_threshold_ < 0.0 ||
-    !std::isfinite(enter_global_tail_distance_m_) || enter_global_tail_distance_m_ <= 0.0 ||
-    !std::isfinite(enter_global_s_gap_tol_m_) || enter_global_s_gap_tol_m_ < 0.0)
-  {
-    throw std::invalid_argument("invalid global re-entry parameter value");
-  }
   if (handoff_ot_line_.empty()) {
     throw std::invalid_argument("handoff_ot_line must be non-empty");
   }
-  if (invalid_local_path_policy_ != "global_fallback") {
-    throw std::invalid_argument(
-            "invalid_local_path_policy currently supports only 'global_fallback'");
-  }
-
   const auto state_qos = rclcpp::QoS(1).reliable().transient_local();
   const auto volatile_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable();
   const auto global_qos = rclcpp::QoS(1).reliable().transient_local();
@@ -201,57 +163,21 @@ StateMachineNode::StateMachineNode()
     std::chrono::duration<double>(1.0 / publish_rate_hz));
   timer_ = create_wall_timer(period, std::bind(&StateMachineNode::publish_state_cycle, this));
 
-  const auto parsed_default = parse_state(default_state_name_);
-  if (!parsed_default.has_value()) {
-    RCLCPP_WARN(
-      get_logger(),
-      "Invalid default_state '%s'. Starting in STATE_GLOBAL.",
-      default_state_name_.c_str());
-  }
-  committed_state_ = parsed_default.value_or(f110_msgs::msg::StateMachine::STATE_GLOBAL);
-
   RCLCPP_INFO(
     get_logger(),
-    "Integrated state_machine_node started: state='%s', local_waypoints='%s', "
-    "default_state='%s'.",
+    "Integrated state_machine_node started: state='%s', local_waypoints='%s'.",
     state_topic_.c_str(),
-    local_waypoints_topic_.c_str(),
-    default_state_name_.c_str());
+    local_waypoints_topic_.c_str());
   if (!allow_avoid_transition_ && !allow_cruise_transition_) {
     RCLCPP_WARN(
       get_logger(),
-      "Both AVOID and CRUISE transitions are disabled. The FSM will stay in its default state.");
+      "Both AVOID and CRUISE transitions are disabled. The FSM will stay in GLOBAL.");
   }
-}
-
-std::optional<uint8_t> StateMachineNode::parse_state(const std::string & state_name) const
-{
-  if (state_name == "global") {
-    return f110_msgs::msg::StateMachine::STATE_GLOBAL;
-  }
-  if (state_name == "avoid") {
-    return f110_msgs::msg::StateMachine::STATE_AVOID;
-  }
-  if (state_name == "cruise") {
-    return f110_msgs::msg::StateMachine::STATE_CRUISE;
-  }
-  return std::nullopt;
 }
 
 bool StateMachineNode::is_fresh(const rclcpp::Time & stamp, double timeout_sec) const
 {
   return (now() - stamp).seconds() <= timeout_sec;
-}
-
-bool StateMachineNode::local_path_confirmed(
-  const std::deque<bool> & history,
-  const f110_msgs::msg::OTWpntArray::SharedPtr msg) const
-{
-  if (msg == nullptr || msg->wpnts.empty()) {
-    return false;
-  }
-  return std::count(history.begin(), history.end(), true) >=
-         local_path_confirmation_min_hits_;
 }
 
 bool StateMachineNode::cruise_clear_confirmed() const
@@ -271,9 +197,9 @@ bool StateMachineNode::has_fresh_frenet() const
          is_fresh(last_frenet_time_, frenet_stale_timeout_sec_);
 }
 
-bool StateMachineNode::has_avoid_wpnts() const
+bool StateMachineNode::has_fresh_avoid_wpnts() const
 {
-  return has_avoid_wpnts_ && avoid_wpnts_msg_ != nullptr && !avoid_wpnts_msg_->wpnts.empty();
+  return avoid_wpnts_msg_ != nullptr && is_fresh(last_avoid_time_, avoid_path_timeout_sec_);
 }
 
 bool StateMachineNode::has_interfering_opponent()
@@ -378,19 +304,10 @@ bool StateMachineNode::validate_global_waypoints(
   return true;
 }
 
-bool StateMachineNode::can_enter_avoid() const
+bool StateMachineNode::planner_is_avoiding() const
 {
-  if (!allow_avoid_transition_) {
-    return false;
-  }
-  // 핸드오프 루프는 AVOID 요청이 아니다 (히스토리에서도 이미 제외되지만, 최신 메시지
-  // 자체가 핸드오프인 순간의 진입도 막는다).
-  if (avoid_wpnts_msg_ != nullptr && !avoid_wpnts_msg_->wpnts.empty() &&
-    avoid_wpnts_msg_->ot_line == handoff_ot_line_)
-  {
-    return false;
-  }
-  return local_path_confirmed(avoid_path_history_, avoid_wpnts_msg_);
+  return allow_avoid_transition_ && has_fresh_avoid_wpnts() &&
+         avoid_wpnts_msg_->ot_line != handoff_ot_line_;
 }
 
 void StateMachineNode::on_frenet_odom(const nav_msgs::msg::Odometry::SharedPtr msg)
@@ -420,33 +337,15 @@ void StateMachineNode::on_global_waypoints(const f110_msgs::msg::WpntArray::Shar
 
 void StateMachineNode::on_avoid_wpnts(const f110_msgs::msg::OTWpntArray::SharedPtr msg)
 {
-  const bool non_empty = msg != nullptr && !msg->wpnts.empty();
-  const bool is_handoff = non_empty && msg->ot_line == handoff_ot_line_;
-  // 정지 프로파일(전 점 vx=0)은 다른 회피 경로와 똑같이 센다. 플래너가 장애물 앞에서
-  // 서라고 하는데 GLOBAL에 남으면 글로벌 라인 속도로 그 장애물에 돌진한다.
-  // 핸드오프 루프는 "회피가 필요하다"가 아니라 "회피가 끝났다"는 발행이다. 이것을 AVOID
-  // 진입 M-of-N에 세면, GLOBAL 확정 직전의 핸드오프 몇 장이 히스토리에 남아 확정 직후
-  // 곧바로 AVOID로 재진입하는 요동을 만든다 (2026-08-16 10:23 백: GLOBAL 확정과 플래너의
-  // 빈 경로 전환 간격이 8 ms — 그 마진에 기대는 대신 여기서 구조적으로 제외한다).
-  avoid_path_history_.push_back(non_empty && !is_handoff);
-  while (static_cast<int64_t>(avoid_path_history_.size()) >
-    local_path_confirmation_window_size_)
-  {
-    avoid_path_history_.pop_front();
-  }
-
-  has_avoid_wpnts_ = non_empty;
-  avoid_wpnts_msg_ = msg;
-  if (non_empty) {
-    last_non_empty_avoid_wpnts_msg_ = msg;
-  }
-  if (!non_empty) {
+  if (msg == nullptr || msg->wpnts.size() < 2U) {
     RCLCPP_WARN_THROTTLE(
-      get_logger(),
-      *get_clock(),
-      2000,
-      "Received empty avoid waypoints; STATE_AVOID keeps the last non-empty path.");
+      get_logger(), *get_clock(), 2000, "Ignored an empty local planner path.");
+    return;
   }
+  avoid_wpnts_msg_ = msg;
+  last_avoid_time_ = now();
+  // 받은 즉시 넘겨 타이머 주기만큼 늦지 않게 한다.
+  publish_selected_waypoints();
 }
 
 void StateMachineNode::on_opponent(const f110_msgs::msg::ObstacleArray::SharedPtr msg)
@@ -479,198 +378,30 @@ void StateMachineNode::on_opponent(const f110_msgs::msg::ObstacleArray::SharedPt
   last_opponent_time_ = now();
 }
 
-bool StateMachineNode::handoff_offered() const
-{
-  // 장애물 제거 여부의 단일 판정자는 플래너다. 플래너는 남은 blocking cluster가 없음을
-  // 스스로 확인한 뒤에만 이 표식을 붙인다(local_planning의 activateGlobalHandoff 경로).
-  // FSM이 /static_obs와 ego 횡위치로 같은 것을 중복 판정하던 has_front_static_obstacle은
-  // 제거했다 — 그 판정은 ego가 회피 오프셋에 있으면 라인 위 장애물과 겹치지 않아 틀리고,
-  // 플래너와 다른 장애물 토픽을 보며, 두 노드가 서로 다른 결론을 내릴 수 있었다.
-  return has_avoid_wpnts_ && avoid_wpnts_msg_ != nullptr &&
-         !avoid_wpnts_msg_->wpnts.empty() && avoid_wpnts_msg_->ot_line == handoff_ot_line_;
-}
-
-bool StateMachineNode::enter_to_global(
-  const nav_msgs::msg::Odometry::SharedPtr frenet_odom,
-  const f110_msgs::msg::OTWpntArray::SharedPtr local_wpnts,
-  const f110_msgs::msg::WpntArray::SharedPtr global_wpnts)
-{
-  if (frenet_odom == nullptr || local_wpnts == nullptr || global_wpnts == nullptr ||
-    local_wpnts->wpnts.empty())
-  {
-    enter_global_ok_since_.reset();
-    return false;
-  }
-  // 이게 없으면 장애물 앞 홀드(꼬리=자차, |d|<threshold)가 아래 세 조건을 정지해 있다는
-  // 이유만으로 전부 만족해 0.7초 주기 AVOID↔GLOBAL 요동이 생기고, GLOBAL 틱마다
-  // 장애물 관통 글로벌 라인+속도 명령이 잠깐 전달되어 차가 장애물 쪽으로 기어간다
-  // (2026-08-13 실차 run_0813_220641/231123: 홀드 중 /drive 0.35~2.0 펄스, 0.3 m 전진).
-  if (local_wpnts->wpnts.size() < 3U || local_wpnts->wpnts.back().vx_mps <= 0.0) {
-    enter_global_ok_since_.reset();
-    return false;
-  }
-  const double track_length = track_length_from(*global_wpnts);
-  if (!(track_length > 0.0)) {
-    enter_global_ok_since_.reset();
-    return false;
-  }
-
-  const double ego_s = frenet_odom->pose.pose.position.x;
-  const double ego_d = frenet_odom->pose.pose.position.y;
-  const std::size_t total = local_wpnts->wpnts.size();
-  // Tail window in metres of arc length walked back from the path end, NOT a ratio of the
-  // waypoint count. A ratio made the window swell with the published path: the full-loop
-  // handoff (43 m) got a 4.3 m window while a short avoidance segment got 0.5 m, so the gate's
-  // meaning changed with path length. The planner rotates the handoff loop so ego sits at the
-  // start of this same distance (state_handoff_tail_distance_m) — keep the two values equal.
-  std::size_t tail_begin = total - 1U;
-  double walked_m = 0.0;
-  while (tail_begin > 0U) {
-    const double segment = circular_s_distance(
-      local_wpnts->wpnts[tail_begin - 1U].s_m,
-      local_wpnts->wpnts[tail_begin].s_m,
-      track_length);
-    if (walked_m + segment > enter_global_tail_distance_m_) {
-      break;
-    }
-    walked_m += segment;
-    --tail_begin;
-  }
-
-  double best_gap = std::numeric_limits<double>::infinity();
-  double best_d = 0.0;
-  for (std::size_t index = tail_begin; index < total; ++index) {
-    const auto & waypoint = local_wpnts->wpnts[index];
-    const double gap = circular_s_distance(ego_s, waypoint.s_m, track_length);
-    if (gap < best_gap) {
-      best_gap = gap;
-      best_d = waypoint.d_m;
-    }
-  }
-
-  const bool reached_tail = best_gap <= enter_global_s_gap_tol_m_;
-  const bool matches_local_tail = std::abs(best_d - ego_d) <= enter_global_threshold_;
-  const bool on_global_line = std::abs(ego_d) <= enter_global_threshold_;
-  if (!(reached_tail && matches_local_tail && on_global_line)) {
-    enter_global_ok_since_.reset();
-    return false;
-  }
-
-  const rclcpp::Time current_time = now();
-  if (!enter_global_ok_since_.has_value()) {
-    enter_global_ok_since_ = current_time;
-  }
-  return (current_time - enter_global_ok_since_.value()).seconds() >= enter_global_sec_;
-}
-
-bool StateMachineNode::evaluate_enter_to_global(
-  uint8_t eval_state,
-  bool local_available,
-  const f110_msgs::msg::OTWpntArray::SharedPtr & local_wpnts)
-{
-  if (enter_global_eval_state_ != eval_state) {
-    enter_global_eval_state_ = eval_state;
-    enter_global_ok_since_.reset();
-  }
-  if (!local_available || !has_fresh_frenet() || !has_valid_global()) {
-    enter_global_ok_since_.reset();
-    return false;
-  }
-  return enter_to_global(frenet_odom_msg_, local_wpnts, global_wpnts_msg_);
-}
-
 uint8_t StateMachineNode::resolve_requested_state()
 {
   const uint8_t previous_state = committed_state_;
-  const bool avoid_requested = can_enter_avoid();
   const bool cruise_requested = has_interfering_opponent();
 
-  // CRUISE 이탈 M-of-N: 이번 틱의 "간섭 없음" 판정을 히스토리에 적립한다. 검출기의
-  // 순간 공백(ID 스위치·재확인 창·NaN 필터링) 한 장이 곧바로 이탈로 이어지면,
-  // cruise_controller가 그 사이 maximum_speed 펄스를 날리고 PID가 리셋되어
-  // 급재접근 → emergency stop → 완전 정지 → 데드존 재출발 지연이 생긴다(2026-08-26).
-  // 진입(GLOBAL→CRUISE)은 감속=안전 방향이라 즉시이며 이미 p_on/p_off Schmitt가 있다.
+  // CRUISE 진입은 즉시, 이탈은 M-of-N으로 확인한다. 상대차가 잠깐 가려졌다고 바로 풀면
+  // cruise_controller의 속도 상한이 사라져 가려진 상대차로 가속한다.
   cruise_clear_history_.push_back(!cruise_requested);
   while (static_cast<int64_t>(cruise_clear_history_.size()) > cruise_exit_window_size_) {
     cruise_clear_history_.pop_front();
   }
+  const bool cruising = cruise_requested ||
+    (previous_state == f110_msgs::msg::StateMachine::STATE_CRUISE && !cruise_clear_confirmed());
 
-  switch (committed_state_) {
-    case f110_msgs::msg::StateMachine::STATE_GLOBAL:
-      if (avoid_requested) {
-        committed_state_ = f110_msgs::msg::StateMachine::STATE_AVOID;
-        enter_global_ok_since_.reset();
-        RCLCPP_INFO(get_logger(), "STATE_GLOBAL -> STATE_AVOID (avoid path confirmed M-of-N).");
-      } else if (cruise_requested) {
-        committed_state_ = f110_msgs::msg::StateMachine::STATE_CRUISE;
-        enter_global_ok_since_.reset();
-        RCLCPP_INFO(
-          get_logger(), "STATE_GLOBAL -> STATE_CRUISE (/opp_obs interference=true).");
-      }
-      break;
-
-    case f110_msgs::msg::StateMachine::STATE_AVOID:
-      {
-        // GLOBAL 복귀의 전제는 플래너의 명시적 핸드오프 표식 하나다. 표식이 있어야만 기존
-        // 거리·횡오차·지속시간 검사(enter_to_global)를 평가한다. 표식 없는 non-empty
-        // 경로가 우연히 그 기하 조건을 만족해도 복귀하지 않는다 — 장애물 간격이 좁으면
-        // 회피 경로의 중간 지점도 |d|<threshold를 스칠 수 있고, 그때 복귀하면 플래너가
-        // "아직 회피 중"인 채로 FSM만 GLOBAL이 되어 다음 장애물을 글로벌 라인으로 달린다.
-        // 표식 부재를 local_available=false로 흘려보내 enter_global_ok_since_가 리셋되게
-        // 한다. `handoff_offered() && evaluate(...)`처럼 단락시키면 표식이 사라진 동안
-        // 타이머가 옛 값을 물고 있다가 다음 핸드오프 첫 메시지에서 0.5초 디바운스를
-        // 건너뛴다.
-        const bool merged_to_global = evaluate_enter_to_global(
-          f110_msgs::msg::StateMachine::STATE_AVOID,
-          has_avoid_wpnts() && handoff_offered(),
-          avoid_wpnts_msg_);
-        // 정지 프로파일도 AVOID를 유지한다. 정지 해제는 플래너의 safe-stop 해제 사다리가
-        // 소유하며, 새 회피 경로로의 해제는 /state가 AVOID여야 성립한다.
-        if (!merged_to_global) {
-          break;
-        }
-        committed_state_ = cruise_requested ?
-          f110_msgs::msg::StateMachine::STATE_CRUISE :
-          f110_msgs::msg::StateMachine::STATE_GLOBAL;
-        RCLCPP_INFO(
-          get_logger(), "STATE_AVOID -> %s (handoff offered and merged to global line).",
-          committed_state_ == f110_msgs::msg::StateMachine::STATE_CRUISE ?
-          "STATE_CRUISE" : "STATE_GLOBAL");
-      }
-      break;
-
-    case f110_msgs::msg::StateMachine::STATE_CRUISE:
-      if (avoid_requested) {
-        committed_state_ = f110_msgs::msg::StateMachine::STATE_AVOID;
-        enter_global_ok_since_.reset();
-        RCLCPP_INFO(
-          get_logger(), "STATE_CRUISE -> STATE_AVOID (avoid path confirmed M-of-N).");
-      } else if (cruise_clear_confirmed()) {
-        committed_state_ = f110_msgs::msg::StateMachine::STATE_GLOBAL;
-        RCLCPP_INFO(
-          get_logger(),
-          "STATE_CRUISE -> STATE_GLOBAL (clear confirmed %d-of-%d: interference=false/stale).",
-          static_cast<int>(cruise_exit_min_hits_), static_cast<int>(cruise_exit_window_size_));
-      } else if (!cruise_requested) {
-        // 간섭 없음이지만 아직 M-of-N 미확정 — 이탈 보류. 정상 소실이라면
-        // opponent_stale_timeout_sec(0.3 s)과 합쳐 수 틱 안에 확정된다.
-        RCLCPP_WARN_THROTTLE(
-          get_logger(), *get_clock(), 1000,
-          "CRUISE exit held: %d/%d clear votes.",
-          static_cast<int>(std::count(
-            cruise_clear_history_.begin(), cruise_clear_history_.end(), true)),
-          static_cast<int>(cruise_exit_window_size_));
-      }
-      break;
-
-    default:
-      committed_state_ = f110_msgs::msg::StateMachine::STATE_GLOBAL;
-      break;
+  // CRUISE가 AVOID보다 우선이다. 경로는 상태와 상관없이 플래너의 것이라 회피는 계속되고,
+  // 속도 상한만 더해진다.
+  if (cruising) {
+    committed_state_ = f110_msgs::msg::StateMachine::STATE_CRUISE;
+  } else if (planner_is_avoiding()) {
+    committed_state_ = f110_msgs::msg::StateMachine::STATE_AVOID;
+  } else {
+    committed_state_ = f110_msgs::msg::StateMachine::STATE_GLOBAL;
   }
-
   if (committed_state_ != previous_state) {
-    // 상태가 바뀌면 이탈 표적 창을 새로 시작한다. 오래된 반대 방향 투표가 다음
-    // 상태 방문의 첫 판정에 유입되는 것을 막는다.
     cruise_clear_history_.clear();
   }
   return committed_state_;
@@ -680,19 +411,15 @@ void StateMachineNode::publish_state_cycle()
 {
   const bool global_ready = has_valid_global();
   const bool frenet_ready = has_fresh_frenet();
-  const bool avoid_ready = has_avoid_wpnts();
-  const bool avoid_required = allow_avoid_transition_ ||
-    committed_state_ == f110_msgs::msg::StateMachine::STATE_AVOID;
 
-  if (!global_ready || !frenet_ready || (avoid_required && !avoid_ready)) {
+  if (!global_ready || !frenet_ready) {
     RCLCPP_WARN_THROTTLE(
       get_logger(),
       *get_clock(),
       3000,
-      "FSM inputs: global=%s frenet=%s avoid_wpnts=%s opp_obs=%s.",
+      "FSM inputs: global=%s frenet=%s opp_obs=%s.",
       global_ready ? "true" : "false",
       frenet_ready ? "true" : "false",
-      avoid_ready ? "true" : "false",
       opponent_seen_ ? (has_interfering_opponent() ? "interfering" : "clear") : "unseen");
   }
   if (global_ready &&
@@ -711,7 +438,10 @@ void StateMachineNode::publish_state_cycle()
   message.header.frame_id = frame_id_;
   message.state = state;
   state_pub_->publish(message);
-  publish_selected_waypoints(state);
+  // 플래너가 있으면 경로는 on_avoid_wpnts가 받는 대로 내보낸다.
+  if (!has_fresh_avoid_wpnts()) {
+    publish_selected_waypoints();
+  }
 
   if (!last_published_state_.has_value() || last_published_state_.value() != state) {
     RCLCPP_INFO(get_logger(), "Published state changed to %u.", state);
@@ -719,7 +449,7 @@ void StateMachineNode::publish_state_cycle()
   }
 }
 
-void StateMachineNode::publish_selected_waypoints(uint8_t state)
+void StateMachineNode::publish_selected_waypoints()
 {
   if (!has_fresh_frenet()) {
     RCLCPP_WARN_THROTTLE(
@@ -739,7 +469,7 @@ void StateMachineNode::publish_selected_waypoints(uint8_t state)
   }
 
   const rclcpp::Time stamp = now();
-  const auto waypoints = select_waypoints(state, stamp);
+  const auto waypoints = select_waypoints(stamp);
   if (!waypoints.has_value()) {
     return;
   }
@@ -749,28 +479,22 @@ void StateMachineNode::publish_selected_waypoints(uint8_t state)
 }
 
 std::optional<f110_msgs::msg::WpntArray> StateMachineNode::select_waypoints(
-  uint8_t state,
   const rclcpp::Time & stamp)
 {
-  if (state == f110_msgs::msg::StateMachine::STATE_AVOID) {
-    if (has_avoid_wpnts()) {
-      return convert_ot_waypoints(*avoid_wpnts_msg_, stamp);
-    }
-    // AVOID인데 최신 경로가 비었으면 글로벌 기하로 조용히 넘어가지 않는다 — 그 fallback은
-    // 상태 전이 게이트를 기하로 우회하는 것이고, 장애물을 관통하는 글로벌 라인+속도가
-    // 컨트롤러에 전달된다(2026-08-13 실차: 홀드 중 /drive 펄스로 장애물 쪽 0.3 m 전진).
-    // 마지막 non-empty 회피 경로를 유지한다. 그 경로는 최근까지 hard-valid였고, 글로벌
-    // 기하는 핸드오프 표식으로 GLOBAL에 복귀한 뒤에만 발행된다.
-    if (last_non_empty_avoid_wpnts_msg_ != nullptr &&
-      !last_non_empty_avoid_wpnts_msg_->wpnts.empty())
-    {
-      return convert_ot_waypoints(*last_non_empty_avoid_wpnts_msg_, stamp);
-    }
-    // 한 번도 non-empty를 못 받은 AVOID(시작 직후 default_state=avoid 등)만 글로벌로.
+  if (has_fresh_avoid_wpnts()) {
+    return convert_ot_waypoints(*avoid_wpnts_msg_, stamp);
   }
-
-  // GLOBAL and CRUISE both use the global path. CRUISE changes only longitudinal speed in the
-  // control package; it never asks this selector for a different geometric path.
+  // 플래너가 켜져 있는데 경로가 없거나 끊겼으면 아무것도 내지 않는다. 제어가 안전 정지한다.
+  // 여기서 글로벌 라인으로 바꾸면 장애물로 돌진할 수 있다.
+  if (avoid_wpnts_msg_ != nullptr || avoid_sub_->get_publisher_count() > 0U) {
+    RCLCPP_ERROR_THROTTLE(
+      get_logger(), *get_clock(), 2000,
+      "Local planner path is missing or stale; local waypoint publication stopped.");
+    return std::nullopt;
+  }
+  RCLCPP_WARN_THROTTLE(
+    get_logger(), *get_clock(), 5000,
+    "No local planner: following the global line WITHOUT obstacle avoidance.");
   return build_global_waypoints(stamp);
 }
 

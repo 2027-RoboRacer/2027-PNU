@@ -43,7 +43,7 @@ OUTPUT_FILES = ("centerline.csv", "global_waypoints.csv", "global_waypoints.json
 
 
 def default_output_dir(map_yaml: Path) -> Path:
-    return REPO_ROOT / "resources" / "raceline" / map_yaml.stem
+    return REPO_ROOT / "resources" / "raceline" / "real" / map_yaml.stem
 
 
 @dataclass(frozen=True)
@@ -233,15 +233,7 @@ def normalize_gui_values(values: dict[str, Any]) -> dict[str, Any]:
 
 
 def first_existing_map() -> Path:
-    candidates = [
-        REPO_ROOT / "resources/maps/kinematic_localization/map.yaml",
-        REPO_ROOT / "resources/maps/new_map_con/base_track.yaml",
-        REPO_ROOT / "resources/maps/new_map_con/oct_28.yaml",
-    ]
-    for candidate in candidates:
-        if candidate.exists():
-            return candidate
-    return REPO_ROOT / "resources/maps/kinematic_localization/map.yaml"
+    return REPO_ROOT / "resources/maps/map/map.yaml"
 
 
 def default_gui_values() -> dict[str, Any]:

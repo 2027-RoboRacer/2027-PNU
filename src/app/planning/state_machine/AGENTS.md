@@ -8,8 +8,8 @@ State machine package rules. These instructions apply to `src/app/planning/state
   `f110_msgs/msg/WpntArray`, and its `nav_msgs/msg/Path` visualization mirror.
 - `state_machine_node` consumes `/car_state/frenet/odom`, `/global_waypoints`,
   `/avoid_waypoints`, and `/opp_obs`; it must not subscribe to `/scan`.
-- This package is the only normal publisher of `/local_waypoints`. Keep
-  `local_planning.publish_standalone_local` disabled during integrated operation.
+- This package is the only publisher of `/state` and `/local_waypoints`. Run it together with
+  `local_planning`; alone it follows the global line with no obstacle avoidance.
 - Do not reintroduce a separate state-subscriber waypoint relay. State decisions and waypoint
   selection must use the same cached inputs and validity rules in this node.
 
@@ -25,11 +25,12 @@ State machine package rules. These instructions apply to `src/app/planning/state
 
 - Runtime code must be C++ for ROS 2 Humble.
 - Use existing `f110_msgs` message types for project-specific interfaces.
-- Transition logic is a `committed_state_`-based FSM (2026-08-16 handoff-marker contract):
-  - `local_path_confirmed()` / `can_enter_avoid()`: at least M of the latest N avoid messages must
-    contain a non-empty local path (default 3-of-5). AVOID has priority from GLOBAL and CRUISE.
-    A path whose `ot_line == handoff_ot_line` NEVER counts toward this history and never enters
-    AVOID: the handoff loop is the planner saying "avoidance is over", not a new request.
+- While `local_planning` runs, its path (`/avoid_waypoints`, a full loop with speeds) is forwarded in every
+  state as soon as it arrives. Never replace it with the global line: that would drop the avoidance, the
+  speed zones and the stop. If it goes stale (`avoid_path_timeout_sec`) or never arrives although a publisher
+  exists, publish nothing so control stops safely. Use the global line only when no planner exists.
+- State priority is CRUISE, AVOID, GLOBAL. CRUISE only adds a speed cap, so avoidance continues under it.
+  AVOID is simply `ot_line != handoff_ot_line` on the latest planner path.
   - GLOBAL enters CRUISE on THIS node's probabilistic interference predicate over a fresh
     `/opp_obs` (lateral position/velocity plus their covariances, CV-propagated over
     `interference_horizon_sec`), gated by a `p_on`/`p_off` Schmitt trigger and an `is_visible`
@@ -55,68 +56,13 @@ State machine package rules. These instructions apply to `src/app/planning/state
     `trailing_gap` avoids a stop/re-accelerate limit cycle at the target gap — see
     `cruise_controller.hpp`'s `desiredGap()` comment). At `interference_distance_m: 4.0` this still
     needs `trailing_gap` in `f1tenth_control` config to stay comfortably under 4 m.
-  - CRUISE selects GLOBAL geometry and returns to GLOBAL when neither OR'd condition holds — i.e.
+  - CRUISE is released when neither OR'd condition holds — i.e.
     `longitudinal_gap_m > interference_distance_m` AND `p_lat <= interference_p_off` — or on
     empty/stale `/opp_obs`.
-  - 🟢 **2026-08-26: the CRUISE exit is confirmed M-of-N over recent FSM evaluations** (default
-    3-of-5, `cruise_exit_window_size`/`cruise_exit_min_hits`). A single empty/invalid `/opp_obs`
-    frame (detector ID switch, reconfirmation window, NaN filtering) must not eject CRUISE by
-    itself: the cruise controller publishes a `maximum_speed` pulse while `/state` is GLOBAL and
-    resets its PID on every state edge, so one flapped exit produces a hard lunge → emergency
-    stop → full standstill behind a still-moving opponent → slow deadzone restart. Entry
-    (GLOBAL→CRUISE) stays instant — braking is the safe direction and is already Schmitt-gated
-    (`p_on`/`p_off`). The vote history is cleared on every committed-state change so a new state
-    visit starts a fresh window. Do not replace this with a time-based dwell; it is frame-based
-    like the AVOID entry M-of-N and scales with `publish_rate_hz` automatically.
-  - **AVOID -> GLOBAL requires the planner's explicit handoff marker.** The planner is the single
-    owner of "no blocking cluster remains" — it publishes `ot_line=raceline_global_handoff` only
-    after verifying that itself. Only while that marker is present does `enter_to_global()`
-    evaluate the tail-reach / lateral-error / duration checks. A markerless non-empty path that
-    happens to satisfy the geometry must NOT release AVOID: with tightly spaced obstacles the
-    middle of an avoidance path can graze |d|<threshold, and releasing there sends the next
-    obstacle down the raw global line. This node must never re-derive obstacle-clearance from a
-    detector topic — the removed `has_front_static_obstacle`/`stopped_path_clear` machinery judged
-    with the ego's CURRENT d (wrong while offset), a different topic than the planner
-    (`/static_obs` vs `/confirmed_static_obs`), and could disagree with the planner about the
-    same obstacle. Do not reintroduce it.
-  - Feed the marker's absence through `evaluate_enter_to_global(local_available=false)` rather
-    than short-circuiting around it — the duration timer must reset while the marker is away, or
-    the next handoff window inherits a stale start time and skips the debounce.
-  - There is NO non-marker escape, not even for a full-stop profile (all `vx_mps == 0`). The
-    2026-08-26 "leave AVOID immediately on a full stop" escape was removed on 2026-12-27: it put
-    the raw global line back on `/local_waypoints` with the obstacle still ahead, and the car
-    drove into it at raceline speed (3/3 sim runs). The planner owns the release of a safe stop
-    (`handleSafeStopLatch`), and its release to a new avoidance path is only selectable while
-    `/state` is AVOID. Do not reintroduce the escape.
-  - A full-stop profile counts toward the AVOID entry M-of-N like any other avoid path; staying
-    in GLOBAL while the planner asks for a stop would also drive at the obstacle.
-  - Known consequence: a planner that goes FULLY SILENT does not release AVOID — the FSM keeps
-    the last non-empty avoid path.
-- `resolve_requested_state()`: the FSM 1-step. It reads/updates `committed_state_` and returns the state to publish. No dwell, no separate safety fallback — the state changes only when an entry or merge-back condition fires.
-- `enter_to_global()` assumes the **segment publishing convention**: `/avoid_waypoints` is an
-  ego→merge segment in global-raceline Frenet coordinates (`s_m`/`d_m`), tail converging to d→0.
-  Its tail window is `enter_global_tail_distance_m` of ARC LENGTH walked back from the path end,
-  not a waypoint-count ratio (a ratio swelled with path length: 4.3 m on the full handoff loop vs
-  0.5 m on a short segment). It must equal local_planning's `state_handoff_tail_distance_m` —
-  the planner rotates the handoff loop so ego sits exactly at the start of that tail.
-- `/state` is timer-driven at `publish_rate_hz`; `/local_waypoints` and
-  `/local_waypoints/path` are emitted only by fresh Frenet odometry callbacks.
-- GLOBAL/CRUISE (and the never-non-empty AVOID fallback) publish the FULL validated global array
-  on `/local_waypoints` — no windowing by Frenet index (the `waypoint_num` window and
-  `parse_waypoint_index()` were removed 2026-08-26, see `docs/global_passthrough_proposal.md`).
-  Only `header.stamp` is refreshed; waypoint values are never transformed. The controller treats
-  the array as a closed loop and tracks its own index. `/local_waypoints/path` is the mirror of
-  whatever array was published. Do not reintroduce a Frenet-anchored window here.
-- Global waypoints are static validated data with no use-blocking TTL. In AVOID an empty avoid
-  message does NOT switch the published geometry to the global line ("global_fallback" applies
-  only to states that legitimately use global geometry): the selector keeps the last non-empty
-  avoid path until the marker-gated merge changes the state.
-  Silently publishing global geometry while the state is still AVOID bypasses the transition
-  gate kinematically and drives the obstacle-piercing raceline (2026-08-13 real car: /drive
-  pulses toward the obstacle during a hold). Opponent interference is valid only for
-  `opponent_stale_timeout_sec`.
-- `invalid_local_path_policy=global_fallback` is the only supported first-stage policy. Do not
-  invent a stop path in this selector.
+  - CRUISE exit needs `cruise_exit_min_hits` clear votes in the last `cruise_exit_window_size` evaluations
+    (30/30 at 20 Hz = 1.5 s with no interference). Releasing early lifts the speed cap into an opponent
+    that is only briefly hidden. Entry is instant.
+- When following the global line, publish the full validated array; only `header.stamp` changes.
 - Keep refinements (dynamic obstacle prediction, score-based hysteresis) as TODOs.
 
 ## Parameters, Launch, Docs

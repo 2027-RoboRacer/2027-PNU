@@ -15,7 +15,7 @@ void print_usage() {
       "Usage: generate_global_trajectory --map-yaml <path> [options]\n"
       "Options (defaults in brackets):\n"
       "  --map-yaml PATH             SLAM map YAML path (required)\n"
-      "  --output-dir PATH           output dir [resources/raceline/<map_name>]\n"
+      "  --output-dir PATH           output dir [resources/raceline/real/<map_name>]\n"
       "  --waypoint-step M           final waypoint spacing [0.1]\n"
       "  --optimizer-step M          internal optimizer spacing [0.2]\n"
       "  --safety-width M            vehicle+safety width [0.35]\n"

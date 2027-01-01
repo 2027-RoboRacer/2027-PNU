@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>rosbag 자동 분석</title>
+<meta name="claude:search" content="Drop-in ROS 2 bag analyzer in Korean for a small autonomous race car. The reader picks a local .db3 file and the page reads it in the browser, then reports problems, laps, tracking error, planned versus actual speed, lidar-to-map fit, topic rates and logs, with a map replay. Cobalt and white with line charts. Also: rosbag viewer, telemetry dashboard, run report.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0c1020,#eef1fb);--mut:light-dark(#4b5268,#a9b1c9);--zone:light-dark(#eef2ff,#131a33);--line:light-dark(#ccd5f3,#2b3560);--blue:light-dark(#1240e0,#5b82ff);--or:light-dark(#d94f12,#e8692c);--lo:light-dark(#9fb5ff,#3550b8);--hi:light-dark(#0a2287,#d3deff);--strip:light-dark(#1240e0,#1535b0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+.band{padding:clamp(32px,4.5vw,64px) max(5vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+.zone{background:var(--zone)}
+header{background:var(--strip);color:#fff}
+h1,h2,h3,.n{font-family:"Space Grotesk","Noto Sans KR",sans-serif}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.15;margin:0 0 18px;letter-spacing:-.02em}
+h2{font-size:clamp(25px,3vw,34px);line-height:1.25;margin-block:0 14px;letter-spacing:-.015em}
+h3{font-size:18px;margin:26px 0 6px}p{margin:0 0 14px;max-width:68ch}
+.two{display:grid;gap:clamp(20px,3.5vw,52px);grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.two.r{grid-template-columns:minmax(0,6fr) minmax(0,5fr)}}
+svg{display:block;width:100%;touch-action:manipulation}.map{aspect-ratio:1.0137;background:var(--bg);color:var(--ink)}
+.zone .map,.zone .ch{background:var(--bg)}
+.panel{background:var(--bg);color:var(--ink);padding:12px}
+nav{display:flex;gap:4px;padding:6px max(5vw,16px);border-bottom:1px solid var(--line);overflow-x:auto}nav a{flex:none;padding:10px 12px;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px}nav a:hover{color:var(--blue);text-decoration:underline}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 14px;margin:8px 0 0}.read div{font-size:13px;color:var(--mut)}.read b{display:block;font:600 21px/1.25 "Space Grotesk";color:var(--ink);font-variant-numeric:tabular-nums}
+.ctl{display:flex;gap:12px;align-items:center;margin-top:8px}
+input[type=range]{width:100%;height:44px;accent-color:var(--blue);margin:0;font-size:16px}
+button,.seg label{min-height:44px;padding:0 16px;border:1px solid var(--blue);background:var(--bg);color:var(--blue);font:500 15px "Noto Sans KR",sans-serif;cursor:pointer;flex:none;display:inline-flex;align-items:center}
+button:hover,.seg label:hover{background:var(--zone)}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;border:0;padding:0}.seg input{position:absolute;opacity:0}.seg label:has(:checked){background:var(--blue);color:light-dark(#fff,#0a0d18)}
+:focus-visible,.seg label:has(:focus-visible){outline:3px solid var(--or);outline-offset:2px}
+.sl{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5.4em;gap:0 12px;align-items:center;font-size:15px}.sl output{font:600 16px "Space Grotesk";text-align:right}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--mut);font-weight:500}td.num,th.num{text-align:right;font-family:"Space Grotesk";font-variant-numeric:tabular-nums;white-space:nowrap}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}code{overflow-wrap:anywhere;color:var(--blue)}
+pre,.scroll{overflow-x:auto}pre{background:var(--zone);padding:16px;margin:0 0 8px;font-size:13.5px;line-height:1.6}.zone pre{background:var(--bg)}
+.eq{font:500 17px/1.8 "Space Grotesk","Noto Sans KR";background:var(--zone);padding:14px 18px;margin:0 0 16px}.zone .eq{background:var(--bg)}
+.big{font:700 clamp(40px,6vw,64px)/1 "Space Grotesk";letter-spacing:-.03em;display:block}.big.o{color:var(--or)}
+.key{font-size:14px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 18px;margin:8px 0}.key i{display:inline-block;width:20px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+.tl{display:grid;grid-template-columns:minmax(0,11.5em) minmax(0,1fr);gap:8px 14px;font-size:14px;align-items:center}.tl>div{position:relative;height:26px;background:var(--bg)}.tl i{position:absolute;top:0;bottom:0;border-right:2px solid var(--bg);font:500 13px/26px "Noto Sans KR";padding-left:6px;overflow:hidden;white-space:nowrap;color:#fff}
+.note{font-size:14px;color:var(--mut)}
+dl{display:grid;gap:0 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));margin:0}dl div{padding:12px 0;border-bottom:1px solid var(--line)}dt{font-weight:700}dd{margin:2px 0 0;color:var(--mut);font-size:15px}
+ol.fix{list-style:none;padding:0;margin:0;display:grid;gap:26px 44px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}ol.fix h3{margin-top:0}
+.ch text{font:13px "Space Grotesk","Noto Sans KR";fill:var(--mut)}
+a{color:var(--blue)}header a{color:#fff}
+@media(max-width:600px){.sl{grid-template-columns:minmax(0,1fr) 5.4em}.sl{grid-auto-flow:dense}.sl input{grid-column:1/-1}.tl{grid-template-columns:minmax(0,1fr);gap:3px}.tl>div{margin-bottom:8px}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start!important;white-space:normal!important}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut);font-family:"Noto Sans KR";font-size:13px}}
+.readx{border-top:1px solid #ffffff66;padding-top:14px;gap:12px 14px;margin-top:24px}.read div,.read b{color:#fff}.read b{font-size:26px}.ch+p{margin-top:14px}@media(min-width:900px){#topics td:nth-child(3),#topics td:first-child{white-space:nowrap}}
+
+#drop{display:block;border:2px dashed #ffffffaa;padding:26px 20px;text-align:center;cursor:pointer;background:#ffffff14}#drop.on,#drop:hover{background:#ffffff2e;border-style:solid}#drop b{font-size:20px;display:block}#drop input{position:absolute;opacity:0;width:1px;height:1px}#drop:has(:focus-visible){outline:3px solid var(--or);outline-offset:3px}
+#bar{height:10px;background:#ffffff33;margin-top:14px}#bar i{display:block;height:100%;width:0;background:#fff}
+#msg{margin:12px 0 0;min-height:1.7em}#msg.err{background:#fff;color:#a3200a;padding:10px 14px;font-weight:500}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 24px;margin:0 0 30px}.kpi div{color:var(--mut);font-size:14px}.kpi b{display:block;font:700 clamp(24px,2.5vw,31px)/1.2 "Space Grotesk","Noto Sans KR";color:var(--ink);white-space:nowrap}
+#find{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}#find li{display:grid;grid-template-columns:5.2em minmax(0,17em) minmax(0,1fr);gap:4px 18px;padding:14px 0;border-bottom:1px solid var(--line)}#find h3{margin:0;font-size:17px;line-height:1.5}#find p{margin:0;max-width:none}
+.tag{font-weight:700;font-size:14px;align-self:start;padding:2px 9px;justify-self:start;white-space:nowrap}.tag.bad{background:light-dark(#b3240c,#ff8a6b);color:var(--bg)}.tag.warn{border:2px solid var(--or);color:var(--ink);padding:0 7px}.tag.good{border:1px solid var(--line);color:var(--mut)}
+.cap{font-weight:500;margin:22px 0 2px}.none{color:var(--mut);padding:14px 0}select,input[type=search]{font:16px "Noto Sans KR",sans-serif;min-height:44px;width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:0 10px}
+.roles{display:grid;gap:14px 20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}.roles label{font-size:14px;color:var(--mut)}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px}.chk input{width:20px;height:20px;accent-color:var(--blue)}[hidden]{display:none!important}
+.two.w{align-items:start}#log td:nth-child(4){overflow-wrap:anywhere}
+#now div{color:var(--mut)}#now b{color:var(--ink)}@media(min-width:601px){#log td:nth-child(-n+3){white-space:nowrap}}
+@media(max-width:700px){#find li{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+<header class="band"><div class="two"><div><h1>rosbag 자동 분석</h1>
+<p>컴퓨터에 있는 <code style="color:#fff">.db3</code> 파일을 넣으면 주행, 경로 추종, 위치추정, 제어, 토픽 상태를 한 번에 분석합니다. 나뉜 bag은 여러 파일을 함께 고르세요. <code style="color:#fff">metadata.yaml</code>은 없어도 됩니다.</p>
+<p><b>파일은 업로드되지 않습니다.</b> 이 브라우저 안에서만 읽습니다.</p></div>
+<div><label id="drop"><b>여기에 .db3 파일을 놓거나 눌러서 고르기</b>큰 파일도 조각으로 나눠 읽습니다<input id="file" type="file" multiple></label>
+<div id="bar" role="progressbar" aria-label="읽기 진행률" aria-valuemin="0" aria-valuemax="100"><i></i></div><p id="msg" role="status">예시를 불러오는 중입니다.</p></div></div></header>
+<main id="out" hidden>
+<nav aria-label="목차"><a href="#sum">판정</a><a href="#time">재생</a><a href="#track">계획과 실제</a><a href="#speed">속도와 명령</a><a href="#loc">위치추정</a><a href="#plan">계획 품질</a><a href="#topics">토픽</a><a href="#logs">로그</a><a href="#report">보고서</a></nav>
+<section class="band" id="sum"><h2 id="name"></h2><p class="note" id="ex"></p><div class="kpi" id="kpi"></div><ol id="find"></ol></section>
+<section class="band zone" id="time"><h2>주행 재생</h2><div class="two r w"><div><svg id="map" class="map" role="img" aria-label="지도 위의 주행 궤적과 차 위치"></svg><p class="none" id="mapno" hidden>지도, 레이싱 라인, 위치 토픽이 없어 그릴 수 없습니다.</p></div>
+<div><div class="read" id="now" style="margin:0 0 6px"></div><div class="ctl"><button id="play">재생</button><input id="t" type="range" min="0" max="1" step="0.02" value="0" aria-label="시간"></div>
+<label class="chk"><input type="checkbox" id="scan" checked>라이다 점 표시</label>
+<div class="key"><span><i style="border-color:var(--line);border-top-width:6px"></i>계획한 선</span><span><i style="border-color:var(--blue)"></i>실제 궤적 (진할수록 빠름)</span><span><i style="border-color:var(--or)"></i>차와 라이다</span></div>
+<h3>상태 변화</h3><div class="tl" id="lanes"></div><p class="note" style="margin-top:8px">아래 시간 그래프를 누르면 그 순간으로 이동합니다. 라이다 점이 회색 벽과 겹치면 위치추정이 맞는 것입니다.</p></div></div></section>
+<section class="band" id="track"><h2>계획과 실제</h2><p>실제 위치를 레이싱 라인에 투영해 같은 지점끼리 비교합니다. d는 선에서 옆으로 벗어난 거리이고 왼쪽이 +입니다.</p><div id="trk"><fieldset class="seg" id="laps"></fieldset><div class="two"><div><table><thead><tr><th>랩</th><th class="num">시간</th><th class="num">평균 |d|</th><th class="num">최대 |d|</th><th class="num">최고 속도</th></tr></thead><tbody id="lapt"></tbody></table><p class="note" id="lapn" style="margin-top:10px"></p></div>
+<div><p class="cap" style="margin-top:0">속도 (m/s), 거리 s에 따라</p><div class="key"><span><i style="border-color:var(--blue)"></i>계획</span><span><i style="border-color:var(--or)"></i>실제</span></div><svg id="cvs" class="ch" height="230" role="img" aria-label="거리별 계획 속도와 실제 속도"></svg><p class="cap">옆으로 벗어난 거리 d (m)</p><svg id="cds" class="ch" height="180" role="img" aria-label="거리별 횡오차"></svg></div></div></div><p class="none" id="trkno" hidden></p></section>
+<section class="band zone" id="speed"><h2>속도와 명령</h2><p>제어기가 보낸 속도와 차가 실제로 낸 속도입니다. 간격이 벌어지면 가속 한계, 구동계, 또는 중간 노드의 제한을 의심하세요.</p><div class="key"><span><i style="border-color:var(--blue)"></i>명령</span><span><i style="border-color:var(--or)"></i>실제</span></div><svg id="cvt" class="ch" height="220" role="img" aria-label="시간별 명령 속도와 실제 속도"></svg><p class="cap">조향각 명령 (rad), 왼쪽이 +</p><svg id="cst" class="ch" height="150" role="img" aria-label="시간별 조향각"></svg></section>
+<section class="band" id="loc"><h2>위치추정</h2><div class="two"><div><p>라이다 점 중 지도 벽에서 10 cm 안에 떨어진 비율입니다. 75%를 넘으면 정상, 50% 아래면 위치가 틀렸거나 지도가 다른 것으로 판정합니다.</p><svg id="cf" class="ch" height="220" role="img" aria-label="시간별 라이다 일치율"></svg><p class="none" id="cfno" hidden></p></div><div id="fixp" hidden><fieldset class="seg"><label><input type="radio" name="ps" value="0" checked>보고된 위치</label><label><input type="radio" name="ps" value="1">다시 맞춘 위치</label></fieldset><p id="fixt" aria-live="polite"></p><svg id="lmap" class="map" role="img" aria-label="두 위치에서 라이다 점과 벽의 겹침"></svg></div></div></section>
+<section class="band zone" id="plan"><h2>계획 품질</h2><div id="pl"><div class="kpi" id="pk"></div><p class="cap">계획대로 달릴 때 필요한 횡가속도 v²|κ| (m/s²)</p><svg id="cal" class="ch" height="220" role="img" aria-label="거리별 계획 횡가속도"></svg><p id="plt"></p></div><p class="none" id="plno" hidden></p></section>
+<section class="band" id="topics"><h2>토픽 상태</h2><p>주기는 메시지 간격의 중앙값으로 계산합니다. 최대 공백이 주기보다 훨씬 길면 그때 노드가 멈췄거나 메시지가 빠진 것입니다.</p><p class="note" id="tn"></p><input id="q" type="search" placeholder="토픽 이름으로 찾기" aria-label="토픽 이름으로 찾기"><table class="stack"><thead><tr><th>토픽</th><th>타입</th><th class="num">메시지</th><th class="num">주기</th><th class="num">최대 공백</th><th class="num">나온 구간</th></tr></thead><tbody id="tt"></tbody></table>
+<h3>분석에 쓴 토픽</h3><p>자동으로 고른 토픽이 다르면 바꾸세요. 바로 다시 분석합니다.</p><div class="roles" id="roles"></div></section>
+<section class="band zone" id="logs"><h2>경고와 오류 로그</h2><p>숫자만 다른 메시지는 하나로 묶었습니다.</p><table class="stack" id="log"><thead><tr><th>수준</th><th class="num">횟수</th><th>노드</th><th>메시지</th><th class="num">처음~마지막</th></tr></thead><tbody id="lt"></tbody></table><p class="none" id="logno" hidden>WARN 이상의 로그가 없습니다.</p></section>
+<section class="band" id="report"><h2>보고서</h2><p>복사해서 Notion에 붙여 넣거나 Claude에게 보내 더 자세히 물어보세요.</p><button id="copy">보고서 복사</button><pre id="rep" style="white-space:pre-wrap;margin-top:12px"></pre></section>
+</main>
+<script src="bag.js"></script><script src="analyze.js"></script><script src="ui.js"></script></body></html>

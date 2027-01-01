@@ -1,4 +1,4 @@
-map_yaml: resources/maps/kinematic_localization/map.yaml
+map_yaml: resources/maps/map/map.yaml
 output_dir: ''
 optimizer_config_dir: config/forza
 occupancy_grid_threshold: 17.10619469

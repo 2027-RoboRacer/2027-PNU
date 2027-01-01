@@ -1,7 +1,7 @@
-map_yaml: resources/maps/spielberg_gen/Spielberg_map.yaml
-raceline_json: resources/raceline/Spielberg_map/global_waypoints.json
+map_yaml: resources/maps/Spielberg_map/Spielberg_map.yaml
+raceline_json: resources/raceline/sim/Spielberg_map/global_waypoints.json
 waypoint_key: global_traj_wpnts_iqp
-output_prefix: resources/maps/spielberg_gen/Spielberg_obstacles
+output_prefix: resources/maps/Spielberg_obstacles/Spielberg_obstacles
 start_s: 0.0
 gui:
   default_size: 0.4

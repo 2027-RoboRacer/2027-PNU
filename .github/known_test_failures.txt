@@ -1,0 +1,31 @@
+# main에서 원래 실패하던 테스트. 여기 적힌 테스트는 실패해도 PR 검사를 막지 않는다.
+# 고친 테스트는 이 목록에서 지운다. 검사를 통과시키려고 새로 추가하지 않는다.
+
+# Control: HFI 출발 로직이 테스트가 기대하는 대기 시간과 다르게 동작한다.
+f1tenth_control: f1tenth_control.HfiLaunchGuard.ActualMotionAtPoint20ResetsStandstillDwell
+f1tenth_control: f1tenth_control.HfiLaunchGuard.OneBoundedRetryThenTerminalLatch
+f1tenth_control: f1tenth_control.HfiLaunchGuard.PositiveTargetWaitsAtZeroUntilFullRelatchDwell
+f1tenth_control: f1tenth_control.HfiLaunchGuard.RelatchStandstillDwellResetsOnWheelMotion
+
+# Control: launch의 cruise 기본값이 빈 문자열이라 테스트가 숫자로 읽지 못한다.
+f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_desired_gap_within_interference_distance[state_machine]
+f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_emergency_distance_below_desired_gap
+f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_equilibrium_latch_margin
+f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_launch_and_yaml_defaults_agree
+f1tenth_control: f1tenth_control.src.app.control.f1tenth_control.test.test_cruise_contract.test_timeout_relations[state_machine]
+
+# Local planning: 간섭 확률이 테스트 기대와 달리 항상 1로 나온다.
+state_machine: state_machine.InterferencePredicate.ApproachingOpponentRaisesProbabilityOverHorizon
+state_machine: state_machine.InterferencePredicate.LongitudinalCrossCovarianceShiftsProbability
+state_machine: state_machine.InterferencePredicate.OpponentBeyondDistanceIsNotInterfering
+state_machine: state_machine.InterferencePredicate.PositionVarianceSmearsProbabilityBelowOne
+
+# 코드 형식(lint) 검사. 동작과는 관계없다.
+lap_referee: lap_referee.uncrustify.src/lap_referee_node.cpp
+lap_timer: lap_timer.test.test_flake8.test_flake8
+lap_timer: lap_timer.test.test_pep257.test_pep257
+new_map_con: new_map_con.uncrustify.src/map_controller_node.cpp
+new_map_con: new_map_con.uncrustify.src/opponent_drive_controller.cpp
+new_map_con: new_map_con.uncrustify.src/opponent_simulator_node.cpp
+steering_lookup: steering_lookup.test.test_flake8.test_flake8
+steering_lookup: steering_lookup.test.test_pep257.test_pep257

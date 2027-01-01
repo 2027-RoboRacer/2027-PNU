@@ -8,5 +8,5 @@
   simulation-only overrides in this package instead of changing real-vehicle defaults.
 - Simulation startup must place the gym car on the raceline start before anything can drive, and must
   refuse a second stack in the same ROS domain.
-- Start exactly one `/local_waypoints` publisher: `lattice_planner` or `state_machine`.
+- Start `local_planning` and `state_machine` together. Only `state_machine` publishes `/local_waypoints`.
 - Document launch order, arguments, and external prerequisites in `README.md`.

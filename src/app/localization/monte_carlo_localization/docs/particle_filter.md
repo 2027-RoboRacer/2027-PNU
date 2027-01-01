@@ -2,8 +2,7 @@
 
 ## 1. 목적
 
-라이다 스캔과 점유격자 맵으로 차의 위치를 추정한다. `kinematic_localization`과 출력이 같아서
-planning·control 노드를 고치지 않고 바꿔 켤 수 있다.
+라이다 스캔과 점유격자 맵으로 차의 위치를 추정한다. 이 저장소의 유일한 위치추정 노드다.
 
 ## 2. 동작 원리
 
@@ -71,7 +70,7 @@ ros2 topic hz /pf/pose/odom                       # odom 주기
 
 ## 7. IFAC_2026 원본과 다른 점
 
-- range_libc를 `third_party/`에 포함했고, 맵은 `resources/maps/kinematic_localization/`을 쓴다.
+- range_libc를 `third_party/`에 포함했고, 맵은 `resources/maps/<지도 이름>/`을 쓴다.
 - 자동 초기화와 그 검증을 추가했다. 초기 위치가 정해지기 전에는 포즈를 발행하지 않는다.
 - 센서 구독을 best-effort로 바꿔 발행 측 QoS와 관계없이 받는다.
 - 맵 서버 이름을 `mcl_map_server`로 바꿔 gym 시뮬의 `map_server`와 겹치지 않게 했다.
@@ -93,9 +92,9 @@ ros2 topic hz /pf/pose/odom                       # odom 주기
 | 휠베이스 | VESC odom 설정 (저장소 밖) | 실측 0.330 m. 저장소 안의 값은 이미 0.33이다. VESC 쪽 `wheelbase`도 같은지 확인한다 |
 | IMU 단위·방향 | `mcl.yaml`의 `imu_topic`, `imu_*_scale` | 정지 시 가속도 z가 1이면 g, 9.8이면 m/s²이다. 왼쪽 회전에서 yaw rate가 양수여야 한다 |
 | 토픽·프레임 이름 | launch 인자와 `mcl.yaml` | `ros2 topic list`, `ros2 run tf2_tools view_frames` |
-| 맵과 레이스라인 | `resources/maps/kinematic_localization/`, `resources/raceline/` | 달릴 트랙에서 새로 만든다. 해상도가 바뀌면 `sigma_hit = 0.20 / 해상도`로 바꾼다 |
+| 맵과 레이스라인 | `resources/maps/<지도 이름>/`, `resources/raceline/real/<경로 이름>/` | 달릴 트랙에서 새로 만든다. 해상도가 바뀌면 `sigma_hit = 0.20 / 해상도`로 바꾼다 |
 
-⚠️ `local_planning`의 벽 필터는 `map_kissmap_render.yaml`을 따로 읽는다. 새 맵을 쓰면 이 파일도
-같은 좌표계로 다시 만들어야 한다.
+`local_planning`의 벽 필터도 같은 `<지도 이름>.yaml`을 읽는다. `local_planning.launch.py`에 같은
+`map_name`을 준다.
 
 IMU를 아직 확인하지 못했다면 `scan_match_enabled:=false`로 켠다.

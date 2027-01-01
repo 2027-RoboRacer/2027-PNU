@@ -120,12 +120,13 @@ ros2 run nav2_map_server map_saver_cli \
 로컬 PC에서 실행합니다.
 
 ```zsh
+ssh miru@10.1.1.3 'mkdir -p ~/2026_IFAC/resources/maps/map'
 scp ~/slam_toolbox/map.png ~/slam_toolbox/map.yaml \
-  miru@10.1.1.3:~/2026_IFAC/resources/maps/kinematic_localization/
+  miru@10.1.1.3:~/2026_IFAC/resources/maps/map/
 ```
 
-실제 저장 확장자가 `map.pgm`이면 `map.png` 대신 `map.pgm`을 전송합니다. MCL 실행 시 `map_name:=map`으로 지정하면
-해당 디렉터리의 `map.yaml`을 사용합니다.
+실제 저장 확장자가 `map.pgm`이면 `map.png` 대신 `map.pgm`을 전송합니다. 전송 후 Jetson에서 `colcon build`를 다시
+하고 MCL 실행 시 `map_name:=map`으로 지정하면 `resources/maps/map/map.yaml`을 사용합니다.
 
 ## 3. 실차 구동 전제 조건
 
@@ -184,6 +185,8 @@ source /opt/ros/humble/setup.zsh
 source install/setup.zsh
 ros2 launch local_planning local_planning.launch.py
 ```
+
+`local_planning`은 경로만 만듭니다. 아래 터미널 5도 켜야 차가 움직입니다.
 
 ### 터미널 5 — State machine
 

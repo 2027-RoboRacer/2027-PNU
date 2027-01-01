@@ -23,7 +23,8 @@
 - `src/tools`는 앱 패키지를 사용할 수 있지만 앱 패키지는 도구에 의존하지 않는다.
 - 한 패키지에서만 쓰는 외부 코드는 그 패키지 안의 `vendor/` 또는 `third_party/`에 둔다.
 - 여러 패키지가 함께 쓰는 외부 소스는 저장소 루트 `third_party/`에 둔다.
-- 맵과 생성 경로는 소스 코드와 분리해 각각 `resources/maps`, `resources/raceline`에 둔다.
+- 맵과 생성 경로는 소스 코드와 분리해 각각 `resources/maps/<지도 이름>/`, `resources/raceline/real/<경로 이름>/`에 둔다
+  ([지도와 전역 경로 가이드](maps_and_racelines.md)).
 
 ## 변경 원칙
 

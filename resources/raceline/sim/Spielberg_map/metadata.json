@@ -1,0 +1,124 @@
+{
+  "map_yaml": "resources/maps/Spielberg_map/Spielberg_map.yaml",
+  "map_image": "resources/maps/Spielberg_map/Spielberg_map.png",
+  "resolution": 0.05796,
+  "origin": [
+    -84.85359914210505,
+    -36.30299725862132,
+    0.0
+  ],
+  "waypoint_count": 1365,
+  "centerline_count": 1370,
+  "estimated_lap_time_sec": 43.38529583694415,
+  "off_map_wpnts": 0,
+  "kappa_violations": 0,
+  "max_abs_kappa": 1.056350221864442,
+  "feasible_length_weight": 0.0,
+  "args": {
+    "map_yaml": "resources/maps/Spielberg_map/Spielberg_map.yaml",
+    "output_dir": "resources/raceline/real/Spielberg_map",
+    "waypoint_step": 0.25,
+    "optimizer_step": 0.2,
+    "safety_width": 0.35,
+    "boundary_margin": 0.03,
+    "max_width_distance": 5.0,
+    "width_mode": "hybrid",
+    "max_speed": 9.0,
+    "min_speed": 2.0,
+    "velocity_limits_csv": "src/app/planning/offline_trajectory_generator/config/velocity_limits.csv",
+    "max_curvature": 1.2,
+    "wheelbase": 0.33,
+    "max_steer_left": 0.38,
+    "max_steer_right": 0.31,
+    "max_steer_rate": 7.0,
+    "smooth_sigma": 2.0,
+    "raceline_smooth_sigma": 3.0,
+    "median_kernel": 3,
+    "morph_kernel": 5,
+    "morph_open_iterations": 1,
+    "morph_close_iterations": 1,
+    "skeleton_prune_iterations": 80,
+    "min_skeleton_component_area": 40,
+    "min_track_width": 0.3,
+    "min_centerline_angle": 75.0,
+    "spike_filter_iterations": 8,
+    "optimizer": "centerline",
+    "max_optimizer_iter": 200,
+    "curvature_weight": 1.0,
+    "smooth_weight": 0.04,
+    "length_weight": 0.002,
+    "d_ratio": 0.0,
+    "d_ratio_alpha_smooth_sigma": 0.0,
+    "straighten_straights": true,
+    "straight_kappa_threshold": 0.2,
+    "straight_min_length": 1.5,
+    "straight_clearance_margin": 0.03,
+    "straight_blend_length": 0.5,
+    "reverse": false,
+    "no_flip_y": false,
+    "unknown_as_free": false,
+    "debug_image": true,
+    "velocity_limits": [
+      [
+        0.0,
+        5.2,
+        3.2,
+        8.2
+      ],
+      [
+        1.0,
+        5.2,
+        3.2,
+        8.2
+      ],
+      [
+        2.0,
+        5.2,
+        3.2,
+        8.2
+      ],
+      [
+        3.0,
+        5.2,
+        3.2,
+        8.2
+      ],
+      [
+        4.0,
+        5.2,
+        3.2,
+        8.2
+      ],
+      [
+        5.0,
+        5.2,
+        3.2,
+        8.2
+      ],
+      [
+        6.0,
+        5.1,
+        3.2,
+        8.2
+      ],
+      [
+        7.0,
+        5.0,
+        3.2,
+        8.2
+      ],
+      [
+        8.0,
+        5.0,
+        3.2,
+        8.2
+      ],
+      [
+        9.0,
+        5.0,
+        3.2,
+        8.2
+      ]
+    ]
+  }
+}
