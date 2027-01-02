@@ -30,6 +30,7 @@
 #include "nav_msgs/msg/occupancy_grid.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/srv/get_map.hpp"
+#include "particle_filter_cpp/gyro_odometry.hpp"
 #include "particle_filter_cpp/mcl_core.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/imu.hpp"
@@ -130,6 +131,7 @@ public:
       slip_translation_innovation_m_, slip_yaw_innovation_rad_,
       slip_enter_score_, slip_recover_score_, slip_enter_updates_,
       slip_recover_updates_, slip_immediate_score_);
+    gyro_odometry_ = std::make_unique<GyroOdometry>(max_imu_interp_gap_sec_);
 
     const rclcpp::QoS status_qos = rclcpp::QoS(1).reliable().transient_local();
     ready_pub_ = create_publisher<std_msgs::msg::Bool>(ready_topic_, status_qos);
@@ -566,7 +568,7 @@ private:
     if (timestamp <= 0) {
       timestamp = now().nanoseconds();
     }
-    OdomSample sample{
+    const OdomSample wheel{
       timestamp,
       {
         message->pose.pose.position.x,
@@ -574,6 +576,8 @@ private:
         yaw_from_quaternion(message->pose.pose.orientation)},
       message->twist.twist.linear.x,
       message->twist.twist.angular.z};
+    // Everything below moves with wheel distance and gyro heading; see gyro_odometry.hpp.
+    const OdomSample sample = gyro_odometry_->update(wheel);
     const std::size_t reset_count = odom_buffer_.time_reset_count();
     if (!odom_buffer_.append(sample)) {
       return;
@@ -586,7 +590,7 @@ private:
     }
     odom_initialized_ = true;
     if (timestamp > last_published_odom_stamp_ns_) {
-      publish_propagated_pose(sample);
+      publish_propagated_pose(sample, wheel.pose);
       last_published_odom_stamp_ns_ = timestamp;
     }
   }
@@ -621,6 +625,7 @@ private:
     if (imu_buffer_.time_reset_count() != reset_count) {
       RCLCPP_WARN(get_logger(), "IMU time moved backward; reset C++ integration history");
     }
+    gyro_odometry_->add_gyro(timestamp, values[2] * imu_angular_velocity_scale_);
     imu_initialized_ = true;
   }
 
@@ -1034,7 +1039,9 @@ private:
     correction_updated_ = std::chrono::steady_clock::now();
   }
 
-  void publish_propagated_pose(const OdomSample & odom)
+  // odom is the gyro-heading odometry the filter runs on; wheel_pose is the same instant in
+  // the odom frame that the VESC driver broadcasts as odom -> base_link.
+  void publish_propagated_pose(const OdomSample & odom, const Pose2d & wheel_pose)
   {
     std::optional<Pose2d> transform;
     std::array<double, 36> covariance{};
@@ -1053,18 +1060,19 @@ private:
     if (age > max_localization_update_age_sec_) {
       return;
     }
+    const Pose2d base_pose = compose(*transform, odom.pose);
+    const Pose2d map_to_wheel_odom = compose(base_pose, inverse(wheel_pose));
     geometry_msgs::msg::TransformStamped tf;
     tf.header.stamp = to_stamp(odom.stamp_ns);
     tf.header.frame_id = map_frame_;
     tf.child_frame_id = odom_frame_;
-    tf.transform.translation.x = transform->x;
-    tf.transform.translation.y = transform->y;
-    tf.transform.rotation = quaternion_from_yaw(transform->yaw);
+    tf.transform.translation.x = map_to_wheel_odom.x;
+    tf.transform.translation.y = map_to_wheel_odom.y;
+    tf.transform.rotation = quaternion_from_yaw(map_to_wheel_odom.yaw);
     tf_broadcaster_->sendTransform(tf);
     if (!publish_odom_ || !odom_pub_) {
       return;
     }
-    const Pose2d base_pose = compose(*transform, odom.pose);
     nav_msgs::msg::Odometry output;
     output.header = tf.header;
     output.child_frame_id = base_frame_;
@@ -1354,6 +1362,7 @@ private:
   QualityTracker quality_tracker_;
   ReadinessTracker readiness_tracker_;
   std::unique_ptr<SlipDetector> slip_detector_;
+  std::unique_ptr<GyroOdometry> gyro_odometry_;
   std::unique_ptr<MclCore> core_;
   std::vector<Pose2d> permissible_poses_;
   std::unique_ptr<ranges::OMap> occupancy_map_;
