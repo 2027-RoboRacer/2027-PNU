@@ -22,6 +22,22 @@ TEST(LongitudinalRateLimit, DecelerationUsesIndependentLimit) {
     EXPECT_NEAR(out, 1.84, 1e-12);
 }
 
+TEST(FrictionCircleMaxAccel, ShrinksWithLateralAccel) {
+    EXPECT_DOUBLE_EQ(fc::friction_circle_max_accel(3.8, 0.0, 3.4), 3.8);
+    EXPECT_NEAR(fc::friction_circle_max_accel(3.8, 0.6 * 3.4, 3.4), 0.8 * 3.8, 1e-12);
+    // 우회전(음수)도 같은 크기로 줄어든다.
+    EXPECT_NEAR(fc::friction_circle_max_accel(3.8, -0.6 * 3.4, 3.4), 0.8 * 3.8, 1e-12);
+}
+
+TEST(FrictionCircleMaxAccel, ZeroAtAndBeyondLimitNeverNan) {
+    EXPECT_DOUBLE_EQ(fc::friction_circle_max_accel(3.8, 3.4, 3.4), 0.0);
+    EXPECT_DOUBLE_EQ(fc::friction_circle_max_accel(3.8, -9.0, 3.4), 0.0);
+}
+
+TEST(FrictionCircleMaxAccel, InvalidLimitKeepsBaseAccel) {
+    EXPECT_DOUBLE_EQ(fc::friction_circle_max_accel(3.8, 2.0, 0.0), 3.8);
+}
+
 namespace {
 
 fc::HfiLaunchGuardConfig test_hfi_config() {

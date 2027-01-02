@@ -19,6 +19,15 @@ inline double rate_limit_speed_command(double last_cmd, double target, double dt
     return target;
 }
 
+// 마찰원 종가속 상한: 타이어가 횡방향에 쓰고 남긴 몫만 가속에 허용한다.
+//   허용 가속 = max_accel · √(1 − (횡가속/한계)²),  횡가속 ≥ 한계면 0
+// 감속에는 쓰지 않는다. lat_limit ≤ 0은 잘못된 설정이므로 제한하지 않는다.
+inline double friction_circle_max_accel(double max_accel, double lat_accel, double lat_limit) {
+    if (lat_limit <= 0.0) return max_accel;
+    const double usage = std::min(1.0, std::abs(lat_accel) / lat_limit);
+    return max_accel * std::sqrt(1.0 - usage * usage);
+}
+
 enum class HfiLaunchEvent {
     kNone,
     kStarted,

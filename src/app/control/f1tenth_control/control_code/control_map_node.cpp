@@ -239,6 +239,11 @@ public:
         base_max_decel_ = declare_parameter<double>("base_max_decel", 8.0);
         prebrake_decel_ = declare_parameter<double>("prebrake_decel", 1.5);
 
+        // 횡가속(v·요레이트)을 쓰는 만큼 base_max_accel을 줄인다. 기본 꺼짐 = 기존 거동.
+        friction_circle_enable_ = declare_parameter<bool>("friction_circle_enable", false);
+        friction_circle_lat_limit_ =
+            declare_parameter<double>("friction_circle_lat_limit", 3.4);
+
         ramp_lead_max_ = declare_parameter<double>("ramp_lead_max", 2.4);
 
         // HFI 정지출발 보호. 정지 상태에서 큰 속도 오차가 한 번에 걸리면 HFI가 로터각을
@@ -655,6 +660,11 @@ public:
                     steering_fb_gain_,
                     (std::abs(steering_fb_gain_ - 1.0) < 1e-9) ? "(=순수 L1과 동일)" : "",
                     curvature_ff_preview_, steering_accel_margin_);
+        if (friction_circle_enable_) {
+            RCLCPP_INFO(this->get_logger(),
+                        "횡가속 연동 종가속 제한 **활성** — base_max_accel %.2f, 횡가속 한계 %.2f m/s²",
+                        base_max_accel_, friction_circle_lat_limit_);
+        }
         if (understeer_adapt_gain_ > 0.0) {
             RCLCPP_WARN(this->get_logger(),
                         "K_us 온라인 적응 **활성** — gain %.2f (τ=%.1fs), 범위 [%.4f, %.4f], "
@@ -1782,8 +1792,20 @@ private:
         }
 
         // 8. 명령 속도 램프
+        double max_accel = base_max_accel_;
+        if (friction_circle_enable_) {
+            // 가속도계 대신 v·요레이트를 쓴다: 시뮬 IMU는 가속도가 0이고, 실차는 롤이 섞인다.
+            if (yaw_rate_seen_ && (current_time - yaw_rate_last_recv_).seconds() <= 0.2) {
+                max_accel = f1tenth_control::friction_circle_max_accel(
+                    base_max_accel_, current_speed_ * yaw_rate_now_, friction_circle_lat_limit_);
+            } else {
+                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
+                    "friction_circle: IMU 요레이트 미수신 — 종가속 제한 없이 base_max_accel %.2f 사용",
+                    base_max_accel_);
+            }
+        }
         double final_speed = ramp_speed(last_target_speed_, target_speed, dt,
-                                        base_max_accel_, base_max_decel_);
+                                        max_accel, base_max_decel_);
         last_target_speed_ = final_speed;
 
         if (ramp_lead_max_ > 0.0) {
@@ -2394,6 +2416,8 @@ private:
 
     // 종방향
     double base_max_accel_;
+    bool friction_circle_enable_ = false;       // 횡가속 연동 종가속 제한
+    double friction_circle_lat_limit_ = 3.4;    // 횡가속 한계 [m/s²]
     double ramp_lead_max_ = 2.4;   // 램프 안티와인드업 선행 상한 [m/s], 0이면 비활성
     bool hfi_launch_guard_enable_ = false;
     double hfi_launch_speed_cap_ = 0.9;

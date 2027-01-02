@@ -551,6 +551,15 @@ def declare_common_args(
             'prebrake_decel', default_value='3.2',
             description='곡률 사전감속 제동거리 산출용 감속 권한 [m/s^2]. 낮을수록 코너를 일찍 봄'
         ),
+        # 허용 가속 = base_max_accel × √(1 − (v·요레이트 ÷ 한계)²). 감속에는 적용하지 않는다.
+        DeclareLaunchArgument(
+            'friction_circle_enable', default_value='false',
+            description='횡가속을 쓰는 만큼 종가속 상한을 자동으로 줄인다 (기본 꺼짐)'
+        ),
+        DeclareLaunchArgument(
+            'friction_circle_lat_limit', default_value='3.4',
+            description='friction_circle의 횡가속 한계 [m/s^2]. 바닥이 바뀌면 다시 잰다'
+        ),
         DeclareLaunchArgument(
             'ramp_lead_max', default_value='3.5',
             description='명령 속도 램프가 실측보다 앞설 수 있는 최대폭 [m/s]. 0이면 비활성(구 거동)'
@@ -881,6 +890,10 @@ def build_control_map_node(*, odom_topic, max_speed, max_lateral_accel, base_max
             'base_max_accel': base_max_accel,
             'base_max_decel': LaunchConfiguration('base_max_decel'),
             'prebrake_decel': LaunchConfiguration('prebrake_decel'),
+            'friction_circle_enable': ParameterValue(
+                LaunchConfiguration('friction_circle_enable'), value_type=bool),
+            'friction_circle_lat_limit': ParameterValue(
+                LaunchConfiguration('friction_circle_lat_limit'), value_type=float),
             'ramp_lead_max': LaunchConfiguration('ramp_lead_max'),
             'hfi_launch_guard_enable': ParameterValue(
                 LaunchConfiguration('hfi_launch_guard_enable'), value_type=bool),
