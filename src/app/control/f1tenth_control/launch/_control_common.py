@@ -548,7 +548,7 @@ def declare_common_args(
             description='명령 속도 하강 rate limit [m/s^2]. 낮추면 감속 명령이 늦게 도달하므로 높게 유지'
         ),
         DeclareLaunchArgument(
-            'prebrake_decel', default_value='3.2',
+            'prebrake_decel', default_value='3.4',
             description='곡률 사전감속 제동거리 산출용 감속 권한 [m/s^2]. 낮을수록 코너를 일찍 봄'
         ),
         # 허용 가속 = base_max_accel × √(1 − (v·요레이트 ÷ 한계)²). 감속에는 적용하지 않는다.
@@ -688,14 +688,13 @@ def declare_common_args(
                         '좌/우 분리값(_left/_right)이 양수면 조향·권한캡·트림 추정은 그쪽을 쓰고 '
                         '이 값은 방향 미상(κ=0)일 때만 남는다'
         ),
-        # ── 좌/우 분리 K_us (2026-08-18 실측, 08-19 이식) ────────────────────────
-        # 되돌리기: understeer_gradient_left:=0.011 understeer_gradient_right:=0.024
+        # ── 좌/우 분리 K_us (2027-01-02 실측, 횡가속 2.9 m/s^2까지 확인) ──────────
         DeclareLaunchArgument(
-            'understeer_gradient_left', default_value='0.014',
+            'understeer_gradient_left', default_value='0.0085',
             description='좌회전 K_us [rad/(m/s^2)]. <=0 = 공용 understeer_gradient 사용'
         ),
         DeclareLaunchArgument(
-            'understeer_gradient_right', default_value='0.019',
+            'understeer_gradient_right', default_value='0.0080',
             description='우회전 K_us [rad/(m/s^2)]. <=0 = 공용 understeer_gradient 사용'
         ),
         # ── 조향 권한 마진 (2026-08-19 신설, CLAUDE.md ②-y) ──────────────────────
