@@ -98,6 +98,9 @@ particle_filter:
     deskew_enabled: false
     deskew_max_scan_duration_sec: 0.05
     deskew_slip_translation_scale: 0.0
+    # [2027-PNU] The gyro z rate is also the heading source of the motion model and of the pose
+    # published between corrections (wheel odometry gives the distance). A gap longer than
+    # max_imu_interp_gap_sec falls back to the /odom yaw for that interval.
     imu_angular_velocity_scale: 0.017453292519943295
     imu_linear_acceleration_scale: 9.80665
     # Full IMU attitude + measured 6DoF base_link->laser TF reject continuous
