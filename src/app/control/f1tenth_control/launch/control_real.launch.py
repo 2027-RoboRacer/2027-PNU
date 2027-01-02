@@ -28,9 +28,9 @@ def generate_launch_description():
     )
 
     max_lateral_accel_arg = DeclareLaunchArgument(
-        'max_lateral_accel', default_value='8.5',
+        'max_lateral_accel', default_value='3.0',
         description='코너 그립 클램프 a_lat [m/s^2]. 조향 생성의 a_cmd 상한도 겸한다(②-p). '
-
+                    '2027-01-02 실측: 약 3.4에서 앞바퀴가 밀림. 바닥이 바뀌면 다시 잰다'
     )
 
     # 2027 차 추정값(2026-12-30). 젯슨 vesc.yaml(offset 0.609, 조향 게인 -0.785, servo 0.310~0.870)과
@@ -48,10 +48,10 @@ def generate_launch_description():
     )
 
     base_max_accel_arg = DeclareLaunchArgument(
-        'base_max_accel', default_value='5.5',
-        description='종방향 최대 가속도 한계 [m/s^2]. VESC 천장은 s_pid_ramp_erpms_s(21160 ÷ 4336 '
-                    '= 4.88) — 3.5는 그 72%라 여유가 있다. 4.88을 넘겨 주면 VESC가 깎고 '
-                    '와인드업 위험만 커진다'
+        'base_max_accel', default_value='3.8',
+        description='종방향 최대 가속도 한계 [m/s^2]. VESC 천장은 s_pid_ramp_erpms_s(18400 ÷ 3351.9 '
+                    '= 5.49). 3.8은 2027-01-02 4~7 m/s 직선 실측 최저 4.76의 80%. '
+                    '천장을 넘겨 주면 VESC가 깎고 와인드업 위험만 커진다'
     )
 
     steering_control = common.build_control_map_node(
