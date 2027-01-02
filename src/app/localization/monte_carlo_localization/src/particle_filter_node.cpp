@@ -30,7 +30,7 @@
 #include "nav_msgs/msg/occupancy_grid.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/srv/get_map.hpp"
-#include "particle_filter_cpp/gyro_odometry.hpp"
+#include "particle_filter_cpp/imu_odometry.hpp"
 #include "particle_filter_cpp/mcl_core.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/imu.hpp"
@@ -131,7 +131,7 @@ public:
       slip_translation_innovation_m_, slip_yaw_innovation_rad_,
       slip_enter_score_, slip_recover_score_, slip_enter_updates_,
       slip_recover_updates_, slip_immediate_score_);
-    gyro_odometry_ = std::make_unique<GyroOdometry>(max_imu_interp_gap_sec_);
+    imu_odometry_ = std::make_unique<ImuOdometry>(max_imu_interp_gap_sec_, imu_still_bias_gain_);
 
     const rclcpp::QoS status_qos = rclcpp::QoS(1).reliable().transient_local();
     ready_pub_ = create_publisher<std_msgs::msg::Bool>(ready_topic_, status_qos);
@@ -296,6 +296,11 @@ private:
     imu_linear_acceleration_scale_ = declare_parameter<double>(
       "imu_linear_acceleration_scale", 9.80665);
     max_imu_interp_gap_sec_ = declare_parameter<double>("max_imu_interp_gap_sec", 0.06);
+    imu_forward_acceleration_sign_ = declare_parameter<double>(
+      "imu_forward_acceleration_sign", -1.0);
+    imu_speed_correction_gain_ = declare_parameter<double>("imu_speed_correction_gain", 0.15);
+    imu_bias_correction_gain_ = declare_parameter<double>("imu_bias_correction_gain", 0.05);
+    imu_still_bias_gain_ = declare_parameter<double>("imu_still_bias_gain", 0.02);
     stationary_imu_yaw_rate_rad_s_ = declare_parameter<double>(
       "stationary_imu_yaw_rate_rad_s", 0.06);
     stationary_imu_accel_mps2_ = declare_parameter<double>(
@@ -576,8 +581,8 @@ private:
         yaw_from_quaternion(message->pose.pose.orientation)},
       message->twist.twist.linear.x,
       message->twist.twist.angular.z};
-    // Everything below moves with wheel distance and gyro heading; see gyro_odometry.hpp.
-    const OdomSample sample = gyro_odometry_->update(wheel);
+    // Everything below moves with IMU distance and heading; see imu_odometry.hpp.
+    const OdomSample sample = imu_odometry_->update(wheel);
     const std::size_t reset_count = odom_buffer_.time_reset_count();
     if (!odom_buffer_.append(sample)) {
       return;
@@ -625,7 +630,9 @@ private:
     if (imu_buffer_.time_reset_count() != reset_count) {
       RCLCPP_WARN(get_logger(), "IMU time moved backward; reset C++ integration history");
     }
-    gyro_odometry_->add_gyro(timestamp, values[2] * imu_angular_velocity_scale_);
+    imu_odometry_->add_imu(
+      timestamp, values[2] * imu_angular_velocity_scale_,
+      values[3] * imu_linear_acceleration_scale_ * imu_forward_acceleration_sign_);
     imu_initialized_ = true;
   }
 
@@ -970,6 +977,19 @@ private:
     if (!stationary_hold && !correction_accepted) {
       inferred_pose_ = core_->expected_pose();
     }
+    // The integrated acceleration drifts, so its speed is held by what the LiDAR sees:
+    // zero while the car stands, and otherwise pulled by the along-track correction.
+    if (stationary_hold) {
+      imu_odometry_->hold_still();
+    } else if (correction_accepted && prior_pose && previous_scan_stamp_ns_ &&
+      scan.stamp_ns > *previous_scan_stamp_ns_)
+    {
+      const Pose2d correction = compose(inverse(compose(*prior_pose, action)), *inferred_pose_);
+      const double elapsed = static_cast<double>(scan.stamp_ns - *previous_scan_stamp_ns_) / 1.0e9;
+      imu_odometry_->correct_speed(
+        std::clamp(correction.x, -max_pose_jump_translation_m_, max_pose_jump_translation_m_) /
+        elapsed, imu_speed_correction_gain_, imu_bias_correction_gain_);
+    }
     last_posterior_ess_ratio_ = core_->effective_sample_size_ratio();
     if (last_beam_selection_) {
       const double quality_score = correction_accepted || stationary_hold ?
@@ -1039,7 +1059,7 @@ private:
     correction_updated_ = std::chrono::steady_clock::now();
   }
 
-  // odom is the gyro-heading odometry the filter runs on; wheel_pose is the same instant in
+  // odom is the IMU odometry the filter runs on; wheel_pose is the same instant in
   // the odom frame that the VESC driver broadcasts as odom -> base_link.
   void publish_propagated_pose(const OdomSample & odom, const Pose2d & wheel_pose)
   {
@@ -1335,6 +1355,10 @@ private:
   double imu_angular_velocity_scale_{0.017453292519943295};
   double imu_linear_acceleration_scale_{9.80665};
   double max_imu_interp_gap_sec_{0.06};
+  double imu_forward_acceleration_sign_{-1.0};
+  double imu_speed_correction_gain_{0.15};
+  double imu_bias_correction_gain_{0.05};
+  double imu_still_bias_gain_{0.02};
   double stationary_imu_yaw_rate_rad_s_{0.06};
   double stationary_imu_accel_mps2_{1.60};
   double stationary_scan_translation_m_{0.04};
@@ -1362,7 +1386,7 @@ private:
   QualityTracker quality_tracker_;
   ReadinessTracker readiness_tracker_;
   std::unique_ptr<SlipDetector> slip_detector_;
-  std::unique_ptr<GyroOdometry> gyro_odometry_;
+  std::unique_ptr<ImuOdometry> imu_odometry_;
   std::unique_ptr<MclCore> core_;
   std::vector<Pose2d> permissible_poses_;
   std::unique_ptr<ranges::OMap> occupancy_map_;
