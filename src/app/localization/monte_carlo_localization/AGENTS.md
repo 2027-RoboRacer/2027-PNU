@@ -6,6 +6,9 @@ The root `AGENTS.md` applies in full; entries below only add package detail.
   and `/map`. `local_planning` reads the detector wall map from this package's installed `share/maps/`.
 - `src/mcl_core.*` is ROS-free and unmodified from IFAC_2026@acbfa24. Keep it that way so upstream
   fixes can be compared; put ROS and repository-specific behavior in `particle_filter_node.cpp`.
+- Motion comes from wheel distance and gyro heading (`include/particle_filter_cpp/gyro_odometry.hpp`, ROS-free,
+  tested in `test/test_gyro_odometry.cpp`). The `/odom` yaw is only the fallback for intervals without IMU data.
+  There is no toggle. The `map -> odom` TF must stay consistent with the VESC `odom -> base_link` TF.
 - All tuning lives in `config/mcl.yaml`. Values that differ from upstream are marked `[2027-PNU]`.
 - `sigma_hit` is in map pixels. Rescale it when the map resolution changes.
 - Never publish a pose before an initial pose is accepted, and keep an auto-init withheld until

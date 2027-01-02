@@ -66,6 +66,8 @@ struct Params
   double decel_mps2{2.0};
   double obstacle_speed_mps{2.0};
   double caution_speed_mps{2.8};
+  double rejoin_distance_m{3.0};
+  double rejoin_speed_mps{1.0};
 };
 
 struct PathPoint
@@ -84,6 +86,7 @@ struct Plan
   std::vector<PathPoint> points;  // 닫힌 루프. 전역 경로와 같은 개수·순서
   bool blocked{false};            // 통과할 틈이 없어 앞에서 멈추는 계획
   bool avoiding{false};           // 전역 경로에서 벗어난 구간이 앞에 있다
+  bool rejoining{false};          // 트랙 폭 밖에서 시작해 저속으로 돌아오는 계획
 };
 
 class LatticeCore
@@ -110,9 +113,12 @@ private:
   };
 
   // 여유를 margin_scale배로 줄여 탐색한다. 끝까지 닿은 스테이션 수를 돌려준다.
+  // rejoin이면 시작 위치가 폭을 넘은 만큼을 봐주고, rejoin_distance_m 안에서 0으로 줄인다.
   int search(
     int first, int start_d, int start_step, const std::vector<Obstacle> & obstacles,
-    double ego_s, double margin_scale, std::vector<int> & offsets) const;
+    double ego_s, double margin_scale, bool rejoin, std::vector<int> & offsets) const;
+  // 차체가 시작 위치에서 트랙 폭을 넘은 거리. 왼쪽이 양수, 오른쪽이 음수, 안쪽이면 0이다.
+  double outsideBy(int first, int start_d, double wall_width) const;
   double offsetAt(double s) const;
   double targetSpeed(const RefPoint & point) const;
   int wrapStation(int index) const;

@@ -139,6 +139,8 @@ private:
     read("decel_mps2", p.decel_mps2);
     read("obstacle_speed_mps", p.obstacle_speed_mps);
     read("caution_speed_mps", p.caution_speed_mps);
+    read("rejoin_distance_m", p.rejoin_distance_m);
+    read("rejoin_speed_mps", p.rejoin_speed_mps);
     return p;
   }
 
@@ -531,6 +533,10 @@ private:
     if (plan.blocked) {
       RCLCPP_WARN_THROTTLE(
         get_logger(), *get_clock(), 1000, "통과할 틈이 없음 — 앞에서 정지 (s=%.1f, d=%.2f)",
+        ego.s, ego.d);
+    } else if (plan.rejoining) {
+      RCLCPP_WARN_THROTTLE(
+        get_logger(), *get_clock(), 1000, "트랙 폭 밖 — 저속으로 경로에 복귀 (s=%.1f, d=%.2f)",
         ego.s, ego.d);
     }
 

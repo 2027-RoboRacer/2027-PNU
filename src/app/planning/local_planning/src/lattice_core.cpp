@@ -126,9 +126,22 @@ double LatticeCore::offsetAt(double s) const
          t * (3.0 * (p1 - p2) + p3 - p0)));
 }
 
+double LatticeCore::outsideBy(int first, int start_d, double wall_width) const
+{
+  const double d = start_d * params_.lateral_step_m;
+  const Station & here = stations_[wrapStation(first)];
+  const Station & next = stations_[wrapStation(first + 1)];
+  const double left = d - (std::min(here.d_left, next.d_left) - wall_width);
+  const double right = -d - (std::min(here.d_right, next.d_right) - wall_width);
+  if (d > 0.0) {
+    return std::max(0.0, left);
+  }
+  return -std::max(0.0, right);
+}
+
 int LatticeCore::search(
   int first, int start_d, int start_step, const std::vector<Obstacle> & obstacles,
-  double ego_s, double margin_scale, std::vector<int> & offsets) const
+  double ego_s, double margin_scale, bool rejoin, std::vector<int> & offsets) const
 {
   const int lanes = 2 * half_grid_ + 1;
   const int steps = 2 * max_step_ + 1;
@@ -137,6 +150,8 @@ int LatticeCore::search(
   const double rear = params_.rear_length_m + params_.longitudinal_margin_m * margin_scale;
   const double obstacle_width = params_.half_width_m + params_.obstacle_margin_m * margin_scale;
   const double wall_width = params_.half_width_m + params_.wall_margin_m * margin_scale;
+
+  const double outside = rejoin ? outsideBy(first, start_d, wall_width) : 0.0;
 
   // 반 스테이션·반 격자 해상도에서 장애물 면까지의 횡거리(음수면 장애물 안쪽).
   const auto clearances = [&](double s) {
@@ -172,6 +187,8 @@ int LatticeCore::search(
     const auto here = clearances(s);
     std::vector<double> next(lanes * steps, kInf);
     bool any = false;
+    const double allowance =
+      std::abs(outside) * std::max(0.0, 1.0 - j * step_ / params_.rejoin_distance_m);
 
     for (int lane = 0; lane < lanes; ++lane) {
       const double d_from = (lane - half_grid_) * ds;
@@ -198,9 +215,14 @@ int LatticeCore::search(
           }
           // 차체가 경로를 따라 비스듬할 때 모서리가 옆으로 더 나가는 만큼 넓힌다.
           const double swing = std::max(params_.front_length_m, params_.rear_length_m) * std::abs(slope);
-          if (d > station.d_left - wall_width - swing ||
-            d < -(station.d_right - wall_width - swing))
-          {
+          double left_limit = station.d_left - wall_width - swing;
+          double right_limit = station.d_right - wall_width - swing;
+          // 돌아오는 방향이면 바깥으로 나가는 모서리는 뒤쪽이다.
+          if (allowance > 0.0 && slope * outside < 0.0) {
+            const double limit_gain = allowance + swing - params_.rear_length_m * std::abs(slope);
+            (outside > 0.0 ? left_limit : right_limit) += limit_gain;
+          }
+          if (d > left_limit || d < -right_limit) {
             continue;
           }
           const double clearance = std::min(here[2 * to], middle[lane + to]) - swing;
@@ -272,7 +294,7 @@ Plan LatticeCore::plan(
   int reached = -1;
   for (const double scale : kMarginScales) {
     std::vector<int> candidate;
-    const int distance = search(first, start_d, start_step, obstacles, ego.s, scale, candidate);
+    const int distance = search(first, start_d, start_step, obstacles, ego.s, scale, false, candidate);
     if (distance > reached) {
       reached = distance;
       best = std::move(candidate);
@@ -281,9 +303,29 @@ Plan LatticeCore::plan(
       break;
     }
   }
+  // 차체가 이미 폭 밖이면 평소 검사로는 첫 칸부터 막힌다. 경로 쪽으로 돌아오는 길만 다시 찾는다.
+  bool rejoining = false;
+  if (reached < horizon_ && std::abs(ego.d) <= params_.max_offset_m &&
+    std::abs(outsideBy(first, start_d, params_.half_width_m)) > 0.0)
+  {
+    for (const double scale : kMarginScales) {
+      std::vector<int> candidate;
+      const int distance =
+        search(first, start_d, start_step, obstacles, ego.s, scale, true, candidate);
+      if (distance > reached) {
+        reached = distance;
+        best = std::move(candidate);
+        rejoining = true;
+      }
+      if (reached == horizon_) {
+        break;
+      }
+    }
+  }
 
   Plan plan;
   plan.blocked = reached < horizon_;
+  plan.rejoining = rejoining;
   blocked_ = plan.blocked;
   const int keep_behind = static_cast<int>(std::ceil(kKeepBehind / step_));
   std::vector<double> updated(offsets_.size(), 0.0);
@@ -324,6 +366,9 @@ Plan LatticeCore::plan(
     point.speed = std::min(
       targetSpeed(point.ref),
       std::sqrt(params_.max_lateral_accel_mps2 / std::max(1e-3, std::abs(point.kappa))));
+    if (rejoining) {
+      point.speed = std::min(point.speed, params_.rejoin_speed_mps);
+    }
     const auto beside = [&](const Obstacle & obstacle) {
         const double length = std::max(0.0, relativeS(obstacle.s_end, obstacle.s_start));
         const double from_start = relativeS(point.ref.s, obstacle.s_start);

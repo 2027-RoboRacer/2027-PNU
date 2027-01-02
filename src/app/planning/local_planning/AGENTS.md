@@ -6,6 +6,8 @@
 - Keep `lattice_core` ROS-free; the node only converts messages and publishes.
 - Replan every cycle. Do not add a latched stop state: a stop must clear as soon as a path exists.
 - Margins may shrink when a gap is tight; the vehicle footprint and curvature limit may not.
+- Starting outside the track width must not stop the car: rejoin at `rejoin_speed_mps` with a wall
+  allowance that only shrinks. Obstacle and curvature checks stay on while rejoining.
 - It only publishes the path on `/avoid_waypoints`. `state_machine` decides `/state` and forwards the path
   to `/local_waypoints`. `ot_line` is `lattice_avoid` while avoiding, else `raceline_global_handoff`.
 - Speed zones (`speed_zone_<i>` in m/s, 0 = raceline speed) replace the raceline speed before every other

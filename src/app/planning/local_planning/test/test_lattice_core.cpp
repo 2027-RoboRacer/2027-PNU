@@ -208,3 +208,61 @@ TEST(LatticeCore, RejectsBadSpeedZones)
   EXPECT_THROW(core.setSpeedZones({{0.0, 1.0}, {0.0, 1.0}}), std::invalid_argument);
   EXPECT_THROW(core.setSpeedZones({{0.0, -1.0}}), std::invalid_argument);
 }
+
+// 실차에서 출발하지 못한 상황(2027-01-01): 차는 트랙 가운데에 있었지만 경로 파일의 왼쪽 폭이
+// 0.60 m로 좁게 적혀 있어, 경로에서 0.66 m 떨어진 차가 폭 밖으로 계산됐다.
+TEST(LatticeCore, RejoinsSlowlyWhenStartingOutsideTheTrackWidth)
+{
+  for (const double side : {1.0, -1.0}) {
+    auto core = makeCore(0.6);
+    Ego ego{2.0, side * 0.66, 0.0};
+    Plan plan = core.plan(ego, {});
+    EXPECT_FALSE(plan.blocked);
+    EXPECT_TRUE(plan.rejoining);
+    for (const auto & point : plan.points) {
+      EXPECT_GT(point.speed, 0.0);
+      EXPECT_LE(point.speed, 1.0 + 1e-6);
+    }
+    // 계획을 따라가면 바깥으로 더 나가지 않고 3 m 안에서 폭 안으로 들어온다.
+    while (ego.s < 6.0) {
+      ego.s += 0.05;
+      const double d = offsetNear(plan, ego.s);
+      EXPECT_LE(std::abs(d), 0.66 + 0.02);
+      ego.d = d;
+      plan = core.plan(ego, {});
+      EXPECT_FALSE(plan.blocked) << "s=" << ego.s;
+    }
+    EXPECT_LE(std::abs(ego.d), 0.6 - 0.153);
+    EXPECT_FALSE(plan.rejoining);
+  }
+}
+
+TEST(LatticeCore, RejoinStillStopsForAnObstacleInTheWay)
+{
+  auto core = makeCore(0.6);
+  const Plan plan = core.plan(Ego{2.0, 0.66, 0.0}, {Obstacle{3.5, 3.9, -0.6, 0.9}});
+  EXPECT_TRUE(plan.blocked);
+  for (const auto & point : plan.points) {
+    if (point.ref.s > 3.0 && point.ref.s < 4.0) {
+      EXPECT_EQ(point.speed, 0.0);
+    }
+  }
+}
+
+TEST(LatticeCore, RejoinPathKeepsClearOfAnObstacleBetweenTheCarAndTheLine)
+{
+  auto core = makeCore(0.6);
+  const Obstacle obstacle{4.5, 4.8, 0.25, 0.45};
+  const Plan plan = core.plan(Ego{2.0, 0.66, 0.0}, {obstacle});
+  ASSERT_FALSE(plan.blocked);
+  EXPECT_TRUE(plan.rejoining);
+  for (double s = 4.5 - 0.455; s < 4.8 + 0.095; s += 0.05) {
+    EXPECT_LE(offsetNear(plan, s), obstacle.d_right - 0.153 + 0.02) << "s=" << s;
+  }
+}
+
+TEST(LatticeCore, DoesNotRejoinFromBeyondTheSearchGrid)
+{
+  auto core = makeCore(0.6);
+  EXPECT_TRUE(core.plan(Ego{2.0, 1.2, 0.0}, {}).blocked);
+}

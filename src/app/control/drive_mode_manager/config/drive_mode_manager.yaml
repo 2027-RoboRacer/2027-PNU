@@ -16,4 +16,4 @@ drive_mode_manager:
     publish_rate_hz: 50.0
     joy_timeout_sec: 0.5       # 이 시간 넘게 /joy 가 없으면 estop 으로 래치
     command_timeout_sec: 0.2   # 선택된 명령이 이 시간 넘게 없으면 속도 0
-    estop_brake_current: 8.0   # [A] estop 중 계속 거는 제동 전류
+    estop_brake_current: 15.0  # [A] estop 중 계속 거는 제동 전류 (2027-01-02 7 m/s까지 직선 실측)
