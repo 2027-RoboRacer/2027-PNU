@@ -98,11 +98,19 @@ particle_filter:
     deskew_enabled: false
     deskew_max_scan_duration_sec: 0.05
     deskew_slip_translation_scale: 0.0
-    # [2027-PNU] The gyro z rate is also the heading source of the motion model and of the pose
-    # published between corrections (wheel odometry gives the distance). A gap longer than
-    # max_imu_interp_gap_sec falls back to the /odom yaw for that interval.
+    # [2027-PNU] The IMU is the motion source of the filter and of the pose published between
+    # corrections: gyro z for the heading, x acceleration for the distance. A gap longer than
+    # max_imu_interp_gap_sec falls back to the /odom motion for that interval.
     imu_angular_velocity_scale: 0.017453292519943295
     imu_linear_acceleration_scale: 9.80665
+    # [2027-PNU] The travelled distance is the integral of the IMU x acceleration. On this car
+    # the IMU x axis points backward, hence -1. The integral drifts, so each accepted LiDAR
+    # correction pulls the speed (share taken at once) and the accelerometer bias (1/s), and the
+    # stationary hold zeroes the speed and relearns the bias (share per update).
+    imu_forward_acceleration_sign: -1.0
+    imu_speed_correction_gain: 0.15
+    imu_bias_correction_gain: 0.05
+    imu_still_bias_gain: 0.02
     # Full IMU attitude + measured 6DoF base_link->laser TF reject continuous
     # floor intersections before both scan ICP and MCL. Continuity is evaluated
     # on all 1081 raw beams, then projected onto the fixed 73-ray RangeLib mask;
