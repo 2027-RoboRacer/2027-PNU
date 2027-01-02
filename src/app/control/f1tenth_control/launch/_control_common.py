@@ -287,6 +287,19 @@ def declare_common_args(
                         't_clip_min과 무관하게 튜닝. κ_L1 상한 = 2/이 값'
         ),
         DeclareLaunchArgument(
+            'l1_preview_enable', default_value='false',
+            description='전방 곡률을 미리 보고 코너 진입 전부터 L1 룩어헤드를 서서히 줄임. '
+                        'false면 최근접점 곡률만 보는 기존 식'
+        ),
+        DeclareLaunchArgument(
+            'l1_preview_time', default_value='1.5',
+            description='곡률을 미리 보는 거리 = 속도 × 이 시간 [s]'
+        ),
+        DeclareLaunchArgument(
+            'l1_preview_max_reduction', default_value='0.4',
+            description='예견이 켜졌을 때 L1 최대 축소 비율 (0.4 = 최대 40%, 상한 0.6)'
+        ),
+        DeclareLaunchArgument(
             'steering_speed_cap_measured', default_value='true',
             description='조향용 속도(횡가속 게인+자전거 역모델)를 실측 속도로 상한. '
                         'false면 구 거동(프로파일 속도만 사용) — 롤백용'
@@ -858,6 +871,12 @@ def build_control_map_node(*, odom_topic, max_speed, max_lateral_accel, base_max
             't_clip_min': LaunchConfiguration('t_clip_min'),
             't_clip_max': LaunchConfiguration('t_clip_max'),
             'l1_min_denom': LaunchConfiguration('l1_min_denom'),
+            'l1_preview_enable': ParameterValue(
+                LaunchConfiguration('l1_preview_enable'), value_type=bool),
+            'l1_preview_time': ParameterValue(
+                LaunchConfiguration('l1_preview_time'), value_type=float),
+            'l1_preview_max_reduction': ParameterValue(
+                LaunchConfiguration('l1_preview_max_reduction'), value_type=float),
             'steering_speed_cap_measured': LaunchConfiguration('steering_speed_cap_measured'),
             'status_log_period_ms': ParameterValue(
                 LaunchConfiguration('status_log_period_ms'), value_type=int),

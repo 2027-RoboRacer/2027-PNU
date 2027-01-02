@@ -151,6 +151,12 @@ if(BUILD_TESTING)
       ${CMAKE_CURRENT_SOURCE_DIR}/include
     )
   endif()
+  ament_add_gtest(test_l1_preview test/test_l1_preview.cpp)
+  if(TARGET test_l1_preview)
+    target_include_directories(test_l1_preview PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+  endif()
 
   # CRUISE 는 f1tenth_control·state_machine 두 패키지의 설정이 맞물려야 성립한다.
   # 이 시험은 소스트리의 YAML/런치 기본값을 함께 읽어 그 계약을 검사한다.

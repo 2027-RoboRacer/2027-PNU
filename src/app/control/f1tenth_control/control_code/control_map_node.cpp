@@ -24,6 +24,7 @@
 #include "std_msgs/msg/float32_multi_array.hpp"
 
 #include "f1tenth_control/types.hpp"
+#include "f1tenth_control/l1_preview.hpp"
 #include "f1tenth_control/longitudinal_safety.hpp"
 #include "f110_msgs/msg/wpnt_array.hpp"
 #include "f110_msgs/msg/state_machine.hpp"
@@ -160,6 +161,11 @@ public:
         // **룩어헤드 튜닝 노브**라 그걸 낮추면 횡가속 명령 상한이 조용히 올라갔다
         // (0.6 → 6 m/s에서 최대 lat_acc 120 m/s²). 발산 방지용 수치 하한은 따로 둔다.
         l1_min_denom_ = std::max(0.05, declare_parameter<double>("l1_min_denom", 0.6));
+        // 전방 곡률 예견 룩어헤드 축소 (기본 꺼짐 = 최근접점 곡률만 보는 기존 식)
+        l1_preview_enable_ = declare_parameter<bool>("l1_preview_enable", false);
+        l1_preview_time_ = std::max(0.0, declare_parameter<double>("l1_preview_time", 1.5));
+        l1_preview_max_reduction_ =
+            std::clamp(declare_parameter<double>("l1_preview_max_reduction", 0.4), 0.0, 0.6);
         // Stanley형 heading 정렬항. 0이면 순수 L1(시뮬 검증 상태). 실차 튜닝용으로만 보존.
         heading_damping_gain_ = declare_parameter<double>("heading_damping_gain", 0.0);
 
@@ -1559,7 +1565,21 @@ private:
         if (avoidance_l1_damping_enable_ && avoiding_now()) {
             L1_distance *= avoidance_l1_scale_max_;
         }
-        if (curv_closest > 0.3) {
+        if (l1_preview_enable_) {
+            // 전방 곡률 예견: 가까운 곡률일수록 크게 쳐서 코너 진입 전부터 서서히 줄인다.
+            // 지나간 곡률은 보지 않으므로 탈출에서는 최근접점 곡률과 함께 다시 길어진다.
+            const double preview_dist = std::max(0.0, current_speed_) * l1_preview_time_;
+            double kappa_ahead = curv_closest;
+            walk_forward(wps, closest_idx, preview_dist, path_closed, [&](size_t i, double accum) {
+                kappa_ahead = std::max(kappa_ahead,
+                    std::abs(wps[i].smoothed_curvature) *
+                        f1tenth_control::l1_preview_weight(accum, preview_dist));
+                return true;
+            });
+            // 상한을 먼저 건다. 나중에 걸면 고속 접근 중 축소분이 상한에 가려 사라진다.
+            L1_distance = std::min(L1_distance, t_clip_max_) *
+                f1tenth_control::l1_curvature_scale(kappa_ahead, l1_preview_max_reduction_);
+        } else if (curv_closest > 0.3) {
             L1_distance *= (1.0 - 0.25 * std::min(1.0, (curv_closest - 0.3) / 1.0));
         }
         // ⚠️ 하한이 상한보다 클 수 있으므로(큰 횡오차) std::clamp를 쓰면 안 된다 — 하한 우선.
@@ -2367,6 +2387,9 @@ private:
     // 차량/L1
     // l1_offset_[m] = L1 거리의 절편, l1_speed_gain_[s] = 속도 계수 (L1 = offset + v·gain)
     double wheelbase_, l1_offset_, l1_speed_gain_, t_clip_min_, t_clip_max_;
+    bool l1_preview_enable_ = false;         // 전방 곡률 예견 룩어헤드 축소
+    double l1_preview_time_ = 1.5;           // 예견 거리 = 속도 × 이 시간 [s]
+    double l1_preview_max_reduction_ = 0.4;  // L1 최대 축소 비율
     double l1_min_denom_ = 0.6;              // L1 횡가속 분모 하한 [m] (t_clip_min과 분리)
     double heading_damping_gain_;
     bool l1_use_actual_distance_ = true;
